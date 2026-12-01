@@ -740,10 +740,10 @@ function animHorse(rig,dt,s,onStep){// s:{speed,air,vy,v0,time,rear,stumble,idle
   if(rr>0){pitch-=rr*.5;bob+=rr*.3}
   if(s.stumble>0)pitch+=Math.sin(s.stumble*12)*.06*s.stumble;
   rig.body.rotation.x=pitch;rig.body.position.y=rig.by+bob-(s.speed>0?.02:0);
-  rig.body.rotation.z=lerp(rig.body.rotation.z,-(s.steer||0)*Math.min(1,s.speed/10)*.1,1-Math.exp(-dt*5));
+  rig.body.rotation.z=0;
   const nk=.1*g.gal+Math.sin(ph+1)*(.06*g.gal+.025*mv)+air*k*.12+(s.idle?Math.sin(T*.6)*.05+.04:0)-rr*.3;
   rig.neck.rotation.x=nk;rig.head.rotation.x=-nk*.45+(s.idle?Math.sin(T*.9+1)*.05:0)+.05*g.gal;
-  rig.neck.rotation.y=s.idle?Math.sin(T*.23)*.12:-(s.steer||0)*.08;
+  rig.neck.rotation.y=lerp(rig.neck.rotation.y,s.idle?Math.sin(T*.23)*.12:(s.steer||0)*.16*(.4+.6*Math.min(1,s.speed/8)),1-Math.exp(-dt*6));
   rig.tail[0].rotation.x=sstep(0,13,s.speed)*.75+air*.25+(s.lift||0)*.9;
   for(let i=1;i<rig.tail.length;i++){const t=rig.tail[i];t.rotation.x=(i===1?.42+((rig.B&&rig.B.tailHigh)||0)+(s.lift||0)*.5:.025-(i<4?(s.lift||0)*.06:0))+sstep(2,14,s.speed)*(i===1?.4:.09)+.04*Math.sin(T*3+i)*mv;
     t.rotation.z=Math.sin(T*(s.idle?2:3.4)-i*.45)*(s.idle?.035+.06*Math.max(0,Math.sin(T*.4)):.03)}
@@ -815,7 +815,9 @@ function hoof(surface,I,front){if(!AC||muted)return;const t=AC.currentTime+Math.
 }
 // breathing locked to the stride at canter/gallop (horses exhale once per stride)
 function breath(I,exhale){if(!AC||muted)return;const t=AC.currentTime;
-  if(exhale){noiseHit(t,'bandpass',380,.8,.2*I,.2,0,.15,.03);noiseHit(t,'bandpass',900,1.5,.05*I,.14,0,.1,.02)}else noiseHit(t,'bandpass',1100,1.2,.04*I,.1,0,.1,.04)}
+  if(exhale){noiseHit(t,'bandpass',360,.8,.3*I,.22,0,.15,.025);noiseHit(t,'bandpass',950,1.4,.09*I,.15,0,.1,.02);
+    if(I>.9){tone(t,'sine',96,58,.16*(I-.6),.1,0,.1,.01);noiseHit(t+.02,'bandpass',600,3,.05*I,.08,0,.05,.005)}}   // chest grunt + nostril flutter at full gallop
+  else noiseHit(t,'bandpass',1150,1.2,.07*I,.12,0,.1,.04)}
 function snort(){if(!AC||muted)return;const t=AC.currentTime;for(let i=0;i<6;i++)noiseHit(t+i*.035,'bandpass',520+Math.random()*200,1,.22*(1-i/7),.05,0,.3,.005);noiseHit(t+.2,'bandpass',300,.7,.15,.35,0,.3,.02)}
 function bird(){if(!AC||muted)return;const t=AC.currentTime,pan=(Math.random()-.5)*1.6,b=2600+Math.random()*1600,n=2+Math.random()*4|0;
   for(let i=0;i<n;i++)tone(t+i*.11,'sine',b*(1+(i%2)*.18),b*(.85+Math.random()*.4),.025,.07,pan,.6,.01)}
@@ -967,7 +969,7 @@ function ride(dt,steerIn){
   if(st.stumble>0)st.stumble-=dt;
   if(!st.air)st.speed+=clamp(target-st.speed,-9*dt,(st.speed<8?4.5:2.8)*B.accel*dt);
   // steering
-  const rate=(st.speed<.4?1.3:lerp(1.75,.95,st.speed/15))*B.turn;st.yaw+=st.steer*rate*dt*(st.air?.3:1);
+  const rate=(st.speed<.4?1.3:lerp(1.75,.95,st.speed/15))*B.turn;st.omega=st.steer*rate*(st.air?.3:1);st.yaw+=st.omega*dt;
   st.px=st.x;st.pz=st.z;st.x+=Math.sin(st.yaw)*st.speed*dt;st.z+=Math.cos(st.yaw)*st.speed*dt;
   // trees
   const bx=Math.floor(st.x/TB),bz=Math.floor(st.z/TB);for(let a=-1;a<2;a++)for(let b=-1;b<2;b++){const L=tgrid.get((bx+a)+','+(bz+b));if(L)for(const t of L){
@@ -1004,7 +1006,7 @@ function finish(){const fx=Math.sin(st.yaw)*.3,fz=Math.cos(st.yaw)*.3;st.rec.pus
 /* ---------- ghost playback ---------- */
 function ghostAt(t){const G=ghostSrc;if(!G||!G.rec||!G.rec.length)return null;const R=G.rec,n=R.length/7,f=t/G.dt,i=Math.min(n-2,Math.floor(f));if(i<0||f>n-1)return null;const k=f-i,a=i*7,b=a+7;
   let dy=R[b+3]-R[a+3];if(dy>Math.PI)dy-=TAU;if(dy<-Math.PI)dy+=TAU;
-  return{x:lerp(R[a],R[b],k),y:lerp(R[a+1],R[b+1],k),z:lerp(R[a+2],R[b+2],k),yaw:R[a+3]+dy*k,speed:R[a+4],jy:R[a+5],vy:R[a+6]}}
+  return{x:lerp(R[a],R[b],k),y:lerp(R[a+1],R[b+1],k),z:lerp(R[a+2],R[b+2],k),yaw:R[a+3]+dy*k,speed:R[a+4],jy:R[a+5],vy:R[a+6],omega:dy/G.dt}}
 
 /* ---------- online: shared leaderboard + friends' ghosts ----------
    Everything the game shares goes through NET (an adapter). Today it is backed by this artifact's db;
@@ -1168,15 +1170,17 @@ function frame(now){requestAnimationFrame(frame);const rdt=(now-last)/1000,dt=Ma
   // horse transform
   const gy=H(st.x,st.z);fw.set(Math.sin(st.yaw),0,Math.cos(st.yaw));
   const hf=H(st.x+fw.x*1.1,st.z+fw.z*1.1),hb=H(st.x-fw.x*1.1,st.z-fw.z*1.1);
-  horse.root.position.set(st.x,gy+st.jy,st.z);horse.root.rotation.set(0,st.yaw,0);
+  {const want=-clamp(Math.atan2(st.speed*(st.omega||0),9.8)*.8,-.3,.3);st.roll=lerp(st.roll||0,mode==='run'||mode==='done'?want:0,1-Math.exp(-dt*6))}
+  horse.root.position.set(st.x,gy+st.jy,st.z);horse.root.rotation.set(0,st.yaw,st.roll,'YXZ');
   if(mode!=='pause'){animHorse(horse,dt,{lift:st.poop>0?sstep(0,.45,2.4-st.poop)*sstep(0,.5,st.poop):0,speed:st.speed,air:st.air,vy:st.vy,v0:st.v0,time:T,rear:st.rear,stumble:st.stumble,steer:st.steer,idle:st.speed<.3},
      (i,g)=>{const v=g.v>11?1:g.v>6?.8:g.v>3?.55:.35,surf=st.inWater?'water':trackDist(st.x,st.z)<3.8?'dirt':'grass';hoof(surf,v*(i<2?1:.85),i<2);
-        if(g.v>6&&i===0)breath(g.gal*.8+.3,true);else if(g.v>6&&i===2)breath(g.gal,false);
+        {const tired=1-st.stam/100;if(g.v>6&&i===0)breath(.35+g.gal*1.1+tired*.6*g.gal,true);else if(g.v>6&&i===2)breath(.3+g.gal*.9+tired*.4,false);
+         else if(g.v<=6&&i===0&&st.stam<70&&st.speed>.5)breath(.25+tired*.6,true)}
         const hp=horse.legs[i].fet.getWorldPosition(_hv);if(!st.inWater)hoofPrint(hp.x+fw.x*.03,hp.z+fw.z*.03,st.yaw,surf==='dirt'?.62:.3);
         if(g.v>6&&Math.random()<.6&&!st.inWater)emit(hp.x,gy+.05,hp.z,2,surf==='dirt'?'#9a7b55':'#7d8a52',1.2,1.2)});
     horse.body.rotation.x+=-Math.atan2(hf-hb,2.2)}
   // ghost
-  if(riding&&showGhost&&ghostSrc&&mode!=='count'){const g=ghostAt(st.time);ghost.root.visible=!!g;if(g){ghost.root.position.set(g.x,g.y,g.z);ghost.root.rotation.set(0,g.yaw,0);
+  if(riding&&showGhost&&ghostSrc&&mode!=='count'){const g=ghostAt(st.time);ghost.root.visible=!!g;if(g){ghost.root.position.set(g.x,g.y,g.z);ghost.roll=lerp(ghost.roll||0,-clamp(Math.atan2(g.speed*g.omega,9.8)*.8,-.3,.3),1-Math.exp(-dt*6));ghost.root.rotation.set(0,g.yaw,ghost.roll,'YXZ');
     if(mode!=='pause')animHorse(ghost,dt,{speed:g.speed,air:g.jy>0,vy:g.vy,v0:7,time:T,rear:0,stumble:0,steer:0})}}else ghost.root.visible=false;
   if(mode!=='pause'){stepParticles(dt);stepApples(dt)}
   audioTick(dt,st.speed,st.speed<.3&&(mode==='run'||mode==='menu'||mode==='custom'),mode==='run');
@@ -1195,7 +1199,7 @@ function frame(now){requestAnimationFrame(frame);const rdt=(now-last)/1000,dt=Ma
     if(off){tmp.subVectors(look,camera.position).normalize();const side=new V3(tmp.z,0,-tmp.x);look.addScaledVector(side,off)}
     camera.fov=mode==='custom'?45:55;camera.updateProjectionMatrix();camSnap=true}
   if(window.__camOv){const o=window.__camOv,h=horse.root.position;camera.position.set(h.x+o[0],h.y+o[1],h.z+o[2]);look.set(h.x+o[3],h.y+o[4],h.z+o[5]);camera.fov=o[6]||30;camera.updateProjectionMatrix()}
-  camera.lookAt(look);
+  camera.lookAt(look);if(riding&&!window.__camOv)camera.rotateZ(-(st.roll||0)*.3);
   sun.position.copy(hp).addScaledVector(SUN_DIR,90);sun.target.position.copy(hp);sun.target.updateMatrixWorld();
   // HUD
   if(riding&&mode!=='done'){$('#time').textContent=fmt(st.time);
