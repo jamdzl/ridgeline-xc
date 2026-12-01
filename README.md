@@ -7,7 +7,17 @@ today's course, or a random one by code, and race your friends' ghosts on a shar
 
 ```
 public/              the website (what players load)
-  index.html         the whole game
+  index.html         the page (menus, HUD markup)
+  css/game.css       styles
+  js/1-core.js …     the game, in eight scripts that load in order and share one scope:
+    1-core           helpers, noise, renderer, scene
+    2-course         Classic layout + seeded course generator, terrain height
+    3-world          terrain, trees, grass, flowers, fences, course loading
+    4-horse          breeds, sculpted body, rig, colouring, gaits
+    5-effects        particles, hoofprints, road apples, audio
+    6-game           game state, controls, menus, minimap, riding physics
+    7-online         leaderboards, ghosts, crews
+    8-main           graphics quality, main loop, start-up
   three.min.js       three.js r158 (MIT), the 3D engine
   fonts/             Alfa Slab One, Barlow, Barlow Condensed (SIL OFL) — served locally, no Google calls
   sw.js, manifest    lets the game install like an app and run offline

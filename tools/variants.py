@@ -1,4 +1,4 @@
-"""Build the other two copies of the game from public/index.html.
+"""Build the other two copies of the game from public/ (index.html + css/ + js/).
    python3 tools/variants.py single   -> dist/ridgeline-xc.html  (one file, works from disk / offline)
    python3 tools/variants.py claude   -> dist/claude-artifact.html (CDN three.js + Google Fonts, for the Claude-hosted copy)"""
 import sys, os, re, base64
@@ -8,6 +8,10 @@ head_local = '<link rel="stylesheet" href="fonts/fonts.css">'
 hosted_meta = re.compile(r'\n<link rel="manifest"[^\n]*\n<meta name="theme-color"[^\n]*\n<link rel="icon"[^\n]*\n<link rel="apple-touch-icon"[^\n]*\n<meta name="apple-mobile-web-app-capable"[^\n]*')
 out = sys.argv[1] if len(sys.argv) > 1 else 'single'
 s = hosted_meta.sub('', src)
+# re-join the modular site into one page: stylesheet and the ordered game scripts
+s = s.replace('<link rel="stylesheet" href="css/game.css">', '<style>\n' + open(os.path.join(root, 'public/css/game.css'), encoding='utf-8').read() + '</style>')
+js = sorted(f for f in os.listdir(os.path.join(root, 'public/js')) if f.endswith('.js'))
+for f in js: s = s.replace('<script src="js/%s"></script>' % f, '<script>\n' + open(os.path.join(root, 'public/js', f), encoding='utf-8').read().replace('</script', '<\\/script') + '</script>')
 if out == 'single':
     three = open(os.path.join(root, 'public/three.min.js'), encoding='utf-8').read().replace('</script', '<\\/script')
     s = s.replace('<script src="three.min.js"></script>', '<script>/* three.js r158, MIT License */\n' + three + '\n</script>')
