@@ -12,18 +12,19 @@ import anatomy as A
 
 # ---- side view: top and bottom lines (z -> y); top view: half-width (z -> x)
 TOP = [(-.95, 1.42), (-.90, 1.51), (-.80, 1.56), (-.62, 1.60), (-.45, 1.585), (-.28, 1.55), (-.10, 1.51), (.08, 1.52),
-       (.22, 1.58), (.32, 1.60), (.44, 1.58), (.56, 1.60), (.68, 1.665), (.80, 1.745), (.90, 1.815), (.97, 1.865),
+       (.22, 1.555), (.32, 1.57), (.44, 1.565), (.56, 1.595), (.68, 1.665), (.80, 1.745), (.90, 1.815), (.97, 1.865),
        (1.02, 1.875), (1.08, 1.835), (1.15, 1.76), (1.23, 1.66), (1.30, 1.565), (1.35, 1.49), (1.385, 1.43), (1.405, 1.37)]
 BOT = [(-.95, 1.33), (-.90, 1.22), (-.84, 1.09), (-.74, 1.01), (-.58, .97), (-.42, .935), (-.22, .86), (0., .82),
        (.18, .825), (.34, .85), (.48, .92), (.60, 1.02), (.68, 1.13), (.74, 1.22), (.82, 1.33), (.90, 1.45), (.96, 1.53),
        (.985, 1.56), (1.0, 1.48), (1.04, 1.42), (1.09, 1.385), (1.15, 1.365), (1.22, 1.34), (1.28, 1.315), (1.33, 1.30),
        (1.37, 1.305), (1.395, 1.32), (1.405, 1.34)]
-WID = [(-.95, .07), (-.91, .15), (-.84, .21), (-.70, .245), (-.50, .262), (-.30, .262), (-.10, .285), (.10, .30), (.28, .285),
-       (.42, .245), (.54, .215), (.64, .19), (.72, .165), (.80, .135), (.90, .105), (.96, .088), (1.0, .098), (1.05, .108),
-       (1.11, .102), (1.18, .085), (1.26, .07), (1.32, .064), (1.37, .07), (1.395, .06), (1.405, .03)]
+WID = [(-.95, .08), (-.91, .17), (-.84, .235), (-.70, .265), (-.50, .272), (-.30, .265), (-.10, .285), (.10, .30), (.28, .285),
+       (.42, .245), (.54, .22), (.64, .20), (.72, .165), (.80, .135), (.90, .105), (.96, .088), (1.0, .098), (1.05, .108),
+       (1.09, .112), (1.14, .098), (1.20, .077), (1.27, .059), (1.32, .056), (1.36, .067), (1.39, .062), (1.405, .03)]
 # superellipse exponent (boxier trunk and flat-sided head, rounder neck) and taper (+ = wider at the top)
-EXP = [(-.95, 2.2), (-.6, 2.4), (.2, 2.4), (.6, 2.2), (.8, 2.0), (.98, 2.3), (1.25, 2.4), (1.405, 2.1)]
-TAP = [(-.95, .05), (-.6, .10), (0., .02), (.4, .0), (.7, -.15), (.9, -.05), (1.0, .12), (1.25, .15), (1.405, .0)]
+EXP = [(-.95, 2.2), (-.6, 2.4), (.05, 2.4), (.35, 2.1), (.6, 2.05), (.8, 2.0), (.98, 2.3), (1.1, 2.7), (1.3, 2.7), (1.405, 2.2)]
+NT = [(-.95, .1), (-.5, .15), (-.1, .18), (.15, .35), (.3, .5), (.45, .5), (.6, .32), (.8, .1), (1.0, 0.), (1.405, 0.)]
+TAP = [(-.95, -.10), (-.75, -.12), (-.55, -.06), (-.2, .02), (.1, -.08), (.3, -.24), (.5, -.30), (.66, -.22), (.85, -.08), (1.0, .12), (1.25, .15), (1.405, .0)]
 
 
 def prof(tab):
@@ -57,35 +58,70 @@ def details():
     A.PRIMS.clear()
     ell, eseg, cap, both = A.ell, A.eseg, A.cap, A.both
     # bones and tendons that show through
-    both(ell, (.24, 1.40, -.40), (.03, .03, .04), .07, 'body')                    # point of hip
     both(ell, (.105, 1.315, -.905), (.05, .055, .04), .07, 'body')                  # point of buttock
-    both(ell, (.175, 1.20, .645), (.06, .065, .055), .05, 'body')                    # point of shoulder
-    both(eseg, (.21, 1.20, .60), (.15, 1.50, .33), .06, .14, .10, 'body')            # shoulder (scapula and its muscles)
-    both(eseg, (.215, 1.10, .30), (.19, 1.33, .30), .06, .12, .10, 'body')           # triceps
-    both(eseg, (.255, 1.36, -.43), (.24, 1.04, -.47), .04, .10, .10, 'leg2')        # hip to stifle (tensor fasciae latae)
-    both(eseg, (.20, 1.40, -.66), (.225, 1.0, -.63), .06, .15, .10, 'leg2')          # biceps femoris
     both(ell, (.165, 1.0, .255), (.04, .05, .045), .035, 'leg0')                    # point of elbow
     both(ell, (.165, .485, .338), (.022, .03, .022), .015, 'leg0')                   # accessory carpal (back of knee)
     both(cap, (.165, .41, .346), (.165, .215, .347), .019, .019, .012, 'leg0', sx=.8)  # front flexor tendons
     both(cap, (.18, .58, -.745), (.18, .685, -.80), .028, .024, .02, 'leg2')         # point of hock
     both(cap, (.18, .52, -.742), (.18, .215, -.738), .019, .019, .012, 'leg2', sx=.8)  # hind flexor tendons
-    both(eseg, (.205, 1.22, -.44), (.215, 1.0, -.47), .045, .06, .06, 'leg2')        # stifle
-    both(eseg, (.19, .97, -.62), (.185, .74, -.70), .045, .05, .05, 'leg2')          # gaskin muscle
-    both(eseg, (.19, .97, .365), (.17, .64, .38), .04, .05, .05, 'leg0')             # forearm muscle (front)
-    both(eseg, (.15, 1.40, -.74), (.19, 1.02, -.62), .1, .17, .12, 'leg2')            # thigh / hindquarter mass
-    both(eseg, (.12, 1.42, -.82), (.13, 1.08, -.80), .09, .11, .10, 'leg2')           # hamstring curve seen from behind
     # hooves
     both(cap, (.165, .072, .411), (.165, .012, .433), .043, .062, .008, 'hoof0')
     both(cap, (.18, .072, -.678), (.18, .012, -.66), .043, .062, .008, 'hoof2')
     # head: cheek (jaw) plates, jaw edge, brow over the eye, facial crest, chin; ears
-    both(eseg, (.08, 1.74, 1.0), (.075, 1.53, 1.06), .02, .09, .05, 'head')
     both(cap, (.09, 1.73, 1.08), (.072, 1.61, 1.15), .012, .01, .015, 'head')
-    both(cap, (.058, 1.85, .995), (.085, 2.01, .975), .05, .012, .03, 'ear', sx=.62)
+    both(eseg, (.06, 1.86, .995), (.078, 1.97, .978), .038, .02, .018, 'ear', side=(1, 0, 0))   # ear, broad part
+    both(cap, (.074, 1.94, .982), (.085, 2.005, .972), .024, .004, .01, 'ear', sx=.55)             # ear tip
     cap((0, 1.50, -.86), (0, 1.43, -.98), .055, .042, .04, 'tail')
 
 
+# Muscle and bone relief as smooth bumps (+) and grooves (-) on the surface: (a, b, along/across/thick radii, height).
+# A Gaussian offset never creases, so masses read through the skin without looking glued on.
+BUMPS = [
+    ((.07, 1.13, .69), None, (.06, .075, .05), .015),               # pectorals (breast)
+    ((.105, 1.76, 1.085), None, (.03, .02, .035), .008),             # brow over the eye
+    ((.085, 1.81, 1.03), None, (.03, .03, .03), -.008),              # hollow above the eye
+    ((.0, 1.315, 1.355), None, (.035, .025, .03), .006),             # chin (mirrored, so doubled)
+    ((.0, 1.338, 1.39), (.05, 1.342, 1.37), (.03, .007, .02), -.006), # mouth line
+    ((.072, 1.93, .99), None, (.012, .03, .015), -.009),             # cup of the ear
+    ((.19, 1.17, .60), (.15, 1.42, .40), (.17, .06, .10), .012),     # shoulder blade
+    ((.17, 1.16, .62), None, (.05, .05, .05), .012),                  # point of shoulder
+    ((.21, 1.05, .34), (.19, 1.28, .32), (.13, .07, .10), .016),     # triceps
+    ((.21, 1.07, .45), (.17, 1.37, .36), (.15, .022, .08), -.008),   # groove between shoulder and triceps
+    ((.24, 1.39, -.40), None, (.04, .035, .04), .016),               # point of hip
+    ((.24, 1.32, -.44), (.235, 1.05, -.47), (.15, .05, .09), .010),  # hip to stifle
+    ((.21, 1.33, -.68), (.215, 1.0, -.63), (.18, .10, .14), .020),   # hindquarter / biceps femoris mass
+    ((.23, 1.33, -.56), (.23, 1.02, -.55), (.16, .022, .08), -.009), # groove in front of it
+    ((.11, 1.31, -.90), None, (.05, .05, .045), .012),               # point of buttock
+    ((.19, .96, -.62), (.185, .75, -.69), (.11, .05, .05), .012),    # gaskin
+    ((.18, .96, .36), (.17, .66, .38), (.15, .05, .05), .010),       # forearm
+    ((.30, 1.24, -.30), None, (.10, .09, .10), -.018),               # hollow of the flank
+    ((.07, 1.30, .74), (.05, 1.50, .92), (.14, .025, .05), -.007),   # jugular groove
+    ((.09, 1.66, 1.0), (.08, 1.52, 1.06), (.09, .07, .06), .010),    # cheek
+]
+
+
+def bumps(F, lo, h, n, xs, ys, zs):
+    for a, b, r, amp in BUMPS:
+        for sx in (1, -1):
+            A0 = np.array([a[0] * sx, a[1], a[2]]); B0 = A0 if b is None else np.array([b[0] * sx, b[1], b[2]])
+            c = (A0 + B0) / 2
+            e1 = B0 - A0; L = np.linalg.norm(e1)
+            if L < 1e-6:
+                R = np.eye(3)
+            else:
+                e1 /= L; e2 = np.array([sx, 0, 0.]) - e1 * e1[0] * sx; e2 /= np.linalg.norm(e2); R = np.array([e1, e2, np.cross(e1, e2)])
+            rr = np.array([r[0] + L / 2, r[1], r[2]])
+            m = 3 * rr.max()
+            i0 = np.maximum(((c - m - lo) / h).astype(int), 0); i1 = np.minimum(((c + m - lo) / h).astype(int) + 2, n)
+            Z, Y, X = np.meshgrid(zs[i0[2]:i1[2]], ys[i0[1]:i1[1]], xs[i0[0]:i1[0]], indexing='ij')
+            q = (np.stack([X, Y, Z], -1) - c) @ R.T
+            g = np.exp(-((q / rr) ** 2).sum(-1)).astype(np.float32)
+            sl = (slice(i0[2], i1[2]), slice(i0[1], i1[1]), slice(i0[0], i1[0]))
+            F[sl] -= amp * g
+
+
 def field(h=.006, pad=.05):
-    top, bot, wid, ex, tap = (prof(t) for t in (TOP, BOT, WID, EXP, TAP))
+    top, bot, wid, ex, tap, nt = (prof(t) for t in (TOP, BOT, WID, EXP, TAP, NT))
     fr, hd = legprof(FRONT), legprof(HIND)
     lo = np.array([-.42, -.02, -1.06])
     hi = np.array([.42, 2.32, 1.62])
@@ -97,10 +133,10 @@ def field(h=.006, pad=.05):
     for k, z in enumerate(zs):
         if z < -.95 or z > 1.405:
             continue
-        t, b, w, e, tp = top(z), bot(z), wid(z), ex(z), tap(z)
+        t, b, w, e, tp, nn = top(z), bot(z), wid(z), ex(z), tap(z), nt(z)
         yc, hb = (t + b) / 2, (t - b) / 2
         s = np.clip((Y2 - yc) / hb, -1, 1)
-        a = w * (1 + tp * s)
+        a = w * (1 + tp * s) * (1 - nn * np.clip(s, 0, 1) ** 2)   # narrow over the top: withers and back are a ridge, not a dome
         d = superellipse(X2, Y2 - yc, a, hb, e)
         # close the ends smoothly
         cz = max(-.95 - z, z - 1.405, 0)
@@ -128,20 +164,14 @@ def field(h=.006, pad=.05):
         d = A.prim_dist(np.stack([X, Y, Z], -1), kd, p).astype(np.float32)
         sl = (slice(i0[2], i1[2]), slice(i0[1], i1[1]), slice(i0[0], i1[0]))
         F[sl] = A.smin(F[sl], d, k)
-    for c, r, kk in (((.31, 1.24, -.30), (.05, .09, .10), .10), ((-.31, 1.24, -.30), (.05, .09, .10), .10)):
-        c, r = np.array(c), np.array(r)
-        i0 = np.maximum(((c - r - .12 - lo) / h).astype(int), 0); i1 = np.minimum(((c + r + .12 - lo) / h).astype(int) + 2, n)
-        Z, Y, X = np.meshgrid(zs[i0[2]:i1[2]], ys[i0[1]:i1[1]], xs[i0[0]:i1[0]], indexing='ij')
-        d = A.prim_dist(np.stack([X, Y, Z], -1), 'ell', (c, r, np.eye(3)))
-        sl = (slice(i0[2], i1[2]), slice(i0[1], i1[1]), slice(i0[0], i1[0]))
-        F[sl] = -A.smin(-F[sl], d, kk)
-    for c, r in (((.048, 1.40, 1.375), (.016, .026, .022)), ((-.048, 1.40, 1.375), (.016, .026, .022))):
+    for c, r in (((.047, 1.395, 1.385), (.011, .024, .013)), ((-.047, 1.395, 1.385), (.011, .024, .013))):
         c, r = np.array(c), np.array(r)
         i0 = np.maximum(((c - r - .02 - lo) / h).astype(int), 0); i1 = np.minimum(((c + r + .02 - lo) / h).astype(int) + 2, n)
         Z, Y, X = np.meshgrid(zs[i0[2]:i1[2]], ys[i0[1]:i1[1]], xs[i0[0]:i1[0]], indexing='ij')
         d = A.prim_dist(np.stack([X, Y, Z], -1), 'ell', (c, r, np.eye(3)))
         sl = (slice(i0[2], i1[2]), slice(i0[1], i1[1]), slice(i0[0], i1[0]))
-        F[sl] = -A.smin(-F[sl], d, .008)
+        F[sl] = -A.smin(-F[sl], d, .014)
+    bumps(F, lo, h, n, xs, ys, zs)
     F = np.maximum(F, -(ys - .0)[None, :, None].astype(np.float32))
     return F, lo, h
 
