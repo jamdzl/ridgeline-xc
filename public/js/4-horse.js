@@ -145,7 +145,7 @@ function defineAnatomy(B){SH=B.sh;GRP.length=0;PR.length=0;
     :{body:[0,1.2,0],neck:[0,1.42,.6],head:[0,1.98,.98],ear0:[.06,2.06,.99],ear1:[-.06,2.06,.99],tail:[0,1.6,-.74]};
   BW={body:W_(BW0.body,'b'),neck:W_(BW0.neck,'n'),head:W_(BW0.head,'h'),ear0:W_(BW0.ear0,'h'),ear1:W_(BW0.ear1,'h'),tail:W_(BW0.tail,'b'),loin:W_([0,1.42,-.36],'b')};
   LEGJ=LEGJ0.map(J=>J.map(p=>Wp(p,'b')))}
-const LEGJ0=[0,1,2,3].map(i=>{const s=i%2?-1:1;if(SCULPT)return i<2?[[s*.165,1.12,.40],[s*.165,.50,.464],[s*.165,.165,.455]]:[[s*.18,1.22,-.58],[s*.18,.575,-.72],[s*.18,.165,-.71]];return i<2?[[s*.17,1.12,.52],[s*.17,.53,.55],[s*.17,.165,.535]]:[[s*.18,1.22,-.56],[s*.18,.57,-.708],[s*.18,.165,-.7]]});
+const LEGJ0=[0,1,2,3].map(i=>{const s=i%2?-1:1;if(SCULPT)return i<2?[[s*.165,1.12,.40],[s*.165,.50,.464],[s*.165,.165,.455]]:[[s*.17,1.33,-.6],[s*.18,.575,-.72],[s*.18,.165,-.71]];return i<2?[[s*.17,1.12,.52],[s*.17,.53,.55],[s*.17,.165,.535]]:[[s*.18,1.22,-.56],[s*.18,.57,-.708],[s*.18,.165,-.7]]});
 function SDF(x,y,z){if(SCULPT)return SDFs(x,y,z);let A=smin(gd(gT,x,y,z),gd(gN,x,y,z),.12);
   let h=gd(gH,x,y,z);h=smin(h,gd(gE0,x,y,z),.035);h=smin(h,gd(gE1,x,y,z),.035);A=smin(A,h,.08);A=smin(A,gd(gTl,x,y,z),.05);
   const L=smin(smin(A,gd(gL[0],x,y,z),.1),gd(gL[2],x,y,z),.12),R=smin(smin(A,gd(gL[1],x,y,z),.1),gd(gL[3],x,y,z),.12);
@@ -173,7 +173,8 @@ function skinW(x,y,z,tag){const W=[],add=(b,w)=>{if(w>1e-3)W.push([b,w])},p=tag.
     {const t=clamp((y-J[1][1])/(J[0][1]-J[1][1]),0,1),az=lerp(J[1][2],J[0][2],t);wb=Math.max(wb,sstep(.09,.17,Math.abs(z-az))*sstep(J[0][1]-.45,J[0][1]-.22,y))}wb*=wh;
     add(b+2,wf);add(b+1,wk);add(b,wh-wb);add(L>=2?18:0,wb)}
   else{let rest=1;for(let i=0;i<4;i++){const J=LEGJ0[i][0];if(Math.abs(x)>.02&&Math.sign(x)!==Math.sign(J[0]))continue;
-      const w=(1-sstep(.08,.2,Math.abs(z-J[2])))*sstep(1.06,.86,y)*(i<2?.45:.6)*sstep(.1,.17,Math.abs(x));if(w>0){add(6+i*3,w*rest);rest-=w*rest}}const wl=sstep(-.16,-.52,z);add(0,rest*(1-wl));add(18,rest*wl)}
+      const w=i<2?(1-sstep(.08,.2,Math.abs(z-J[2])))*sstep(1.06,.86,y)*.45*sstep(.1,.17,Math.abs(x))
+        :(1-sstep(.12,.34,Math.abs(z-J[2])))*sstep(1.42,1.02,y)*.75*sstep(.08,.16,Math.abs(x));   /* the thigh and quarter muscles swing with the hind leg */if(w>0){add(6+i*3,w*rest);rest-=w*rest}}const wl=sstep(-.16,-.52,z);add(0,rest*(1-wl));add(18,rest*wl)}
   W.sort((a,b)=>b[1]-a[1]);W.length=Math.min(4,W.length);const s=W.reduce((a,b)=>a+b[1],0);return W.map(w=>[w[0],w[1]/s])}
 function buildHorseGeo(){const h=.02,bb=[1e9,1e9,1e9,-1e9,-1e9,-1e9];if(SCULPT){const S=SH.S;bb.splice(0,6,-.4*S*SH.wid,0,-1.02*S*SH.len,.4*S*SH.wid,2.36*S,1.42*S*SH.len*Math.max(1,SH.neckL))}else for(const g of GRP)for(let i=0;i<3;i++){bb[i]=Math.min(bb[i],g.bb[i]);bb[i+3]=Math.max(bb[i+3],g.bb[i+3])}
   const x0=bb[0]-.06,y0=-.02,z0=bb[2]-.06,nx=Math.ceil((bb[3]+.06-x0)/h)+1,ny=Math.ceil((bb[4]+.06-y0)/h)+1,nz=Math.ceil((bb[5]+.06-z0)/h)+1,N=nx*ny*nz,F=new Float32Array(N);
@@ -417,9 +418,11 @@ function animHorse(rig,dt,s,onStep){// s:{speed,air,vy,v0,time,rear,stumble,idle
   {const p2=frac(rig.phase+g.off[2]),A=.018*mv+.07*cg+.02*g.gal,fg=-A*Math.cos(TAU*(p2-.3*g.duty)),fa=-.06*(1-Math.abs(k));
    rig.flex=lerp(rig.flex||0,lerp(fg,fa,air)*(1-rr),1-Math.exp(-dt*14));rig.loin.rotation.x=rig.flex}
   const flex=rig.flex,cl=Math.cos(flex),sl=Math.sin(flex);
-  const fs=g.f*(Bs.stride||1),SS=rig.S||1,Ls=fs>0?Math.min(s.speed*g.duty/fs,1.2*SS):0,cp=Math.cos(pitch),sp=Math.sin(pitch),
+  // a planted hoof must stay put: the ground it covers in stance (speed x stance time) can't exceed what the leg
+  // can reach, so as speed rises each hoof spends a smaller part of the stride on the ground (more time in the air)
+  const fs=g.f*(Bs.stride||1),SS=rig.S||1,du=fs>0&&s.speed>0?Math.min(g.duty,1.05*SS*fs/s.speed):g.duty,Ls=fs>0?s.speed*du/fs:0,cp=Math.cos(pitch),sp=Math.sin(pitch),
     byy=rig.body.position.y,bzz=rig.body.position.z,lf=sstep(.3,4,s.speed);
-  rig.legs.forEach((L,i)=>{const p=frac(rig.phase+g.off[i]),st=p<g.duty,q=st?p/g.duty:(p-g.duty)/(1-g.duty);
+  rig.legs.forEach((L,i)=>{const p=frac(rig.phase+g.off[i]),st=p<du,q=st?p/du:(p-du)/(1-du);
     const strike=L.lastP>p;if(onStep&&s.speed>.3&&!s.air&&strike)onStep(i,g);L.lastP=p;
     if(strike&&L.front&&s.speed>3&&!s.air)rig.nv=(rig.nv||0)+.4+.6*cg+.2*g.gal;
     if(strike&&!L.front&&s.speed>6&&!s.air)rig.tkick=(rig.tkick||0)+.15+.25*g.gal;   // front hooves landing nod the head
