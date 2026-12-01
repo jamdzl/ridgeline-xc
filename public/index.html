@@ -75,7 +75,7 @@
   </div>
 </div>
 
-<div id="pause" class="overlay hide"><div class="card"><h2>Paused</h2><div class="row"><button class="btn" id="bResume">Resume</button><button class="btn2" id="bRestart">Restart</button><button class="btn3" id="bQuit">Menu</button></div></div></div>
+<div id="pause" class="overlay hide"><div class="card"><h2>Paused</h2><div class="row"><button class="btn" id="bResume">Resume</button><button class="btn2" id="bRestart">Restart</button><button class="btn3" id="bQuit">Menu</button></div><div class="row" style="margin-top:10px"><button class="chip" id="bPhoto">Photo mode</button></div></div></div>
 
 <div id="done" class="overlay hide"><div class="card">
   <svg class="rosette" viewBox="0 0 64 64" aria-hidden="true"><g fill="#2f6b45"><path d="M22 40 L14 62 L22 57 L27 63 L30 42Z"/><path d="M42 40 L50 62 L42 57 L37 63 L34 42Z"/></g><circle cx="32" cy="27" r="24" fill="#2f6b45"/><circle cx="32" cy="27" r="17" fill="#fbfaf5"/><circle cx="32" cy="27" r="12" fill="#d7263d"/></svg>
@@ -84,8 +84,24 @@
   <p id="netMsg" class="hint"></p>
   <div id="lbDone"><div class="lbhead">Leaderboard</div><div id="lbSlotDone"></div></div>
   <div class="coderow hide" id="postRow"><label for="rider2">Rider name</label><input id="rider2" maxlength="20" autocomplete="off"><button class="chip" id="bPost">Post my time</button></div>
-  <div class="row"><button class="btn" id="bAgain">Ride again</button><button class="btn2" id="bCust2">Customize</button><button class="btn3" id="bMenu2">Menu</button></div>
+  <div class="row"><button class="btn" id="bAgain">Ride again</button><button class="btn2" id="bReplay">Watch replay</button><button class="btn2" id="bCust2">Customize</button><button class="btn3" id="bMenu2">Menu</button></div>
 </div></div>
+
+<div id="rp" class="hide">
+  <div class="rptag"><span class="dot"></span>REPLAY <b id="rpName"></b> <span id="rpClock">0:00.00</span></div>
+  <div id="rpToast"></div>
+  <div class="rpbar"><button id="rpBack" title="Back 5 s (←)">−5s</button><button id="rpPlay">❚❚</button>
+    <input type="range" id="rpScrub" min="0" max="1000" value="0" aria-label="Replay position">
+    <button id="rpRate" title="Speed (S)">1×</button><button id="rpCam" title="Camera (C)">Cam: TV</button><button id="rpPhoto" title="Photo mode (P)">Photo</button><button id="rpDone" title="Back to results (Esc)">Done</button></div>
+</div>
+<div id="photo" class="hide">
+  <div class="phhint">Drag to orbit · pinch or scroll to zoom</div>
+  <div class="phbar"><div class="chips" id="phLens"></div><div class="chips" id="phLook"></div>
+    <div class="row" style="margin-top:6px"><button class="chip" id="phCap">Caption</button><button class="btn" id="phSnap">Take photo</button><button class="btn3" id="phBack">Back</button></div></div>
+</div>
+<div id="shot" class="overlay hide"><div class="card"><h2>Photo</h2><img id="shotImg" alt="Your photo">
+  <p class="hint">If Save doesn't download here, right-click or long-press the picture to save it.</p>
+  <div class="row"><button class="btn" id="bShotSave">Save</button><button class="btn2 hide" id="bShotShare">Share</button><button class="btn3" id="bShotClose">Back to camera</button></div></div></div>
 
 <div id="cust" class="hide">
   <header><h2>Your horse</h2><p class="hint" style="margin:4px 0 0">Drag the scene to look around.</p></header>
@@ -111,6 +127,7 @@
 <script src="js/5-effects.js"></script>
 <script src="js/6-game.js"></script>
 <script src="js/7-online.js"></script>
+<script src="js/7r-replay.js"></script>
 <script src="js/8-main.js"></script>
 </body>
 </html>

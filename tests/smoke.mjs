@@ -31,6 +31,19 @@ const lap = await page.evaluate(AUTOPILOT);
 ok(lap.finished && lap.next === lap.nf, `autopilot finishes the Classic course (${lap.time.toFixed(1)} s, ${lap.pen} s penalties)`);
 ok(lap.time > 60 && lap.time < 400, 'lap time is plausible');
 
+// replay: the lap was recorded, plays back from the results screen, and photo mode takes a picture
+await page.waitForFunction(() => __game.mode === 'done', null, { timeout: 10000 }).catch(() => {});
+await page.click('#bReplay');
+const rp0 = await page.evaluate(() => ({ mode: __game.mode, dur: __game.RP.dur, x: __game.st.x }));
+await page.evaluate(() => __game.rpSeek(40)); await page.waitForTimeout(600);
+const rp1 = await page.evaluate(() => ({ x: __game.st.x, z: __game.st.z, t: __game.st.time }));
+ok(rp0.mode === 'replay' && Math.abs(rp0.dur - lap.time) < 5 && Math.hypot(rp1.x - rp0.x, rp1.z) > 1 && rp1.t > 39, `replay plays the lap back (${rp0.dur.toFixed(1)} s recorded)`);
+await page.click('#rpPhoto');
+const shot = await page.evaluate(() => __game.photoSnap());
+ok(shot > 20000, `photo mode takes a picture (${Math.round(shot / 1024)} KB)`);
+await page.click('#bShotClose'); await page.click('#phBack'); await page.click('#rpDone');
+ok(await page.evaluate(() => __game.mode === 'done' && __game.st.finished), 'leaving the replay returns to the results');
+
 // generated courses with banks, ditches, long routes and a water step: the autopilot gets round
 for (const [seed, diff] of [[4821, 'normal'], [3955, 'hard']]) {
   await page.evaluate(([s, d]) => __game.changeCourse({ mode: 'random', seed: s, diff: d }), [seed, diff]);

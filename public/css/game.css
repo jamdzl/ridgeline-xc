@@ -110,3 +110,18 @@ kbd{font:700 13px 'Barlow Condensed',sans-serif;background:#e7ebe5;border-radius
 .legs button small{display:block;color:var(--red);font-weight:700}
 .hint{font-size:13px;color:var(--mute);margin-top:6px}
 @media (max-width:700px){#cust{top:auto;height:56vh;width:100%;border-radius:18px 18px 0 0}}
+
+/* replay + photo mode */
+#rp,#photo{position:fixed;inset:0;pointer-events:none;color:#fff}
+.rptag{position:absolute;left:max(14px,env(safe-area-inset-left));top:14px;background:rgba(0,0,0,.5);border-radius:8px;padding:6px 12px;font-weight:700;letter-spacing:.06em;font-size:14px;display:flex;gap:8px;align-items:center}
+.rptag b{letter-spacing:0;font-weight:600}.rptag #rpClock{font-variant-numeric:tabular-nums;letter-spacing:0;opacity:.85}
+.rptag .dot{width:9px;height:9px;border-radius:50%;background:#e8283f;animation:blink 1.2s infinite}@keyframes blink{50%{opacity:.25}}
+#rpToast{position:absolute;left:50%;top:24%;transform:translate(-50%,-50%);font:400 clamp(24px,4vw,38px)/1 'Alfa Slab One',serif;text-shadow:0 1px 3px rgba(0,0,0,.55);white-space:nowrap;opacity:0;transition:opacity .25s}#rpToast.show{opacity:1}
+.rpbar{position:absolute;left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom));width:min(860px,calc(100% - 24px));display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center;pointer-events:auto;background:rgba(0,0,0,.45);border-radius:14px;padding:8px}
+.rpbar button{background:rgba(255,255,255,.14);color:#fff;min-height:40px;padding:0 12px;font-size:14px}
+.rpbar input[type=range]{flex:1 1 200px;accent-color:#e8283f;min-width:140px}
+.phhint{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:rgba(0,0,0,.45);border-radius:8px;padding:6px 12px;font-size:14px;white-space:nowrap}
+.phbar{position:absolute;left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom));width:min(760px,calc(100% - 24px));pointer-events:auto;background:rgba(251,250,245,.92);color:var(--ink);border-radius:14px;padding:10px;display:grid;gap:6px}
+.phbar .chips{justify-content:center}.phbar .chip{min-height:34px;padding:0 10px;font-size:14px}.phbar .chip.on{border-color:var(--red)}.phbar .row{margin-top:4px}
+#shotImg{width:100%;border-radius:10px;display:block;margin:6px 0 8px;-webkit-user-select:auto;user-select:auto;-webkit-touch-callout:default}
+#shot{z-index:5}

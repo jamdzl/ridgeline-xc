@@ -6,7 +6,7 @@ const G=20;let mode='menu',prevMode='menu',camMode=0,showGhost=true,camSnap=true
 const st={};
 function resetRide(){const u=1-8/LEN,p=curve.getPointAt(u),t=curve.getTangentAt(u);
   Object.assign(st,{x:p.x,z:p.z,px:p.x,pz:p.z,yaw:Math.atan2(t.x,t.z),speed:0,gear:0,vy:0,jy:0,air:false,v0:7,stam:100,next:0,time:0,pen:0,jf:0,
-    rear:0,stumble:0,steer:0,inWater:false,poop:0,poopN:0,nextPoop:20+Math.random()*40,apples:0,blown:false,splits:[],rec:[],recT:0,count:3.2,finished:false,missWarn:-1});
+    rear:0,stumble:0,steer:0,inWater:false,poop:0,poopN:0,nextPoop:20+Math.random()*40,apples:0,blown:false,splits:[],rec:[],recT:0,rp:[],rpEv:[],rpT:0,rpN:0,count:3.2,finished:false,missWarn:-1});
   horse.root.position.set(st.x,H(st.x,st.z),st.z);horse.root.rotation.set(0,st.yaw,0);camSnap=true;if(typeof APPLES!=='undefined')for(const a of APPLES){a.live=false;a.m.visible=false}}
 resetRide();
 const keys={};let steerTouch=0;
@@ -25,7 +25,7 @@ addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(document.activeEle
   if(k==='r'&&(mode==='run'||mode==='count'||mode==='pause'||mode==='done'))startRide();
   if(k==='escape'||k==='p'){if(mode==='run'||mode==='count')pause();else if(mode==='pause')resume()}});
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});
-function cycleCam(){camMode=(camMode+1)%3}
+function cycleCam(){if(mode==='replay')return rpCycleCam();camMode=(camMode+1)%3}
 function toggleGhost(){showGhost=!showGhost;$('#bGhost').style.opacity=showGhost?1:.5}
 function toggleSnd(){muted=!muted;$('#bSnd').style.opacity=muted?.5:1}
 // touch
@@ -44,7 +44,7 @@ let padPrev={};function pollPad(){const gp=navigator.getGamepads?[...navigator.g
 const show=(id,on)=>$(id).classList.toggle('hide',!on);
 const fmt=t=>{const m=Math.floor(t/60),s=t-m*60;return m+':'+(s<10?'0':'')+s.toFixed(2)};
 function setMode(m){prevMode=mode;mode=m;if(typeof placeBoard==='function')placeBoard();
-  show('#menu',m==='menu');show('#cust',m==='custom');show('#pause',m==='pause');show('#done',m==='done');
+  show('#menu',m==='menu');show('#cust',m==='custom');show('#pause',m==='pause');show('#done',m==='done');show('#rp',m==='replay');show('#photo',m==='photo');if(m!=='photo')canvas.style.filter='';
   const ride=m==='run'||m==='count'||m==='pause'||m==='done';show('#hud',ride&&m!=='done');show('#touch',(m==='run'||m==='count')&&!!$('#touch').dataset.on);
   if(m==='menu')refreshMenu()}
 function refreshCourseUI(){[...$('#cMode').children].forEach(b=>b.classList.toggle('on',b.dataset.m===courseSel.mode));
@@ -72,7 +72,7 @@ $('#bCustBack').onclick=()=>{save();setMode('menu')};$('#bMenu2').onclick=$('#bQ
 $('#bResume').onclick=resume;$('#bRestart').onclick=startRide;$('#bPause').onclick=pause;$('#bCam').onclick=cycleCam;$('#bGhost').onclick=toggleGhost;$('#bSnd').onclick=toggleSnd;
 $('#gears').innerHTML=GEARS.map(g=>'<span>'+g.n+'</span>').join('');
 function save(){try{localStorage.setItem('xc-horse-cfg',JSON.stringify(cfg))}catch(e){}}
-let toastT=0,splitT=0;function toast(t,c){const e=$('#toast');e.textContent=t;e.style.color=c||'#fff';e.classList.add('show');toastT=1.6}
+let toastT=0,splitT=0;function toast(t,c){if(mode==='run'&&st.rpEv)st.rpEv.push(st.rpT,t,c||'#fff');const e=$('#toast');e.textContent=t;e.style.color=c||'#fff';e.classList.add('show');toastT=1.6}
 function split(t,c){const e=$('#split');e.textContent=t;e.style.color=c;e.classList.add('show');splitT=2}
 // customizer
 function chips(el,obj,key,sw){$(el).innerHTML=Object.entries(obj).map(([k,v])=>'<button class="chip'+(cfg[key]===k?' on':'')+'" data-k="'+k+'">'+(sw?'<i class="sw" style="background:'+sw(k)+'"></i>':'')+(Array.isArray(v)?v[0]:v.n||v)+'</button>').join('');
@@ -121,6 +121,7 @@ function ride(dt,steerIn){
   if(st.count>0){const before=Math.ceil(st.count);st.count-=dt;const after=Math.ceil(st.count);
     $('#count').textContent=st.count>0?after:'Go!';if(after!==before)snd(after>0?'beep':'go');if(st.count<=0){setMode('run');st.gear=Math.max(st.gear,2)}return}
   if(!st.finished)st.time+=dt;
+  if(mode==='run')rpRecord(dt);
   st.steer=lerp(st.steer,steerIn,1-Math.exp(-dt*8));
   // stamina
   const B=breed().st,gal=st.speed>11;st.stam=clamp(st.stam+(gal?-3.2*B.drain:(st.speed>6?1.2:st.speed>2.5?5:9)*B.regen)*dt,0,100);
@@ -176,6 +177,7 @@ function ride(dt,steerIn){
 function finish(){const fx=Math.sin(st.yaw)*.3,fz=Math.cos(st.yaw)*.3;st.rec.push(+(st.x+fx).toFixed(2),+(groundAt(st.x,st.z)+st.jy).toFixed(2),+(st.z+fz).toFixed(2),+st.yaw.toFixed(3),+st.speed.toFixed(2),+st.jy.toFixed(2),+st.vy.toFixed(2));st.finished=true;st.splits[NF]=st.time+(EV()?0:st.pen);const sc=score(),total=sc.total;snd('win');
   let isBest=false;if(!best||total<best.total){isBest=true;best={total,time:st.time,pen:st.pen,splits:st.splits.slice(),rec:st.rec,dt:.05};try{localStorage.setItem(bestKey(),JSON.stringify(best))}catch(e){}
     if(!ghostSrc||ghostSrc.own)ownGhost()}
+  rpKeep(isBest&&!!ghostSrc&&!!ghostSrc.own);
   postRun({total,time:st.time,pen:EV()?st.jf:st.pen,rec:st.rec,ev:EV()});
   toast(isBest?'New best!':'Finished!',isBest?'#9ef0a8':'#fff');
   setTimeout(()=>{if(mode!=='run'||!st.finished)return;$('#doneTitle').textContent=isBest?'New personal best!':'Finished!';

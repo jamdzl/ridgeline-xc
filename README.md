@@ -17,6 +17,7 @@ public/              the website (what players load)
     5-effects        particles, hoofprints, road apples, audio
     6-game           game state, controls, menus, minimap, riding physics
     7-online         leaderboards, ghosts, crews
+    7r-replay        replay (TV cameras, slow motion) and photo mode
     8-main           graphics quality, main loop, start-up
   three.min.js       three.js r158 (MIT), the 3D engine
   fonts/             Alfa Slab One, Barlow, Barlow Condensed (SIL OFL) — served locally, no Google calls
