@@ -97,7 +97,7 @@ function buildLife(){LIFE.traverse(o=>{if(o.geometry&&o!==LIFE)o.geometry.dispos
       if(COND.wx==='snow'&&rnd()<.7){const sc2=new THREE.Mesh(new THREE.CylinderGeometry(.215,.215,.12,8),new THREE.MeshStandardMaterial({color:SPEC_COL[Math.floor(rnd()*SPEC_COL.length)],roughness:.9}));sc2.position.y=1.38;g.add(sc2)}
       if(COND.wx==='rain'&&rnd()<.6){const um=new THREE.Mesh(new THREE.ConeGeometry(.6,.3,8,1,true),new THREE.MeshStandardMaterial({color:SPEC_COL[Math.floor(rnd()*SPEC_COL.length)],side:THREE.DoubleSide,roughness:.7}));um.position.y=2.05;g.add(um)}
       g.scale.setScalar(sc);g.position.set(x,H(x,z),z);g.rotation.y=Math.atan2(o.c.x-x,o.c.z-z)+(rnd()-.5)*.6;g.traverse(m=>{if(m.isMesh)m.castShadow=true});
-      LIFE.add(g);crowd.people.push({g,ph:rnd()*TAU,jump:0,y0:g.position.y})}
+      LIFE.add(g);crowd.people.push({g,ph:rnd()*TAU,jump:0,y0:g.position.y,x0:x,z0:z,r0:g.rotation.y,vx:0,vz:0,fear:0,nerve:.7+rnd()*.6})}
     crowds.push(crowd)}}
 
 function cheer(){if(!AC||muted)return;const t=AC.currentTime;for(let i=0;i<7;i++){const f=500+Math.random()*700;noiseHit(t+i*.03,'bandpass',f,3,.12,.7+Math.random()*.4,(Math.random()-.5)*1.4,.6,.08)}
@@ -124,5 +124,21 @@ function lifeTick(dt,riding){rainTick(dt);snowTick(dt);if(AC)rainAudio();if(star
   // spectators: shuffle, and cheer when you clear their fence
   if(riding&&st.next!==lastNext){const cleared=FENCES[st.next-1];if(lastNext>=0&&st.next===lastNext+1)for(const c of crowds)if(c.f===cleared){c.people.forEach(p=>p.jump=.8+Math.random()*.4);if(Math.hypot(c.x-hx,c.z-hz)<40)cheer()}lastNext=st.next}
   if(!riding)lastNext=-1;
-  for(const c of crowds)for(const p of c.people){p.ph+=dt;if(p.jump>0){p.jump-=dt;p.g.position.y=p.y0+Math.abs(Math.sin(p.jump*9))*.28*Math.min(1,p.jump*3)}p.g.rotation.z=Math.sin(p.ph*.7)*.03}}
+  // ride at them and they scatter: anyone close to the horse, or ahead of it and in its path, runs clear,
+  // then wanders back to their spot behind the rope once the horse has gone
+  const sp=riding?st.speed:0,fx=Math.sin(st.yaw),fz=Math.cos(st.yaw);
+  for(const c of crowds)for(const p of c.people){p.ph+=dt;const G=p.g,dx=G.position.x-hx,dz=G.position.z-hz,d=Math.hypot(dx,dz)||.01,ahead=dx*fx+dz*fz,side=Math.abs(dx*fz-dz*fx);
+    const threat=sp>1.5&&(d<3.5||(ahead>0&&ahead<5+sp*.9&&side<2.6))?1:0;
+    if(threat)p.fear=Math.min(1.6,p.fear+dt*4/p.nerve);else p.fear=Math.max(0,p.fear-dt*.35);
+    let tvx=0,tvz=0,run=0;
+    if(p.fear>.25){// away from the horse, and sideways out of its line
+      const sx=Math.sign(dx*fz-dz*fx)||1,ax=dx/d*.6+fz*sx*.8,az=dz/d*.6-fx*sx*.8,al=Math.hypot(ax,az)||1;run=Math.min(1,p.fear)*(3.2+1.2*p.nerve);tvx=ax/al*run;tvz=az/al*run}
+    else{const hx0=p.x0-G.position.x,hz0=p.z0-G.position.z,hd=Math.hypot(hx0,hz0);if(hd>.15&&d>12){tvx=hx0/hd*Math.min(1.1,hd);tvz=hz0/hd*Math.min(1.1,hd)}}
+    const k=1-Math.exp(-dt*(run?6:3));p.vx+=(tvx-p.vx)*k;p.vz+=(tvz-p.vz)*k;
+    G.position.x+=p.vx*dt;G.position.z+=p.vz*dt;const v=Math.hypot(p.vx,p.vz),gy=H(G.position.x,G.position.z);
+    if(v>.25){G.rotation.y=lerpAng(G.rotation.y,Math.atan2(p.vx,p.vz),1-Math.exp(-dt*8))}else if(Math.hypot(p.x0-G.position.x,p.z0-G.position.z)<.3)G.rotation.y=lerpAng(G.rotation.y,p.r0,1-Math.exp(-dt*2));
+    const bob=v>.25?Math.abs(Math.sin(p.ph*(v>2?11:6)))*Math.min(.12,v*.03):0;
+    if(p.jump>0){p.jump-=dt;G.position.y=gy+Math.abs(Math.sin(p.jump*9))*.28*Math.min(1,p.jump*3)}else G.position.y=gy+bob;
+    G.rotation.z=Math.sin(p.ph*.7)*.03;G.rotation.x=v>2?.18:v*.06}}
+const lerpAng=(a,b,t)=>{let d=((b-a+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;return a+d*t};
 applyAtmos();

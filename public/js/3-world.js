@@ -152,9 +152,9 @@ const flags=(g,W,label)=>{flagPole(g,-W/2-.5,true);flagPole(g,W/2+.5,false);cons
 const place=(g,c,t)=>{g.position.copy(c);g.rotation.y=Math.atan2(t.x,t.z);world.add(g);return g};
 FDEF.forEach(([type,h,extra],i)=>{const u=frac(fenceU[i]),c=curve.getPointAt(u),t=curve.getTangentAt(u);t.y=0;t.normalize();const n=new V3(t.z,0,-t.x),label=COURSE.labels[i];
   if(type==='step'){for(let d=0;d<20;d+=.5){const q=curve.getPointAt(frac(u+d/LEN));if(H(q.x,q.z)<WATER_Y+.15){c.copy(curve.getPointAt(frac(u+(d-1)/LEN)));break}}}
-  c.y=H(c.x,c.z);let W=type==='barrels'?7:8,g=new THREE.Group(),need=h-.12,noRefuse=false;
+  c.y=H(c.x,c.z);let W=type==='barrels'?4.6:4.8,g=new THREE.Group(),need=h-.12,noRefuse=false;
   if(type==='arrow'){W=2.4;g=buildFence('brush',h,W);const nose=new THREE.Mesh(new THREE.ConeGeometry(.9,1.6,4,1),hedgeM);nose.rotation.set(Math.PI/2,0,Math.PI/4);nose.scale.set(1,1,.45);nose.position.set(0,h*.45,-.9);g.add(nose)}
-  else if(type==='ditch'){W=6;need=.32;
+  else if(type==='ditch'){W=5;need=.32;
     const tr=new THREE.Mesh(new THREE.PlaneGeometry(W,2.2),new THREE.MeshStandardMaterial({color:'#2b2116',roughness:1}));tr.rotation.x=-Math.PI/2;tr.position.y=.03;tr.receiveShadow=true;g.add(tr);
     for(const z of[-1.15,1.15]){const l=cyl(.13,.13,W,barkM,10);l.rotation.z=Math.PI/2;l.position.set(0,.08,z);g.add(l)}}
   else if(type==='bank'||type==='step'){
@@ -171,7 +171,7 @@ FDEF.forEach(([type,h,extra],i)=>{const u=frac(fenceU[i]),c=curve.getPointAt(u),
   place(g,c,t);
   const opts=[{c:c.clone(),t,n,W,h,need,type,narrow:type==='arrow',noRefuse,g}];
   const alt=ALTS.find(a=>a.i===i);
-  if(alt){const ac=alt.c.clone();ac.y=H(ac.x,ac.z);const aW=alt.c&&extra.alt.type==='barrels'?7:8,ag=buildFence(extra.alt.type,extra.alt.h,aW);flags(ag,aW,label);place(ag,ac,t);
+  if(alt){const ac=alt.c.clone();ac.y=H(ac.x,ac.z);const aW=alt.c&&extra.alt.type==='barrels'?4.6:4.6,ag=buildFence(extra.alt.type,extra.alt.h,aW);flags(ag,aW,label);place(ag,ac,t);
     opts.push({c:ac,t,n,W:aW,h:extra.alt.h,need:extra.alt.h-.12,type:extra.alt.type,alt:true,g:ag})}
   FENCES.push({i,label,type,h,W,c:c.clone(),t,n,g,opts,need,noRefuse})});
 // start / finish

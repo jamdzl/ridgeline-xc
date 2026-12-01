@@ -92,11 +92,17 @@ function out(node,wet=.5,pan=0){let n=node;if(AC.createStereoPanner&&pan){const 
 function env(g,t,a,peak,dec){g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(Math.max(.0002,peak),t+a);g.gain.exponentialRampToValueAtTime(.0001,t+a+dec)}
 function noiseHit(t,type,f,q,peak,dec,pan=0,wet=.4,a=.003){const s=AC.createBufferSource();s.buffer=noiseBuf;const fl=AC.createBiquadFilter();fl.type=type;fl.frequency.value=f;fl.Q.value=q;const g=AC.createGain();
   s.connect(fl);fl.connect(g);out(g,wet,pan);env(g,t,a,peak,dec);s.start(t,Math.random()*1.5);s.stop(t+a+dec+.05);return fl}
+// a hoof in water: the slap and hollow "bloop" of the hoof going in, droplets pattering back down (each a tiny rising
+// bubble note), and the wash of displaced water
+function waterStep(t,v,r=1,pan=0){
+  noiseHit(t,'lowpass',1400*r,.8,.32*v,.07,pan,.45,.002);tone(t,'sine',(280+80*Math.random())*r,110*r,.28*v,.09,pan,.4,.002);
+  const n=Math.round(5+v*9);for(let i=0;i<n;i++){const u=Math.random(),tt=t+.04+u*u*.38,f=(900+Math.random()*2600)*r;tone(tt,'sine',f,f*(1.5+Math.random()*.6),(.035+.03*Math.random())*v*(1-u*.6),.018+Math.random()*.03,pan+(Math.random()-.5)*.4,.45,.001)}
+  noiseHit(t+.02,'bandpass',800*r,.7,.12*v,.32,pan,.55,.035)}
 function tone(t,type,f0,f1,peak,dec,pan=0,wet=.3,a=.004){const o=AC.createOscillator();o.type=type;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+a+dec);
   const g=AC.createGain();o.connect(g);out(g,wet,pan);env(g,t,a,peak,dec);o.start(t);o.stop(t+a+dec+.05)}
 // one hoof strike: deep body thump + surface layer (packed dirt crunch, soft turf, or water)
 function hoof(surface,I,front){if(!AC||muted)return;const t=AC.currentTime+Math.random()*.012,r=1+(Math.random()-.5)*.16,v=I*(.85+Math.random()*.3),pan=(Math.random()-.5)*.2;
-  if(surface==='water'){noiseHit(t,'lowpass',700*r,.7,.5*v,.28,pan,.5,.01);noiseHit(t+.03,'bandpass',2200*r,1,.12*v,.18,pan,.5);tone(t,'sine',90*r,45,.35*v,.12,pan);return}
+  if(surface==='water'){waterStep(t,v,r,pan);return}
   tone(t,'sine',(front?96:84)*r,(front?48:42),.95*v,.15,pan,.25);           // chest-deep thump
   tone(t,'triangle',190*r,110,.18*v,.06,pan,.2);
   if(surface==='dirt'){noiseHit(t,'bandpass',420*r,1.1,.55*v,.09,pan);noiseHit(t,'highpass',2600*r,.5,.1*v,.03,pan,.2)}   // packed track: knock + grit
@@ -122,12 +128,12 @@ function snd(type,vol=1){if(!AC||muted)return;const t=AC.currentTime;
     tone(t+.32,'triangle',180,120,.5*vol,.14);noiseHit(t+.32,'bandpass',700,1.5,.4*vol,.1);tone(t+.5,'triangle',170,130,.22*vol,.08);noiseHit(t+.62,'bandpass',800,2,.12*vol,.05)}
   else if(type==='stone'){tone(t,'sine',90,45,1.1*vol,.18);noiseHit(t,'lowpass',600,.8,.6*vol,.14);noiseHit(t+.02,'bandpass',2600,3,.12*vol,.05)}
   else if(type==='brushHit'){noiseHit(t,'bandpass',1800,.7,.5*vol,.25);noiseHit(t+.05,'highpass',3000,.5,.25*vol,.2);tone(t,'sine',80,50,.5*vol,.12)}
-  else if(type==='applause'){   // a crowd's applause: many quick claps that swell and fade, with a soft cheer underneath
-    for(let i=0;i<70;i++){const u=Math.random(),tt=t+.05+u*u*2.6,env=1-u*.85;noiseHit(tt,'bandpass',1400+Math.random()*1800,1.4,.075*vol*env,.025)}
-    noiseHit(t+.1,'bandpass',900,.6,.05*vol,1.6)}
-  else if(type==='skid'){noiseHit(t,'lowpass',700,.7,.5*vol,.45);noiseHit(t+.05,'bandpass',260,1,.35*vol,.4);tone(t,'sine',60,35,.6*vol,.3)}   // hooves skidding to a halt
+  else if(type==='applause'){   // a crowd applauding: each person claps at their own steady pace with their own hand tone; they join, then drop out
+    for(let c=0;c<26;c++){const rate=3.8+Math.random()*1.6,f=850+Math.random()*1500,pan=Math.random()*1.6-.8,start=Math.random()*.45,end=1.3+Math.random()*1.6,g=(.045+Math.random()*.035)*vol;
+      for(let tt=start;tt<end;tt+=1/rate*(.92+Math.random()*.16)){const fade=1-sstep(end-.6,end,tt);noiseHit(t+tt,'bandpass',f*(.94+Math.random()*.12),1.1,g*fade,.016+Math.random()*.01,pan,.55,.0012)}}
+    noiseHit(t+.15,'bandpass',1100,.5,.018*vol,1.8,0,.6,.3)}   // and a murmur of cheering underneath
   else if(type==='knock'){tone(t,'triangle',210,150,.5*vol,.12);noiseHit(t,'bandpass',900,2,.4*vol,.08);tone(t+.04,'sine',70,40,.8*vol,.2)}
-  else if(type==='splash'){noiseHit(t,'lowpass',900,.6,.7*vol,.55,0,.6,.01);noiseHit(t+.05,'bandpass',2500,.8,.25*vol,.4,0,.6)}
+  else if(type==='splash'){waterStep(t,1.6*vol,.8);waterStep(t+.06,1.1*vol,1);noiseHit(t,'lowpass',700,.6,.45*vol,.6,0,.6,.01)}   // landing in water: a big double splash
   else if(type==='snort')snort();
   else if(type==='plop'){tone(t,'sine',150,70,.35*vol,.09,0,.2);noiseHit(t,'lowpass',500,.7,.18*vol,.08,0,.2)}
   else{const f=type==='go'?880:type==='win'?660:type==='bad'?180:440,L=type==='win'?.5:.18;tone(t,'triangle',f,f*(type==='bad'?.8:1),.22*vol,L,0,.2,.01);
