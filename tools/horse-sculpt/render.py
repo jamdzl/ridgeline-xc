@@ -20,7 +20,7 @@ cam=bpy.data.objects.new('cam',bpy.data.cameras.new('cam'));sc.collection.object
 sc.render.engine='CYCLES';sc.cycles.samples=24;sc.cycles.use_denoising=True;sc.render.resolution_x=640;sc.render.resolution_y=480
 def look(pos,tgt,lens):
     import mathutils;cam.location=pos;d=mathutils.Vector(tgt)-mathutils.Vector(pos);cam.rotation_euler=d.to_track_quat('-Z','Y').to_euler();cam.data.lens=lens
-views={'side':((4.8,0,1.1),(0,0,.95),35),'front34':((2.6,-3.2,1.5),(0,-.2,1.05),35),'rear34':((-2.4,3.2,1.4),(0,.2,1.0),35),'head':((1.15,-1.75,1.75),(0,-1.15,1.62),50),'headfront':((0,-2.35,1.72),(0,-1.2,1.62),55),'rear':((0,4.2,1.6),(0,0,1.05),40),'legs':((2.2,-1.0,.5),(0,-.1,.45),35),'front':((0,-4.2,2.1),(0,-.3,1.25),45),'headside':((1.7,-1.05,1.62),(0,-1.05,1.6),50)}
+views={'side':((4.8,0,1.1),(0,0,.95),35),'front34':((2.6,-3.2,1.5),(0,-.2,1.05),35),'rear34':((-2.4,3.2,1.4),(0,.2,1.0),35),'head':((1.15,-1.75,1.75),(0,-1.15,1.62),50),'headfront':((0,-2.35,1.72),(0,-1.2,1.62),55),'rear':((0,4.2,1.6),(0,0,1.05),40),'legs':((2.2,-1.0,.5),(0,-.1,.45),35),'front':((0,-4.2,2.1),(0,-.3,1.25),45),'headside':((1.7,-1.05,1.62),(0,-1.05,1.6),50),'siderear':((2.1,2.0,1.4),(0,.05,1.15),26)}
 for k,(pos,tgt,lens) in views.items():
     look(pos,tgt,lens);sc.render.filepath=f'/home/claude/horsebuild/{tag}_{k}.png';bpy.ops.render.render(write_still=True)
 # orthographic side silhouette, scaled to overlay the reference photo (1024x713, ground at y=635px, 319 px per metre)
