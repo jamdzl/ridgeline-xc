@@ -57,7 +57,15 @@ let cfg=Object.assign({},DEF);try{const s=JSON.parse(localStorage.getItem('xc-ho
 if(!BREEDS[cfg.breed])cfg.breed='thoroughbred';
 const breed=()=>BREEDS[cfg.breed]||BREEDS.thoroughbred;let SWEAT=0;
 // base horse space -> breed space. region: 'b' body/legs/tail, 'n' neck, 'h' head
-const LEG_Y=1.02,NECK0=[0,1.3,.55],POLL=[0,1.98,.98];let SH=BREEDS.thoroughbred.sh;
+// The sculpted horse (tools/horse-sculpt) arrives as a baked distance field with body-part labels, in base
+// coordinates; ?horse=classic keeps the older horse built from rounded primitives, for comparison.
+const SCULPT=typeof HFIELD!=='undefined'&&!/horse=classic/.test(location.search);
+const LEG_Y=1.02,NECK0=SCULPT?[0,1.35,.45]:[0,1.3,.55],POLL=SCULPT?[0,2.10,1.0]:[0,1.98,.98];let SH=BREEDS.thoroughbred.sh;
+// base-coordinate landmarks that differ between the two horses
+const KA=SCULPT?{earY:[2.12,2.18],headZ:[.92,1.02],nk0:[1.35,.45],nkD:[.806,.591],nkL:.93,eye:[.09,1.975,1.09],earTip:[2.2,2.27],
+    mane:[.12,1.0,1.6,2.14,.94],eyeP:[.25,1.975,1.09],fore:[0,2.14,1.05],tailR:[0,1.46,-.95],hoofZ:[.50,-.665],FP:[0,2.09,1.02],FM:[0,1.72,1.29]}
+  :{earY:[2.05,2.11],headZ:[.9,1.02],nk0:[1.3,.55],nkD:[.6,.4],nkL:.524,eye:[.09,1.935,1.105],earTip:[2.17,2.25],
+    mane:[.38,.98,1.62,2.06,.93],eyeP:[.25,1.935,1.105],fore:[0,2.05,1.0],tailR:[0,1.47,-.92],hoofZ:[.59,-.66],FP:[0,1.99,1.0],FM:[0,1.61,1.46]};
 function Wp(p,rg){let x=p[0],y=p[1],z=p[2];
   if(rg!=='b'){const k=SH.neckL;let q=[NECK0[0]+(x-NECK0[0])*k,NECK0[1]+(y-NECK0[1])*k,NECK0[2]+(z-NECK0[2])*k];
     if(rg==='h'){const pl=[NECK0[0]+(POLL[0]-NECK0[0])*k,NECK0[1]+(POLL[1]-NECK0[1])*k,NECK0[2]+(POLL[2]-NECK0[2])*k],h=SH.headL;
@@ -69,6 +77,28 @@ function Winv(p,rg){let x=p[0]/SH.S,y=p[1]/SH.S,z=p[2]/SH.S/SH.len;const xs=rg==
   if(rg!=='b'){const k=SH.neckL;if(rg==='h'){const pl=[NECK0[0]+(POLL[0]-NECK0[0])*k,NECK0[1]+(POLL[1]-NECK0[1])*k,NECK0[2]+(POLL[2]-NECK0[2])*k],h=SH.headL;
       x=POLL[0]+(x-pl[0])/h;y=POLL[1]+(y-pl[1])/h;z=POLL[2]+(z-pl[2])/h}else{x=NECK0[0]+(x-NECK0[0])/k;y=NECK0[1]+(y-NECK0[1])/k;z=NECK0[2]+(z-NECK0[2])/k}}
   return[x,y,z]}
+// a smooth version of the region warps (neck and head pivot on NECK0/POLL), so a single field can be reshaped per breed without seams
+const wNeck=q=>sstep(-.05,.1,(q[1]-1.6)+(q[2]-.05)*.9),wHead=q=>sstep(.94,1.0,q[2]);
+function WpS(q){const b=Wp(q,'b'),wn=wNeck(q);if(wn<=0)return b;const n=Wp(q,'n'),wh=wHead(q),h=wh>0?Wp(q,'h'):n;
+  return[0,1,2].map(i=>b[i]+(n[i]+(h[i]-n[i])*wh-b[i])*wn)}
+function WinvS(p){let q=Winv(p,'b');for(let it=0;it<4;it++){const w=WpS(q),e0=w[0]-p[0],e1=w[1]-p[1],e2=w[2]-p[2];if(Math.abs(e0)+Math.abs(e1)+Math.abs(e2)<2e-5)break;
+    q=[q[0]-e0/(SH.S*SH.wid),q[1]-e1/(SH.S*(q[1]<LEG_Y?SH.leg:1)),q[2]-e2/(SH.S*SH.len)]}return q}
+const W_=(p,rg)=>SCULPT?WpS(p):Wp(p,rg);
+// the baked field: run-length decoded once at load
+const HF=SCULPT?(()=>{const H=HFIELD,N=H.nx*H.ny*H.nz,un=s=>{const r=atob(s),u=new Uint8Array(r.length);for(let i=0;i<r.length;i++)u[i]=r.charCodeAt(i);return u};
+  const D=new Int8Array(N),L=new Uint8Array(N),d=un(H.d),l=un(H.l);let i=0,o=0;
+  while(i<d.length){const b=d[i++];if(b===0||b===254){const n=d[i]|d[i+1]<<8;i+=2;D.fill(b===0?126:-126,o,o+n);o+=n}else D[o++]=b-127}
+  i=0;o=0;while(i<l.length){const v=l[i],n=l[i+1]|l[i+2]<<8;i+=3;L.fill(v,o,o+n);o+=n}
+  return{x0:H.x0,y0:H.y0,z0:H.z0,nx:H.nx,ny:H.ny,nz:H.nz,h:H.h,D,L}})():null;
+const HPART=['body','neck','head','muzzle','nostril','ear','tail','leg','leg','leg','leg','hoof','hoof','hoof','hoof'];
+function hfD(x,y,z){const H=HF,fx=(x-H.x0)/H.h,fy=(y-H.y0)/H.h,fz=(z-H.z0)/H.h;
+  if(fx<0||fy<0||fz<0||fx>=H.nx-1||fy>=H.ny-1||fz>=H.nz-1)return .063;
+  const i=fx|0,j=fy|0,k=fz|0,a=fx-i,b=fy-j,c=fz-k,nx=H.nx,nxy=nx*H.ny,o=i+nx*j+nxy*k,D=H.D;
+  const v=(D[o]*(1-a)+D[o+1]*a)*(1-b)+(D[o+nx]*(1-a)+D[o+nx+1]*a)*b,w=(D[o+nxy]*(1-a)+D[o+nxy+1]*a)*(1-b)+(D[o+nxy+nx]*(1-a)+D[o+nxy+nx+1]*a)*b;
+  return(v*(1-c)+w*c)*.0005}
+function hfL(x,y,z){const H=HF,i=clamp(Math.round((x-H.x0)/H.h),0,H.nx-1),j=clamp(Math.round((y-H.y0)/H.h),0,H.ny-1),k=clamp(Math.round((z-H.z0)/H.h),0,H.nz-1);
+  let v=H.L[i+H.nx*(j+H.ny*k)];if(v===255){let bd=9,bv=0;for(let dk=-2;dk<=2;dk++)for(let dj=-2;dj<=2;dj++)for(let di=-2;di<=2;di++){const ii=i+di,jj=j+dj,kk=k+dk;
+    if(ii<0||jj<0||kk<0||ii>=H.nx||jj>=H.ny||kk>=H.nz)continue;const u=H.L[ii+H.nx*(jj+H.ny*kk)],dd=di*di+dj*dj+dk*dk;if(u!==255&&dd<bd){bd=dd;bv=u}}v=bv}return v}
 const regionOf=part=>part==='head'||part==='muzzle'||part==='ear'||part==='nostril'?'h':part==='neck'?'n':'b';
 // radius scale per role: x (side-to-side), y, z
 function rk(role,rg,yc){const s=SH,S=s.S;let kx=1,ky=1,kz=1;
@@ -104,28 +134,33 @@ function defineAnatomy(B){SH=B.sh;GRP.length=0;PR.length=0;
      E(g,L,[x,.575,-.708],[.05,.062,.06]);E(g,L,[x,.6,-.748],[.026,.04,.026]);C(g,L,[x,.55,-.708],[x,.19,-.702],.047,.043);
      E(g,L,[x,.165,-.7],[.052,.058,.062]);C(g,L,[x,.16,-.7],[x,.078,-.672],.041,.045);C(g,hf,[x,.07,-.668],[x,.02,-.648],.053,.067)}});
   NOS=[[.043,1.588,1.548],[-.043,1.588,1.548]].map(p=>Wp(p,'h'));NOSZ=NOS[0][2]-.25*SH.S;
-  const BW0={body:[0,1.2,0],neck:[0,1.42,.6],head:[0,1.98,.98],ear0:[.06,2.06,.99],ear1:[-.06,2.06,.99],tail:[0,1.6,-.74]};
-  BW={body:Wp(BW0.body,'b'),neck:Wp(BW0.neck,'n'),head:Wp(BW0.head,'h'),ear0:Wp(BW0.ear0,'h'),ear1:Wp(BW0.ear1,'h'),tail:Wp(BW0.tail,'b')};
+  const BW0=SCULPT?{body:[0,1.2,0],neck:[0,1.45,.45],head:[0,2.10,1.0],ear0:[.06,2.13,1.03],ear1:[-.06,2.13,1.03],tail:[0,1.55,-.85]}
+    :{body:[0,1.2,0],neck:[0,1.42,.6],head:[0,1.98,.98],ear0:[.06,2.06,.99],ear1:[-.06,2.06,.99],tail:[0,1.6,-.74]};
+  BW={body:W_(BW0.body,'b'),neck:W_(BW0.neck,'n'),head:W_(BW0.head,'h'),ear0:W_(BW0.ear0,'h'),ear1:W_(BW0.ear1,'h'),tail:W_(BW0.tail,'b')};
   LEGJ=LEGJ0.map(J=>J.map(p=>Wp(p,'b')))}
-const LEGJ0=[0,1,2,3].map(i=>{const s=i%2?-1:1;return i<2?[[s*.17,1.12,.52],[s*.17,.53,.55],[s*.17,.165,.535]]:[[s*.18,1.22,-.56],[s*.18,.57,-.708],[s*.18,.165,-.7]]});
-function SDF(x,y,z){let A=smin(gd(gT,x,y,z),gd(gN,x,y,z),.12);
+const LEGJ0=[0,1,2,3].map(i=>{const s=i%2?-1:1;if(SCULPT)return i<2?[[s*.165,1.12,.40],[s*.165,.50,.464],[s*.165,.165,.455]]:[[s*.18,1.22,-.58],[s*.18,.575,-.72],[s*.18,.165,-.71]];return i<2?[[s*.17,1.12,.52],[s*.17,.53,.55],[s*.17,.165,.535]]:[[s*.18,1.22,-.56],[s*.18,.57,-.708],[s*.18,.165,-.7]]});
+function SDF(x,y,z){if(SCULPT)return SDFs(x,y,z);let A=smin(gd(gT,x,y,z),gd(gN,x,y,z),.12);
   let h=gd(gH,x,y,z);h=smin(h,gd(gE0,x,y,z),.035);h=smin(h,gd(gE1,x,y,z),.035);A=smin(A,h,.08);A=smin(A,gd(gTl,x,y,z),.05);
   const L=smin(smin(A,gd(gL[0],x,y,z),.1),gd(gL[2],x,y,z),.12),R=smin(smin(A,gd(gL[1],x,y,z),.1),gd(gL[3],x,y,z),.12);
   return Math.max(Math.min(L,R),-y)}
-function tagAt(x,y,z){if(z>NOSZ)for(const n of NOS)if(Math.hypot(x-n[0],(y-n[1])*.67,z-n[2])<.03*SH.S)return tg('nostril');
+// breed build on top of the sculpt: finer or sturdier legs, heavier body, rounder quarters, a fuller crest
+function SDFs(x,y,z){const q=WinvS([x,y,z]),lw=sstep(1.02,.86,q[1]),wn=wNeck(q),hq=sstep(-.42,-.62,q[2])*(1-lw)*sstep(.95,1.15,q[1]);
+  const off=(SH.legT-1)*.035*lw+(SH.bulk-1)*.15*(1-lw)*(1-wn)+(SH.hq-1)*.07*hq+((SH.crest||1)-1)*.04*wn*(1-wHead(q));
+  return Math.max((hfD(q[0],q[1],q[2])-off)*SH.S,-y)}
+function tagAt(x,y,z){if(SCULPT){const q=WinvS([x,y,z]),v=hfL(q[0],q[1],q[2]);return tg(HPART[v]||'body',v>=11?v-11:v>=7?v-7:-1)}if(z>NOSZ)for(const n of NOS)if(Math.hypot(x-n[0],(y-n[1])*.67,z-n[2])<.03*SH.S)return tg('nostril');
   let best=1e9,t=null;for(const p of PR){const d=pd(p,x,y,z);if(d<best){best=d;t=p.tag}}return t}
 // skin weights are decided in the base horse's coordinates (so breeds share one rig layout)
 function skinW(x,y,z,tag){const W=[],add=(b,w)=>{if(w>1e-3)W.push([b,w])},p=tag.part,L=tag.leg;
-  if(p==='ear'){const w=sstep(2.05,2.11,y);add(x>0?3:4,w);add(2,1-w)}
-  else if(p==='head'||p==='muzzle'||p==='nostril'){const w=sstep(.9,1.02,z);add(2,w);add(1,1-w)}
-  else if(p==='neck'){const t=clamp(((y-1.3)*.6+(z-.55)*.4)/(.36+.164),0,1),wN=sstep(0,.35,t),wH=sstep(.82,1.05,t)*.7;add(0,1-wN);add(1,wN*(1-wH));add(2,wN*wH)}
-  else if(p==='tail'){const w=sstep(-.76,-.84,z);add(5,w);add(0,1-w)}
+  if(p==='ear'){const w=sstep(KA.earY[0],KA.earY[1],y);add(x>0?3:4,w);add(2,1-w)}
+  else if(p==='head'||p==='muzzle'||p==='nostril'){const w=sstep(KA.headZ[0],KA.headZ[1],z);add(2,w);add(1,1-w)}
+  else if(p==='neck'){const t=clamp(((y-KA.nk0[0])*KA.nkD[0]+(z-KA.nk0[1])*KA.nkD[1])/KA.nkL,0,1),wN=sstep(0,.35,t),wH=sstep(.82,1.05,t)*.7;add(0,1-wN);add(1,wN*(1-wH));add(2,wN*wH)}
+  else if(p==='tail'){const w=SCULPT?sstep(-.86,-.94,z):sstep(-.76,-.84,z);add(5,w);add(0,1-w)}
   else if(L>=0){const J=LEGJ0[L],b=6+L*3,wf=sstep(J[2][1]+.025,J[2][1]-.025,y),wk=sstep(J[1][1]+.04,J[1][1]-.04,y)-wf,wh=1-wk-wf,wb=sstep(J[0][1]-.32,J[0][1]-.05,y)*wh;
     add(b+2,wf);add(b+1,wk);add(b,wh-wb);add(0,wb)}
   else{let rest=1;for(let i=0;i<4;i++){const J=LEGJ0[i][0];if(Math.abs(x)>.02&&Math.sign(x)!==Math.sign(J[0]))continue;
       const w=(1-sstep(.1,.26,Math.abs(z-J[2])))*sstep(1.1,.88,y)*.85*(Math.abs(x)>.02?1:.5);if(w>0){add(6+i*3,w*rest);rest-=w*rest}}add(0,rest)}
   W.sort((a,b)=>b[1]-a[1]);W.length=Math.min(4,W.length);const s=W.reduce((a,b)=>a+b[1],0);return W.map(w=>[w[0],w[1]/s])}
-function buildHorseGeo(){const h=.02,bb=[1e9,1e9,1e9,-1e9,-1e9,-1e9];for(const g of GRP)for(let i=0;i<3;i++){bb[i]=Math.min(bb[i],g.bb[i]);bb[i+3]=Math.max(bb[i+3],g.bb[i+3])}
+function buildHorseGeo(){const h=.02,bb=[1e9,1e9,1e9,-1e9,-1e9,-1e9];if(SCULPT){const S=SH.S;bb.splice(0,6,-.4*S*SH.wid,0,-1.02*S*SH.len,.4*S*SH.wid,2.36*S,1.42*S*SH.len*Math.max(1,SH.neckL))}else for(const g of GRP)for(let i=0;i<3;i++){bb[i]=Math.min(bb[i],g.bb[i]);bb[i+3]=Math.max(bb[i+3],g.bb[i+3])}
   const x0=bb[0]-.06,y0=-.02,z0=bb[2]-.06,nx=Math.ceil((bb[3]+.06-x0)/h)+1,ny=Math.ceil((bb[4]+.06-y0)/h)+1,nz=Math.ceil((bb[5]+.06-z0)/h)+1,N=nx*ny*nz,F=new Float32Array(N);
   let i=0;for(let k=0;k<nz;k++)for(let j=0;j<ny;j++)for(let a=0;a<nx;a++)F[i++]=SDF(x0+a*h,y0+j*h,z0+k*h);
   const I=(a,j,k)=>a+nx*(j+ny*k),vid=new Int32Array(N).fill(-1),P=[];
@@ -153,7 +188,7 @@ function buildHorseGeo(){const h=.02,bb=[1e9,1e9,1e9,-1e9,-1e9,-1e9];for(const g
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('normal',new THREE.BufferAttribute(nor,3));
   g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx),1));g.setAttribute('color',new THREE.BufferAttribute(new Float32Array(nv*3),3));
   const si=new Uint16Array(nv*4),sw=new Float32Array(nv*4),parts=[],legs=new Int8Array(nv),base=new Float32Array(nv*3);
-  for(let q=0;q<nv;q++){const x=pos[q*3],y=pos[q*3+1],z=pos[q*3+2],t=tagAt(x,y,z),bp=Winv([x,y,z],regionOf(t.part));parts.push(t.part);legs[q]=t.leg;base.set(bp,q*3);
+  for(let q=0;q<nv;q++){const x=pos[q*3],y=pos[q*3+1],z=pos[q*3+2],t=tagAt(x,y,z),bp=SCULPT?WinvS([x,y,z]):Winv([x,y,z],regionOf(t.part));parts.push(t.part);legs[q]=t.leg;base.set(bp,q*3);
     skinW(bp[0],bp[1],bp[2],t).forEach(([b,w],k)=>{si[q*4+k]=b;sw[q*4+k]=w})}
   g.setAttribute('skinIndex',new THREE.BufferAttribute(si,4));g.setAttribute('skinWeight',new THREE.BufferAttribute(sw,4));
   // muscle shading: occlusion from the shape itself (step out along the normal; nearby surface = a crease)
@@ -177,13 +212,13 @@ function buildHorseGeo(){const h=.02,bb=[1e9,1e9,1e9,-1e9,-1e9,-1e9];for(const g
 // surface probes for placing hair and eyes (base coordinates in, breed coordinates out)
 function probe(x,y,z,dx,dy,dz){for(let s=0;s<.6;s+=.004)if(SDF(x+dx*s,y+dy*s,z+dz*s)<0)return[x+dx*s,y+dy*s,z+dz*s];return[x,y,z]}
 function placeHair(B){MANE=[];const mk=B.maneK||1;
-  for(let i=0;i<110;i++){const s=i/109,bz=lerp(.38,.98,s)+(hash3(i,9,1)-.5)*.012,top=Wp([0,lerp(1.62,2.06,s)+.25,bz],s>.93?'h':'n'),c=probe(top[0],top[1],top[2],0,-1,0);
+  for(let i=0;i<110;i++){const s=i/109,M=KA.mane,bz=lerp(M[0],M[1],s)+(hash3(i,9,1)-.5)*.012,top=W_([0,lerp(M[2],M[3],s)+.25,bz],s>.93?'h':'n'),c=probe(top[0],top[1],top[2],0,-1,0);
     const L=lerp(.17,.23,Math.sin(s*Math.PI))*(.85+.3*hash3(i,3,7))*mk*SH.S,side=probe(.4,c[1]-Math.min(L,.3)*.85,c[2]+.03,-1,0,0);
     const d=new V3(side[0]+.012-c[0],Math.min(side[1]-c[1],-.05)-(L>.3?L-.3:0),side[2]-c[2]),len=d.length()+.03;d.normalize();
     const tz=new V3(0,.6,.8).normalize(),wa=tz.clone().addScaledVector(d,-tz.dot(d)).normalize(),dn=d.clone().negate(),na=new V3().crossVectors(wa,dn).normalize();if(na.x<0){na.negate();wa.negate()}
-    MANE.push({p:[c[0]+.004,c[1]+.012,c[2]],len,q:new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(wa,dn,na)),w:.8+.4*hash3(i,4,4),head:s>.93})}
-  EYES=[1,-1].map(s=>{const e=Wp([s*.25,1.935,1.105],'h'),p=probe(e[0],e[1],e[2],-s,0,0);return[p[0]-s*.006,p[1],p[2]]});
-  FORELOCK=Wp([0,2.05,1.0],'h');TAILROOT=Wp([0,1.47,-.92],'b')}
+    MANE.push({p:[c[0]+.004,c[1]+.012,c[2]],len,q:new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(wa,dn,na)),w:.8+.4*hash3(i,4,4),head:bz>KA.mane[4]})}
+  EYES=[1,-1].map(s=>{const e=W_([s*KA.eyeP[0],KA.eyeP[1],KA.eyeP[2]],'h'),p=probe(e[0],e[1],e[2],-s,0,0);return[p[0]-s*.006,p[1],p[2]]});
+  FORELOCK=W_(KA.fore,'h');TAILROOT=W_(KA.tailR,'b')}
 let HGEO;
 function shapeHorse(){const t0=performance.now();defineAnatomy(breed());if(HGEO)HGEO.dispose();HGEO=buildHorseGeo();placeHair(breed());
   console.log('horse mesh',cfg.breed,HGEO.attributes.position.count,'verts',Math.round(performance.now()-t0),'ms')}
@@ -197,7 +232,7 @@ function makeBones(){const mk=(w,par)=>{const b=new THREE.Bone();b.userData.w=w;
   const body=mk(BW.body),neck=mk(BW.neck,body),head=mk(BW.head,neck),e0=mk(BW.ear0,head),e1=mk(BW.ear1,head),tail=mk(BW.tail,body);
   const bones=[body,neck,head,e0,e1,tail],legs=LEGJ.map((J,i)=>{const hip=mk(J[0],body),knee=mk(J[1],hip),fet=mk(J[2],knee);bones.push(hip,knee,fet);
     // rest geometry for the leg solver, in the (y,z) plane: ang(v) is the rotation.x that turns 'straight down' into v
-    const ang=(y,z)=>Math.atan2(-z,-y),hz=Wp([0,.02,i<2?.59:-.66],'b')[2],d3y=-J[2][1],d3z=hz-J[2][2];
+    const ang=(y,z)=>Math.atan2(-z,-y),hz=Wp([0,.02,i<2?KA.hoofZ[0]:KA.hoofZ[1]],'b')[2],d3y=-J[2][1],d3z=hz-J[2][2];
     return{hip,knee,fet,front:i<2,lastP:0,J,hz,l1:Math.hypot(knee.position.y,knee.position.z),l2:Math.hypot(fet.position.y,fet.position.z),l3:Math.hypot(d3y,d3z),
       p1:ang(knee.position.y,knee.position.z),p2:ang(fet.position.y,fet.position.z),p3:ang(d3y,d3z)}});
   return{body,neck,head,ears:[e0,e1],tail,bones,legs}}
@@ -258,7 +293,7 @@ function buildHorse(ghost){const B=breed(),S=SH.S;
   return{root,mesh,body:R.body,by:R.body.position.y,neck:R.neck,head:R.head,ears:R.ears,legs:R.legs,tail,hairM,phase:0,ghost,B,S,sweatU,breathU,eyes}}
 
 // face markings live on the skull axis (base coordinates)
-const FP=new V3(0,1.99,1.0),FM=new V3(0,1.61,1.46),FA=new V3().subVectors(FM,FP),FL=FA.length();FA.normalize();const FF=new V3(0,-FA.z,FA.y);if(FF.y<0)FF.multiplyScalar(-1);
+const FP=new V3(...KA.FP),FM=new V3(...KA.FM),FA=new V3().subVectors(FM,FP),FL=FA.length();FA.normalize();const FF=new V3(0,-FA.z,FA.y);if(FF.y<0)FF.multiplyScalar(-1);
 function faceWhite(p,face,s){if(face==='none')return false;
   const v=new V3().subVectors(p,FP),t=v.dot(FA)/FL,front=v.dot(FF),x=Math.abs(p.x)+(noise3(p.x*30+s,p.y*30,p.z*30)-.5)*.02;
   if(!(front>(t>.95?-.07:.03)))return false;
@@ -275,9 +310,9 @@ function horseColor(p,part,leg,cfg,out,hair){const C=COATS[cfg.coat]||COATS.bay,
   if(part==='tail'){out.copy(hair);return out}
   out.copy(C.body).multiplyScalar(.9+.2*fbm(p.x*3+s,p.y*3,p.z*3));
   if(part==='head'||part==='muzzle'){const t=_p.subVectors(p,FP).dot(FA)/FL;out.lerp(C.muzzle,sstep(.85,1.1,t)*.55+sstep(1.05,1.3,t)*.25);
-    const ex=Math.abs(p.x)-.09,ey=p.y-1.935,ez=p.z-1.105;if(ex*ex+ey*ey+ez*ez<.0016)out.lerp(C.muzzle,.35)}
+    const ex=Math.abs(p.x)-KA.eye[0],ey=p.y-KA.eye[1],ez=p.z-KA.eye[2];if(ex*ex+ey*ey+ez*ez<.0016)out.lerp(C.muzzle,.35)}
   if(C.points&&leg>=0)out.lerp(C.points,sstep(.78,.48,p.y));
-  if(C.points&&part==='ear')out.lerp(C.points,sstep(2.17,2.25,p.y));
+  if(C.points&&part==='ear')out.lerp(C.points,sstep(KA.earTip[0],KA.earTip[1],p.y));
   const head=part==='head'||part==='muzzle'||part==='ear',lower=leg>=0&&p.y<.62,pt=cfg.pattern;
   if(pt==='pinto'&&!head){const n=fbm(p.x*1.1+s,p.y*1.5+s*.3,p.z*1.9)+(p.y<.75?.22:0);if(n>.56)out.copy(WHITE)}
   else if(pt==='appaloosa'&&!head&&!lower){const m=sstep(-.05,-.45,p.z+(noise3(p.x*4+s,p.y*4,p.z*4)-.5)*.35)*sstep(1.0,1.3,p.y+.2*(noise3(p.z*3,s,p.x*3)-.5));

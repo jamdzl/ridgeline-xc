@@ -17,3 +17,10 @@ Needs: `pip install bpy scikit-image scipy pillow` (Blender as a Python module).
 
 Next: refine (ears, lips/chin, chest, muscle definition), then bake to a ~25k-triangle game mesh with
 normal/AO maps, export glTF with the game's skeleton, breeds as shape variants, and load it in the game.
+
+## Into the game
+`python3 export_field.py .014 ../../public/js/3h-horsefield.js` bakes the sculpt into a distance field with
+body-part labels (run-length encoded, ~360 KB gzipped). The game builds its horse mesh from it at load, reshapes it
+per breed with smooth warps (size, leg length, body length, width, neck and head length) plus thickness offsets
+(legs, body, quarters, crest), and keeps the existing skeleton, gaits, colouring and effects.
+`?horse=classic` in the URL switches back to the older built-from-primitives horse for comparison.
