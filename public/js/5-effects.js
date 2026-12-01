@@ -17,7 +17,7 @@ const UP=new V3(0,1,0),_hv=new V3(),_hn=new V3(),_hq=new THREE.Quaternion();cons
  g.globalCompositeOperation='destination-out';g.beginPath();g.ellipse(32,40,11,16,0,0,TAU);g.fill();g.fillRect(26,44,12,20);
  const tex=new THREE.CanvasTexture(cv),geo=new THREE.PlaneGeometry(.17,.19).rotateX(-Math.PI/2);
  for(let i=0;i<260;i++){const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:tex,color:'#2b2016',transparent:true,opacity:0,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));m.visible=false;m.renderOrder=1;scene.add(m);PRINTS.push(m)}}
-function hoofPrint(x,z,yaw,op){const m=PRINTS[printI];printI=(printI+1)%PRINTS.length;const y=H(x,z);
+function hoofPrint(x,z,yaw,op){const m=PRINTS[printI];printI=(printI+1)%PRINTS.length;const y=groundAt(x,z);
   const e=.4;m.position.set(x,y+.012,z);_hn.set(H(x-e,z)-H(x+e,z),2*e,H(x,z-e)-H(x,z+e)).normalize();m.quaternion.setFromUnitVectors(UP,_hn).multiply(_hq.setFromAxisAngle(UP,yaw+Math.PI));
   m.material.opacity=op;m.visible=true}
 /* ---------- road apples ---------- */
@@ -26,7 +26,7 @@ const APPLES=[],_ap=new V3();let appleI=0;
  for(let i=0;i<64;i++){const m=new THREE.Mesh(geo,mat);m.visible=false;m.castShadow=true;scene.add(m);APPLES.push({m,v:new V3(),live:false})}}
 function dropApple(p,vx,vz){const a=APPLES[appleI];appleI=(appleI+1)%APPLES.length;a.m.position.copy(p);a.v.set(vx+(Math.random()-.5)*.4,-.4,vz+(Math.random()-.5)*.4);
   a.live=true;a.m.visible=true;a.m.scale.setScalar(.85+Math.random()*.35);a.m.rotation.set(Math.random()*3,Math.random()*3,0)}
-function stepApples(dt){for(const a of APPLES){if(!a.live)continue;a.v.y-=12*dt;a.m.position.addScaledVector(a.v,dt);const g=H(a.m.position.x,a.m.position.z)+.04*a.m.scale.x;
+function stepApples(dt){for(const a of APPLES){if(!a.live)continue;a.v.y-=12*dt;a.m.position.addScaledVector(a.v,dt);const g=groundAt(a.m.position.x,a.m.position.z)+.04*a.m.scale.x;
   if(a.m.position.y<=g){a.m.position.y=g;if(a.v.y<-1.5)snd('plop',Math.min(1,-a.v.y/5));a.v.set(a.v.x*.25,-a.v.y*.15,a.v.z*.25);if(Math.abs(a.v.y)<.35){a.live=false;a.m.scale.y*=.8}}}}
 /* ---------- audio: layered, surface-aware hoofbeats + breath, wind and birds ---------- */
 let AC=null,muted=false,noiseBuf=null,MASTER=null,VERB=null,windG=null,windF=null,nextBird=0,nextSnort=0;

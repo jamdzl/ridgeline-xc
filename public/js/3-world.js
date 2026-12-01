@@ -115,7 +115,9 @@ function buildTerrain(){
 
 
 /* ---------- fences ---------- */
-const FENCES=[];
+const FENCES=[],SOLIDS=[];
+const bankTopM=(()=>{const t=TEX_GRASS.clone();t.repeat.set(3,3);t.needsUpdate=true;return new THREE.MeshStandardMaterial({color:'#b9e07a',map:t,roughness:1})})();
+function groundAt(x,z){let g=H(x,z);for(const s of SOLIDS){const dx=x-s.c.x,dz=z-s.c.z,lt=dx*s.t.x+dz*s.t.z,ln=dx*s.n.x+dz*s.n.z;if(Math.abs(lt)<=s.hl&&Math.abs(ln)<=s.hw&&s.top>g)g=s.top}return g}
 const wood=new THREE.MeshStandardMaterial({color:'#8a6440',roughness:.9}),wood2=new THREE.MeshStandardMaterial({color:'#b08a5c',roughness:.85});
 const barkM=new THREE.MeshStandardMaterial({color:'#6a4b30',roughness:1}),hedgeM=new THREE.MeshStandardMaterial({color:'#2f5a2a',roughness:1,flatShading:true});
 const stoneM=new THREE.MeshStandardMaterial({color:'#8d8a82',roughness:1,flatShading:true}),capM=new THREE.MeshStandardMaterial({color:'#6d6a64',roughness:1});
@@ -144,12 +146,33 @@ function buildFence(type,h,W){const g=new THREE.Group(),hw=W/2;
   return g}
 let START;
 function buildFences(){FENCES.length=0;
-FDEF.forEach(([type,h],i)=>{const u=fenceU[i],c=curve.getPointAt(frac(u)),t=curve.getTangentAt(frac(u));t.y=0;t.normalize();
-  const W=type==='barrels'?7:8,g=buildFence(type,h,W);c.y=H(c.x,c.z);g.position.copy(c);g.rotation.y=Math.atan2(t.x,t.z);
-  // red flag on rider's right (-x local), white on left
-  const pr=flagPole(g,-W/2-.5,true);flagPole(g,W/2+.5,false);
-  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:numTex(COURSE.labels[i],'#fbfaf5','#123a2a')}));sp.scale.set(.9,.9,1);sp.position.set(-W/2-.5,2.9,0);g.add(sp);
-  world.add(g);FENCES.push({i,label:COURSE.labels[i],type,h,W,c:c.clone(),t,n:new V3(t.z,0,-t.x),g})});
+SOLIDS.length=0;
+const flags=(g,W,label)=>{flagPole(g,-W/2-.5,true);flagPole(g,W/2+.5,false);const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:numTex(label,'#fbfaf5','#123a2a')}));sp.scale.set(.9,.9,1);sp.position.set(-W/2-.5,2.9,0);g.add(sp)};
+const place=(g,c,t)=>{g.position.copy(c);g.rotation.y=Math.atan2(t.x,t.z);world.add(g);return g};
+FDEF.forEach(([type,h,extra],i)=>{const u=frac(fenceU[i]),c=curve.getPointAt(u),t=curve.getTangentAt(u);t.y=0;t.normalize();const n=new V3(t.z,0,-t.x),label=COURSE.labels[i];
+  if(type==='step'){for(let d=0;d<20;d+=.5){const q=curve.getPointAt(frac(u+d/LEN));if(H(q.x,q.z)<WATER_Y+.15){c.copy(curve.getPointAt(frac(u+(d-1)/LEN)));break}}}
+  c.y=H(c.x,c.z);let W=type==='barrels'?7:8,g=new THREE.Group(),need=h-.12,noRefuse=false;
+  if(type==='arrow'){W=2.4;g=buildFence('brush',h,W);const nose=new THREE.Mesh(new THREE.ConeGeometry(.9,1.6,4,1),hedgeM);nose.rotation.set(Math.PI/2,0,Math.PI/4);nose.scale.set(1,1,.45);nose.position.set(0,h*.45,-.9);g.add(nose)}
+  else if(type==='ditch'){W=6;need=.32;
+    const tr=new THREE.Mesh(new THREE.PlaneGeometry(W,2.2),new THREE.MeshStandardMaterial({color:'#2b2116',roughness:1}));tr.rotation.x=-Math.PI/2;tr.position.y=.03;tr.receiveShadow=true;g.add(tr);
+    for(const z of[-1.15,1.15]){const l=cyl(.13,.13,W,barkM,10);l.rotation.z=Math.PI/2;l.position.set(0,.08,z);g.add(l)}}
+  else if(type==='bank'||type==='step'){
+    // a raised earth bank with a timber face: jump up onto it (bank) or ride off its end into the water (step)
+    const len=type==='bank'?9:8,top=type==='bank'?c.y+h:Math.max(H(c.x-t.x*len,c.z-t.z*len),H(c.x-t.x*len*.5,c.z-t.z*len*.5))+.05,z0=type==='bank'?0:-len,cx=c.clone().addScaledVector(t,z0+len/2);
+    let lo=top;for(let k=0;k<=8;k++)for(const s2 of[-1,1]){const q=cx.clone().addScaledVector(t,(k/8-.5)*len).addScaledVector(n,s2*(W/2+.5));lo=Math.min(lo,H(q.x,q.z))}
+    const ht=top-lo+.4,bx=new THREE.Mesh(new THREE.BoxGeometry(W+1,ht,len),[stoneM,stoneM,bankTopM,stoneM,wood,wood]);
+    bx.position.set(0,top-c.y-ht/2,z0+len/2);bx.castShadow=bx.receiveShadow=true;g.add(bx);
+    SOLIDS.push({c:new V3(cx.x,0,cx.z),t:t.clone(),n:n.clone(),hl:len/2,hw:(W+1)/2,top});
+    if(type==='bank')need=h-.05;else{noRefuse=true;need=0}}
+  else if(type==='drop'){noRefuse=true;need=0}
+  else g=buildFence(type,h,W);
+  if(type!=='drop')flags(g,W,label);
+  place(g,c,t);
+  const opts=[{c:c.clone(),t,n,W,h,need,type,narrow:type==='arrow',noRefuse}];
+  const alt=ALTS.find(a=>a.i===i);
+  if(alt){const ac=alt.c.clone();ac.y=H(ac.x,ac.z);const aW=alt.c&&extra.alt.type==='barrels'?7:8,ag=buildFence(extra.alt.type,extra.alt.h,aW);flags(ag,aW,label);place(ag,ac,t);
+    opts.push({c:ac,t,n,W:aW,h:extra.alt.h,need:extra.alt.h-.12,type:extra.alt.type,alt:true})}
+  FENCES.push({i,label,type,h,W,c:c.clone(),t,n,g,opts,need,noRefuse})});
 // start / finish
 START={c:curve.getPointAt(0),t:curve.getTangentAt(0).setY(0).normalize(),W:16};START.c.y=H(START.c.x,START.c.z);START.n=new V3(START.t.z,0,-START.t.x);
 {const g=new THREE.Group();g.position.copy(START.c);g.rotation.y=Math.atan2(START.t.x,START.t.z);
@@ -162,7 +185,11 @@ START={c:curve.getPointAt(0),t:curve.getTangentAt(0).setY(0).normalize(),W:16};S
  world.add(g)}}
 
 /* ---------- course loading ---------- */
-const bestKey=()=>COURSE.key==='classic'?'xc-horse-best':'xc-best-'+COURSE.key;
+// scoring: Speed (fastest total wins) or Eventing (fewest penalty points; ride to the optimum time)
+const EV=()=>courseSel.scoring==='eventing',OT=()=>Math.round(LEN/9),boardKey=()=>COURSE.key+(EV()?':ev':'');
+const fmtS=t=>Math.floor(t/60)+':'+String(Math.round(t%60)).padStart(2,'0');
+const fmtTotal=v=>EV()?(+v).toFixed(1)+' pts':fmt(v);
+const bestKey=()=>(COURSE.key==='classic'?'xc-horse-best':'xc-best-'+COURSE.key)+(EV()?':ev':'');
 function courseFor(sel){if(sel.mode==='daily'){const d=new Date(),k=d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate(),C=genCourse(k,'normal');
     C.key='daily-'+k;C.seed=k;C.name="Today's course · "+d.toLocaleDateString(undefined,{month:'short',day:'numeric'});return C}
   if(sel.mode==='random'){const C=genCourse(sel.seed,sel.diff);C.key='r'+sel.seed+sel.diff[0];C.seed=sel.seed;C.name='Course '+sel.seed+' · '+DIFF[sel.diff].label;C.code=sel.seed;return C}

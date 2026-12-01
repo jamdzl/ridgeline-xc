@@ -43,7 +43,8 @@
     <p id="menuHorse">Riding: Comet</p>
     <p id="menuBest">No best time yet — set one!</p>
     <div class="course">
-      <div class="chips seg" id="cMode"><button class="chip" data-m="classic">Classic</button><button class="chip" data-m="daily">Today's course</button><button class="chip" data-m="random">Random</button></div>
+      <div class="chips seg" id="cScore"><button class="chip" data-s="speed">Speed</button><button class="chip" data-s="eventing">Eventing</button></div>
+      <div class="chips seg" id="cMode" style="margin-top:8px"><button class="chip" data-m="classic">Classic</button><button class="chip" data-m="daily">Today's course</button><button class="chip" data-m="random">Random</button></div>
       <div id="randRow" class="hide">
         <div class="chips seg" id="cDiff"><button class="chip" data-d="easy">Easy</button><button class="chip" data-d="normal">Normal</button><button class="chip" data-d="hard">Hard</button></div>
         <div class="coderow"><label for="cCode">Course code</label><input id="cCode" inputmode="numeric" maxlength="6" autocomplete="off"><button class="chip" id="bLoad">Load</button><button class="chip" id="bNew">New course</button></div>
@@ -79,7 +80,7 @@
 <div id="done" class="overlay hide"><div class="card">
   <svg class="rosette" viewBox="0 0 64 64" aria-hidden="true"><g fill="#2f6b45"><path d="M22 40 L14 62 L22 57 L27 63 L30 42Z"/><path d="M42 40 L50 62 L42 57 L37 63 L34 42Z"/></g><circle cx="32" cy="27" r="24" fill="#2f6b45"/><circle cx="32" cy="27" r="17" fill="#fbfaf5"/><circle cx="32" cy="27" r="12" fill="#d7263d"/></svg>
   <h2 id="doneTitle">Finished!</h2><p id="doneSub"></p>
-  <div class="res"><span>Course time</span><b id="rTime"></b><span>Penalties</span><b id="rPen"></b><span>Road apples dropped</span><b id="rApples"></b><span class="tot">Final</span><b class="tot" id="rTot"></b><span>Personal best</span><b id="rBest"></b></div>
+  <div class="res"><span>Course time</span><b id="rTime"></b><span id="lPen">Penalties</span><b id="rPen"></b><span>Road apples dropped</span><b id="rApples"></b><span class="tot" id="lTot">Final</span><b class="tot" id="rTot"></b><span>Personal best</span><b id="rBest"></b></div>
   <p id="netMsg" class="hint"></p>
   <div id="lbDone"><div class="lbhead">Leaderboard</div><div id="lbSlotDone"></div></div>
   <div class="coderow hide" id="postRow"><label for="rider2">Rider name</label><input id="rider2" maxlength="20" autocomplete="off"><button class="chip" id="bPost">Post my time</button></div>

@@ -43,7 +43,8 @@ async function handle(req, env) {
 
     if (q.a === 'submit') {
       if (!okId(q.id) || typeof q.token !== 'string' || q.token.length < 16 || q.token.length > 128) return J({ error: 'bad rider' }, 400);
-      if (!num(q.time, 10, 3600) || !num(q.total, q.time, 4000) || !Number.isInteger(q.pen) || q.pen < 0 || q.pen > 999) return J({ error: 'bad time' }, 400);
+      const ev = q.mode === 'ev';
+      if (!num(q.time, 10, 3600) || !(ev ? num(q.total, 0, 1000) : num(q.total, q.time, 4000)) || !Number.isInteger(q.pen) || q.pen < 0 || q.pen > 999) return J({ error: 'bad time' }, 400);
       if (typeof q.g !== 'string' || q.g.length > 250000 || !/^[A-Za-z0-9+/=]+$/.test(q.g)) return J({ error: 'bad ghost' }, 400);
       const h = await sha(q.token), pk = 'p:' + q.id, p = await env.XC.get(pk, 'json');
       if (p && p.h !== h) return J({ error: 'that rider belongs to another device' }, 403);

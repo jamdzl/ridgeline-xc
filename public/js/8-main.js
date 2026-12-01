@@ -29,7 +29,7 @@ function frame(now){requestAnimationFrame(frame);const rdt=(now-last)/1000,dt=Ma
   if(mode==='run'||mode==='count')ride(dt,steerIn);
   const riding=mode==='run'||mode==='count'||mode==='pause'||mode==='done';
   // horse transform
-  const gy=H(st.x,st.z);fw.set(Math.sin(st.yaw),0,Math.cos(st.yaw));
+  const gy=groundAt(st.x,st.z);fw.set(Math.sin(st.yaw),0,Math.cos(st.yaw));
   const hf=H(st.x+fw.x*1.1,st.z+fw.z*1.1),hb=H(st.x-fw.x*1.1,st.z-fw.z*1.1);
   {const want=-clamp(Math.atan2(st.speed*(st.omega||0),9.8)*.8,-.3,.3);st.roll=lerp(st.roll||0,mode==='run'||mode==='done'?want:0,1-Math.exp(-dt*6))}
   horse.root.position.set(st.x,gy+st.jy,st.z);horse.root.rotation.set(0,st.yaw,st.roll,'YXZ');
@@ -66,14 +66,14 @@ function frame(now){requestAnimationFrame(frame);const rdt=(now-last)/1000,dt=Ma
   if(riding&&mode!=='done'){$('#time').textContent=fmt(st.time);
     const tgt=FENCES[st.next]||START,dx=tgt.c.x-st.x,dz=tgt.c.z-st.z,ang=Math.atan2(dx,dz)-st.yaw;
     $('#arrow').style.transform='rotate('+(-ang)+'rad)';$('#dist').textContent=Math.round(Math.hypot(dx,dz))+' m';
-    const h=st.next+'|'+st.pen+'|'+st.gear+'|'+(st.blown?1:0);
+    const h=st.next+'|'+st.pen+'|'+st.jf+'|'+st.gear+'|'+(st.blown?1:0);
     if(h!==lastHud){lastHud=h;$('#fence').textContent=st.next<NF?'Fence '+FENCES[st.next].label+' ('+(st.next+1)+' of '+NF+') · '+FENCES[st.next].type:'To the finish!';
-      $('#pen').textContent='Penalties '+st.pen+' s';[...$('#gears').children].forEach((e,i)=>{e.classList.toggle('on',i===st.gear);e.style.textDecoration=st.blown&&i===4?'line-through':''})}
+      $('#pen').textContent=EV()?'Faults '+st.jf+' · optimum '+fmtS(OT()):'Penalties '+st.pen+' s';[...$('#gears').children].forEach((e,i)=>{e.classList.toggle('on',i===st.gear);e.style.textDecoration=st.blown&&i===4?'line-through':''})}
     $('#stam').style.width=st.stam+'%';$('#stam').style.background=st.blown?'#ff7a7a':'';$('#spd').textContent=Math.round(st.speed*3.6)+' km/h'+(st.inWater?' · water':'');
     // jump timing bar: shows where to take off for a clean jump at current speed
-    {const f=FENCES[st.next],jb=$('#jbar');let on=false;
-     if(f&&!st.air&&st.rear<=0&&st.speed>1){const sd=(st.x-f.c.x)*f.t.x+(st.z-f.c.z)*f.t.z,lat=Math.abs((st.x-f.c.x)*f.n.x+(st.z-f.c.z)*f.n.z);
-       if(sd<-1&&sd>-16&&lat<f.W/2+1){on=true;const hm=jumpH(st.speed),v0=Math.sqrt(2*G*hm),need=f.h-.12,D=v0*v0-2*G*need,R=16,X=d=>(1-d/R)*100;
+    {const F=FENCES[st.next],jb=$('#jbar');let on=false;const f=F&&F.opts.reduce((b,o)=>Math.abs((st.x-o.c.x)*o.n.x+(st.z-o.c.z)*o.n.z)<Math.abs((st.x-b.c.x)*b.n.x+(st.z-b.c.z)*b.n.z)?o:b,F.opts[0]);
+     if(f&&f.need>0&&!st.air&&st.rear<=0&&st.speed>1){const sd=(st.x-f.c.x)*f.t.x+(st.z-f.c.z)*f.t.z,lat=Math.abs((st.x-f.c.x)*f.n.x+(st.z-f.c.z)*f.n.z);
+       if(sd<-1&&sd>-16&&lat<f.W/2+1){on=true;const hm=jumpH(st.speed),v0=Math.sqrt(2*G*hm),need=f.need,D=v0*v0-2*G*need,R=16,X=d=>(1-d/R)*100;
          $('#jcur').style.left=X(-sd)+'%';const z=$('#jzone');
          if(D<0){z.className='bad';jb.querySelector('span').textContent='Too slow to clear — speed up!'}
          else{const d2=st.speed*(v0+Math.sqrt(D))/G,d1=st.speed*(v0-Math.sqrt(D))/G;z.className='';z.style.left=X(Math.min(R,d2))+'%';z.style.width=Math.max(2,X(d1)-X(Math.min(R,d2)))+'%';
@@ -85,4 +85,4 @@ function frame(now){requestAnimationFrame(frame);const rdt=(now-last)/1000,dt=Ma
   if(mode!=='count')$('#count').textContent='';
   renderer.render(scene,camera)}
 setMode('menu');requestAnimationFrame(frame);
-window.__game={jumpH,HGEO_count:()=>HGEO.attributes.position.count,get horseRig(){return horse},rebuildHorse,NET,encGhost,decGhost,validRun,get ghostSrc(){return ghostSrc},raceFriend,get START(){return START},genCourse,changeCourse,get COURSE(){return COURSE},get NF(){return NF},poopNow:()=>{st.nextPoop=0},audioTest:()=>{audio();hoof('dirt',1,true);hoof('grass',1,false);hoof('water',1,true);breath(1,true);breath(1,false);snort();bird();for(const t of['thud','knock','takeoff','splash','win','go','beep','bad','snort'])snd(t);audioTick(.016,10,true,true);return AC.state+' '+AC.sampleRate},HGEO,orbit:v=>{orbitA=v},ride,FENCES,horse,st,setMode,startRide,jump,gearUp,keys,get mode(){return mode},cfg:()=>cfg,upd:()=>upd(),setCfg:o=>{Object.assign(cfg,o);paintHorse(horse,cfg)}};
+window.__game={SAMP,groundAt,jumpH,HGEO_count:()=>HGEO.attributes.position.count,get horseRig(){return horse},rebuildHorse,NET,encGhost,decGhost,validRun,get ghostSrc(){return ghostSrc},raceFriend,get START(){return START},genCourse,changeCourse,get COURSE(){return COURSE},get NF(){return NF},poopNow:()=>{st.nextPoop=0},audioTest:()=>{audio();hoof('dirt',1,true);hoof('grass',1,false);hoof('water',1,true);breath(1,true);breath(1,false);snort();bird();for(const t of['thud','knock','takeoff','splash','win','go','beep','bad','snort'])snd(t);audioTick(.016,10,true,true);return AC.state+' '+AC.sampleRate},HGEO,orbit:v=>{orbitA=v},ride,FENCES,horse,st,setMode,startRide,jump,gearUp,keys,get mode(){return mode},cfg:()=>cfg,upd:()=>upd(),setCfg:o=>{Object.assign(cfg,o);paintHorse(horse,cfg)}};

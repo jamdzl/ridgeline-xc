@@ -5,7 +5,7 @@ const GEARS=[{n:'Halt',v:0},{n:'Walk',v:1.8},{n:'Trot',v:4.5},{n:'Canter',v:8.5}
 const G=20;let mode='menu',prevMode='menu',camMode=0,showGhost=true,camSnap=true;
 const st={};
 function resetRide(){const u=1-8/LEN,p=curve.getPointAt(u),t=curve.getTangentAt(u);
-  Object.assign(st,{x:p.x,z:p.z,px:p.x,pz:p.z,yaw:Math.atan2(t.x,t.z),speed:0,gear:0,vy:0,jy:0,air:false,v0:7,stam:100,next:0,time:0,pen:0,
+  Object.assign(st,{x:p.x,z:p.z,px:p.x,pz:p.z,yaw:Math.atan2(t.x,t.z),speed:0,gear:0,vy:0,jy:0,air:false,v0:7,stam:100,next:0,time:0,pen:0,jf:0,
     rear:0,stumble:0,steer:0,inWater:false,poop:0,poopN:0,nextPoop:20+Math.random()*40,apples:0,blown:false,splits:[],rec:[],recT:0,count:3.2,finished:false,missWarn:-1});
   horse.root.position.set(st.x,H(st.x,st.z),st.z);horse.root.rotation.set(0,st.yaw,0);camSnap=true;if(typeof APPLES!=='undefined')for(const a of APPLES){a.live=false;a.m.visible=false}}
 resetRide();
@@ -49,16 +49,19 @@ function setMode(m){prevMode=mode;mode=m;if(typeof placeBoard==='function')place
   if(m==='menu')refreshMenu()}
 function refreshCourseUI(){[...$('#cMode').children].forEach(b=>b.classList.toggle('on',b.dataset.m===courseSel.mode));
   [...$('#cDiff').children].forEach(b=>b.classList.toggle('on',b.dataset.d===courseSel.diff));show('#randRow',courseSel.mode==='random');$('#cCode').value=courseSel.seed;
-  $('#cInfo').textContent=COURSE.name+' · '+NF+' fences · '+(LEN/1000).toFixed(1)+' km'}
+  $('#cInfo').textContent=COURSE.name+' · '+NF+' fences · '+(LEN/1000).toFixed(1)+' km'+(EV()?' · optimum time '+fmtS(OT()):'');
+  [...$('#cScore').children].forEach(b=>b.classList.toggle('on',b.dataset.s===(courseSel.scoring||'speed')))}
 let building=false;
 function changeCourse(patch){if(building)return;Object.assign(courseSel,patch);try{localStorage.setItem('xc-course',JSON.stringify(courseSel))}catch(e){}
   building=true;$('#bRide').disabled=true;$('#cInfo').textContent='Building course…';
   setTimeout(()=>{loadCourse(courseSel);resetRide();ownGhost();building=false;$('#bRide').disabled=false;refreshMenu();renderBoard()},40)}
-function refreshMenu(){refreshCourseUI();renderQual();if(NET.kind==='crew'&&crew)NET.refresh(COURSE.key);else renderBoard();$('#rider').value=cfg.rider||'';$('#menuHorse').textContent='Riding: '+(cfg.name||'Your horse')+' · '+breed().n+' · '+COATS[cfg.coat].n+(cfg.pattern!=='solid'?' '+PATTERNS[cfg.pattern].toLowerCase():'');
-  $('#menuBest').textContent=best?'Personal best: '+fmt(best.total)+(best.pen?' (incl. '+best.pen+' s penalties)':' clean'):'No best time yet — set one!'}
+function refreshMenu(){refreshCourseUI();renderQual();if(NET.kind==='crew'&&crew)NET.refresh(boardKey());else renderBoard();$('#rider').value=cfg.rider||'';$('#menuHorse').textContent='Riding: '+(cfg.name||'Your horse')+' · '+breed().n+' · '+COATS[cfg.coat].n+(cfg.pattern!=='solid'?' '+PATTERNS[cfg.pattern].toLowerCase():'');
+  $('#menuBest').textContent=best?'Personal best: '+fmtTotal(best.total)+(EV()?'':best.pen?' (incl. '+best.pen+' s penalties)':' clean'):'No best time yet — set one!'}
 function startRide(){audio();resetRide();setMode('count');ghost.root.visible=false}
 function pause(){setMode('pause')}function resume(){setMode(st.count>0?'count':'run')}
 $('#bRide').onclick=startRide;
+$('#cScore').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.s===(courseSel.scoring||'speed'))return;courseSel.scoring=b.dataset.s;
+  try{localStorage.setItem('xc-course',JSON.stringify(courseSel))}catch(e){}best=null;try{best=JSON.parse(localStorage.getItem(bestKey()))}catch(e){}ownGhost();refreshMenu()};
 $('#cMode').onclick=e=>{const b=e.target.closest('button');if(b&&b.dataset.m!==courseSel.mode)changeCourse({mode:b.dataset.m})};
 $('#cDiff').onclick=e=>{const b=e.target.closest('button');if(b&&b.dataset.d!==courseSel.diff)changeCourse({diff:b.dataset.d})};
 $('#bNew').onclick=()=>changeCourse({seed:1000+(Math.random()*9000|0)});
@@ -103,9 +106,10 @@ const mapC=$('#map'),mx=mapC.getContext('2d'),MS=300/480;
 const mapBG=document.createElement('canvas');mapBG.width=mapBG.height=300;
 function drawMapBG(){const g=mapBG.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,300,300);g.translate(150,150);g.strokeStyle='rgba(255,255,255,.85)';g.lineWidth=5;g.lineJoin='round';g.beginPath();
  SAMP.forEach((s,i)=>i?g.lineTo(s[0]*MS,s[1]*MS):g.moveTo(s[0]*MS,s[1]*MS));g.closePath();g.stroke();
+ g.lineWidth=3;g.setLineDash([7,6]);for(const A of ALTS){g.beginPath();A.pts.forEach((p,i)=>i?g.lineTo(p[0]*MS,p[1]*MS):g.moveTo(p[0]*MS,p[1]*MS));g.stroke()}g.setLineDash([]);
  g.fillStyle='#5fb3d1';g.beginPath();g.arc(pondC.x*MS,pondC.z*MS,POND_R*MS*1.2,0,TAU);g.fill()}
 function drawMap(){if(window.__mapDirty){window.__mapDirty=false;drawMapBG()}mx.clearRect(0,0,300,300);mx.save();mx.beginPath();mx.arc(150,150,150,0,TAU);mx.clip();mx.drawImage(mapBG,0,0);mx.translate(150,150);
-  FENCES.forEach(f=>{mx.fillStyle=f.i===st.next?'#ffcf3f':f.i<st.next?'rgba(255,255,255,.35)':'#d7263d';mx.beginPath();mx.arc(f.c.x*MS,f.c.z*MS,f.i===st.next?9:6,0,TAU);mx.fill()});
+  FENCES.forEach(f=>{if(f.type==='drop')return;mx.fillStyle=f.i===st.next?'#ffcf3f':f.i<st.next?'rgba(255,255,255,.35)':'#d7263d';for(const o of f.opts){mx.beginPath();mx.arc(o.c.x*MS,o.c.z*MS,(f.i===st.next?9:6)*(o.alt?.7:1),0,TAU);mx.fill()}});
   mx.fillStyle='#fff';mx.fillRect(START.c.x*MS-8,START.c.z*MS-3,16,6);
   if(ghost.root.visible){mx.fillStyle='#8fd3ff';mx.beginPath();mx.arc(ghost.root.position.x*MS,ghost.root.position.z*MS,6,0,TAU);mx.fill()}
   mx.translate(st.x*MS,st.z*MS);mx.rotate(-st.yaw);mx.fillStyle='#fff';mx.strokeStyle='#123a2a';mx.lineWidth=3;mx.beginPath();mx.moveTo(0,14);mx.lineTo(9,-9);mx.lineTo(-9,-9);mx.closePath();mx.stroke();mx.fill();mx.restore()}
@@ -134,36 +138,51 @@ function ride(dt,steerIn){
   if(!st.air)st.speed+=clamp(target-st.speed,-9*dt,(st.speed<8?4.5:2.8)*B.accel*dt);
   // steering
   const rate=(st.speed<.4?1.3:lerp(1.75,.95,st.speed/15))*B.turn;st.omega=st.steer*rate*(st.air?.3:1);st.yaw+=st.omega*dt;
+  const g0=groundAt(st.x,st.z);
   st.px=st.x;st.pz=st.z;st.x+=Math.sin(st.yaw)*st.speed*dt;st.z+=Math.cos(st.yaw)*st.speed*dt;
   // trees
   const bx=Math.floor(st.x/TB),bz=Math.floor(st.z/TB);for(let a=-1;a<2;a++)for(let b=-1;b<2;b++){const L=tgrid.get((bx+a)+','+(bz+b));if(L)for(const t of L){
     const dx=st.x-t.x,dz=st.z-t.z,d=Math.hypot(dx,dz),r=t.r+.9;if(d<r&&d>0){st.x=t.x+dx/d*r;st.z=t.z+dz/d*r;st.speed*=.96}}}
   const R=Math.hypot(st.x,st.z);if(R>300){st.x*=300/R;st.z*=300/R}
+  // ground steps: walk off a drop and you fall; a step up you didn't jump stops you
+  let bumped=false;{const g1=groundAt(st.x,st.z);
+    if(!st.air){if(g1>g0+.35){st.x=st.px;st.z=st.pz;st.speed=0;bumped=true}else if(g1<g0-.3){st.air=true;st.vy=0;st.jy=g0-g1;st.v0=st.v0||6}}
+    else{st.jy+=g0-g1;if(st.jy<-.25){st.jy-=g0-g1;st.x=st.px;st.z=st.pz;st.speed*=.3;st.vy=Math.min(st.vy,0);bumped=true}else if(st.jy<0)st.jy=0}}
   // vertical
   if(st.air){st.vy-=G*dt;st.jy+=st.vy*dt;if(st.jy<=0){st.jy=0;st.vy=0;st.air=false;snd('thud',.8);
-      const gy=H(st.x,st.z);const wet=inPond(st.x,st.z);st.landT=st.time;emit(st.x,wet?WATER_Y+.05:gy+.1,st.z,wet?24:14,wet?'#e8f4f8':'#9a7b55',3,wet?4:2.5);if(wet){snd('splash');toast('Splash!','#bfe6ff')}}}
-  // fences
+      const gy=groundAt(st.x,st.z);const wet=inPond(st.x,st.z);st.landT=st.time;emit(st.x,wet?WATER_Y+.05:gy+.1,st.z,wet?24:14,wet?'#e8f4f8':'#9a7b55',3,wet?4:2.5);if(wet){snd('splash');toast('Splash!','#bfe6ff')}}}
+  // fences: any of a fence's options counts (the direct line or the long route)
   const f=FENCES[st.next];
-  if(f){const c=crossed(f,st.px,st.pz,st.x,st.z),inW=c.lat<f.W/2+.4;
-    if(inW&&c.a<-1.3&&c.b>=-1.3&&!st.air&&st.rear<=0&&!(st.time-(st.landT||-9)<.7)){st.rear=1.1;st.pen+=5;st.speed=0;st.gear=Math.min(st.gear,2);toast('Refusal +5 s','#ff8a8a');snd('bad');snd('snort');
-      st.x=f.c.x-f.t.x*5;st.z=f.c.z-f.t.z*5;st.yaw=Math.atan2(f.t.x,f.t.z)}
-    else if(c.a<0&&c.b>=0){
-      if(inW){const clean=st.jy>=f.h-.12;if(clean){toast('Clear!','#9ef0a8');snd('go',.5)}else{st.pen+=3;st.speed*=.45+.4*B.power;st.stumble=.7*(1-.5*B.power);toast('Clipped it +3 s','#ffcf3f');snd('knock',1.1)}
-        st.splits[st.next]=st.time+st.pen;const bs=best&&best.splits&&best.splits[st.next];if(bs!=null){const d=st.time+st.pen-bs;split((d<0?'−':'+')+Math.abs(d).toFixed(2)+' vs best',d<0?'#9ef0a8':'#ff9c9c')}
-        st.next++}
-      else if(c.lat<30){toast('Missed fence '+f.label+' — circle back','#ffcf3f');snd('bad')}}}
+  const fault=(kind,o)=>{const ev=EV();st.rear=1.1;st.pen+=5;st.jf+=20;st.speed=0;st.gear=Math.min(st.gear,2);
+    toast((kind==='runout'?'Run-out':'Refusal')+(ev?' — 20 faults':' +5 s'),'#ff8a8a');snd('bad');snd('snort');
+    st.x=o.c.x-o.t.x*6;st.z=o.c.z-o.t.z*6;st.yaw=Math.atan2(o.t.x,o.t.z);st.jy=0;st.air=false;st.vy=0};
+  if(f){let done=false;
+    for(const o of f.opts){const c=crossed(o,st.px,st.pz,st.x,st.z),inW=c.lat<o.W/2+.4;
+      if(!o.noRefuse&&inW&&c.a<-1.3&&c.b>=-1.3&&!st.air&&st.rear<=0&&!(st.time-(st.landT||-9)<.7)){fault('refusal',o);done=true;break}
+      if(c.a<0&&c.b>=0&&inW){const clean=o.type==='bank'||o.need<=0||st.jy>=o.need;
+        if(o.need>0){if(clean){toast(o.alt?'Clear — long route':'Clear!','#9ef0a8');snd('go',.5)}
+          else{st.pen+=3;st.jf+=4;st.speed*=.45+.4*B.power;st.stumble=.7*(1-.5*B.power);toast(EV()?'Knocked it — 4 faults':'Clipped it +3 s','#ffcf3f');snd('knock',1.1)}}
+        const sp=st.time+(EV()?0:st.pen);st.splits[st.next]=sp;const bs=best&&best.splits&&best.splits[st.next];if(bs!=null){const d=sp-bs;split((d<0?'−':'+')+Math.abs(d).toFixed(2)+' vs best',d<0?'#9ef0a8':'#ff9c9c')}
+        st.next++;done=true;break}}
+    if(!done&&bumped&&f.type==='bank'&&st.rear<=0){fault('refusal',f.opts[0]);done=true}
+    if(!done){const o=f.opts[0],c=crossed(o,st.px,st.pz,st.x,st.z);
+      if(c.a<0&&c.b>=0&&c.lat>=o.W/2+.4){if(o.narrow&&c.lat<o.W/2+3.5)fault('runout',o);else if(c.lat<30&&f.type!=='drop')toast('Missed fence '+f.label+' — circle back','#ffcf3f'),snd('bad')}}}
   else if(!st.finished){const c=crossed(START,st.px,st.pz,st.x,st.z);if(c.a<0&&c.b>=0&&c.lat<START.W/2+1)finish()}
   // water splashes
   if(st.inWater&&st.speed>1&&Math.random()<dt*12)emit(st.x+Math.sin(st.yaw)*.8,WATER_Y+.05,st.z+Math.cos(st.yaw)*.8,3,'#e8f4f8',2,2.5);
   // record ghost
-  while(!st.finished&&st.time>=st.rec.length/7*.05)st.rec.push(+st.x.toFixed(2),+(H(st.x,st.z)+st.jy).toFixed(2),+st.z.toFixed(2),+st.yaw.toFixed(3),+st.speed.toFixed(2),+st.jy.toFixed(2),+st.vy.toFixed(2));
+  while(!st.finished&&st.time>=st.rec.length/7*.05)st.rec.push(+st.x.toFixed(2),+(groundAt(st.x,st.z)+st.jy).toFixed(2),+st.z.toFixed(2),+st.yaw.toFixed(3),+st.speed.toFixed(2),+st.jy.toFixed(2),+st.vy.toFixed(2));
   if(st.finished){st.gear=Math.min(st.gear,1)}}
-function finish(){const fx=Math.sin(st.yaw)*.3,fz=Math.cos(st.yaw)*.3;st.rec.push(+(st.x+fx).toFixed(2),+(H(st.x,st.z)+st.jy).toFixed(2),+(st.z+fz).toFixed(2),+st.yaw.toFixed(3),+st.speed.toFixed(2),+st.jy.toFixed(2),+st.vy.toFixed(2));st.finished=true;st.splits[NF]=st.time+st.pen;const total=st.time+st.pen;snd('win');
+function finish(){const fx=Math.sin(st.yaw)*.3,fz=Math.cos(st.yaw)*.3;st.rec.push(+(st.x+fx).toFixed(2),+(groundAt(st.x,st.z)+st.jy).toFixed(2),+(st.z+fz).toFixed(2),+st.yaw.toFixed(3),+st.speed.toFixed(2),+st.jy.toFixed(2),+st.vy.toFixed(2));st.finished=true;st.splits[NF]=st.time+(EV()?0:st.pen);const sc=score(),total=sc.total;snd('win');
   let isBest=false;if(!best||total<best.total){isBest=true;best={total,time:st.time,pen:st.pen,splits:st.splits.slice(),rec:st.rec,dt:.05};try{localStorage.setItem(bestKey(),JSON.stringify(best))}catch(e){}
     if(!ghostSrc||ghostSrc.own)ownGhost()}
-  postRun({total,time:st.time,pen:st.pen,rec:st.rec});
+  postRun({total,time:st.time,pen:EV()?st.jf:st.pen,rec:st.rec,ev:EV()});
   toast(isBest?'New best!':'Finished!',isBest?'#9ef0a8':'#fff');
   setTimeout(()=>{if(mode!=='run'||!st.finished)return;$('#doneTitle').textContent=isBest?'New personal best!':'Finished!';
-    $('#doneSub').textContent=COURSE.name+' — '+(cfg.name||'Your horse')+(st.pen?' picked up '+st.pen+' s of penalties.':' went clear — every fence clean.');
-    $('#rTime').textContent=fmt(st.time);$('#rPen').textContent='+'+st.pen+' s';$('#rApples').textContent=st.apples;$('#rTot').textContent=fmt(total);$('#rBest').textContent=fmt(best.total);setMode('done')},1800)}
+    const ev=EV();$('#doneSub').textContent=COURSE.name+(ev?' (eventing)':'')+' — '+(cfg.name||'Your horse')+(st.pen?(ev?' had '+st.jf+' jump faults.':' picked up '+st.pen+' s of penalties.'):' went clear — every fence clean.');
+    $('#rTime').textContent=fmt(st.time)+(ev?' (optimum '+fmtS(sc.ot)+')':'');$('#lPen').textContent=ev?'Jump + time faults':'Penalties';
+    $('#rPen').textContent=ev?st.jf+' + '+(sc.tf+sc.sf).toFixed(1)+(sc.sf>0?' (too fast)':''):'+'+st.pen+' s';$('#rApples').textContent=st.apples;
+    $('#lTot').textContent=ev?'Score':'Final';$('#rTot').textContent=fmtTotal(total);$('#rBest').textContent=fmtTotal(best.total);setMode('done')},1800)}
+function score(){if(!EV())return{total:st.time+st.pen};const ot=OT(),tf=Math.max(0,st.time-ot)*.4,sf=Math.max(0,(ot-15)-st.time)*.4;
+  return{total:Math.round((st.jf+tf+sf)*10)/10,tf,sf,ot}}
 

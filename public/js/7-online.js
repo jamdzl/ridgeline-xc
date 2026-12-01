@@ -17,9 +17,9 @@ function encGhost(rec,srcDt){const step=Math.max(1,Math.round(.1/srcDt)),B=[],pr
     for(let k=0;k<6;k++){put(q[k]-prev[k]);prev[k]=q[k]}}
   let s='';for(let i=0;i<B.length;i+=8192)s+=String.fromCharCode.apply(null,B.slice(i,i+8192));return btoa(s)}
 function decGhost(str){const bin=atob(str),out=[],prev=[0,0,0,0,0,0];let i=0;const get=()=>{let v=0,sh=0,b;do{if(i>=bin.length)throw 0;b=bin.charCodeAt(i++);v|=(b&127)<<sh;sh+=7}while(b&128&&sh<35);return v&1?-((v+1)>>>1):v>>>1};
-  while(i<bin.length){for(let k=0;k<6;k++)prev[k]+=get();const x=prev[0]/10,z=prev[1]/10,jy=prev[4]/100;out.push(x,H(x,z)+jy,z,prev[2]/1000,prev[3]/10,jy,prev[5]/10)}return out}
+  while(i<bin.length){for(let k=0;k<6;k++)prev[k]+=get();const x=prev[0]/10,z=prev[1]/10,jy=prev[4]/100;out.push(x,groundAt(x,z)+jy,z,prev[2]/1000,prev[3]/10,jy,prev[5]/10)}return out}
 // shared data is untrusted: a ghost only counts if it actually rides this course
-function validRun(rec,dt,time,total){const n=rec.length/7;if(n<10||!(time>0)||!(total>=time-.01))return false;
+function validRun(rec,dt,time,total,ev){const n=rec.length/7;if(n<10||!(time>0)||!(ev||total>=time-.01))return false;
   if(Math.abs((n-1)*dt-time)>1.2)return false;if(time<LEN/16.4)return false;let next=0;
   for(let i=1;i<n;i++){const a=(i-1)*7,b=i*7,d=Math.hypot(rec[b]-rec[a],rec[b+2]-rec[a+2]);if(d>16.5*dt+.6||rec[b+4]>16.2)return false;
     const f=FENCES[next]||START,c=crossed(f,rec[a],rec[a+2],rec[b],rec[b+2]),fin=next>=NF;if(c.a<0&&c.b>=(fin?-.3:0)&&c.lat<f.W/2+1)next++}
@@ -34,7 +34,7 @@ const DBNET={kind:'claude',db:null,uid:null,canWrite:null,rows:[],me:null,status
   board(key){return this.rows.filter(r=>r.best&&r.best[key]&&typeof r.best[key].total==='number').map(r=>({uid:r.id,name:String(r.name||'Rider').slice(0,20),horse:String((r.horse&&r.horse.name)||'').slice(0,20)+(r.horse&&r.horse.breed?' · '+String(r.horse.breed).slice(0,14):''),...r.best[key],mine:r.id===this.uid}))
     .sort((a,b)=>a.total-b.total)},
   async ghost(uid,key){const d=await this.db.doc('lb/'+uid+'/ghosts/'+key).get();if(!d.exists)return null;const g=d.data();if(typeof g.g!=='string')return null;
-    const rec=decGhost(g.g),dt=.1;return validRun(rec,dt,g.time,g.total)?{rec,dt,time:g.time,total:g.total}:null},
+    const rec=decGhost(g.g),dt=.1;return validRun(rec,dt,g.time,g.total,/:ev$/.test(key))?{rec,dt,time:g.time,total:g.total}:null},
   async submit(key,run){if(!this.db||!this.uid||this.busy)return'off';this.busy=true;
     try{const prof=this.me?JSON.parse(JSON.stringify(this.me)):{};delete prof.id;prof.v=1;prof.name=(cfg.rider||'Rider').slice(0,20);
       prof.horse={name:(cfg.name||'').slice(0,20),breed:breed().n,coat:cfg.coat,pattern:cfg.pattern,face:cfg.face};prof.best=prof.best||{};
@@ -53,16 +53,16 @@ const CREWNET={kind:'crew',status:'off',uid:null,canWrite:true,cache:{},busy:fal
     try{const r=post?await fetch(u,{method:'POST',headers:{'content-type':'text/plain'},body:JSON.stringify(body),signal:ctl.signal})
         :await fetch(u+(u.includes('?')?'&':'?')+new URLSearchParams(body),{signal:ctl.signal});
       const j=await r.json().catch(()=>({error:'bad reply'}));if(!r.ok||j.error)throw Object.assign(new Error(j.error||r.status),{status:r.status});return j}finally{clearTimeout(tm)}},
-  async start(){if(!crew)return;this.uid=player().id;this.status='loading';renderBoard();await this.refresh(COURSE.key)},
+  async start(){if(!crew)return;this.uid=player().id;this.status='loading';renderBoard();await this.refresh(boardKey())},
   async refresh(key){if(!crew)return;try{const j=await this.call({a:'board',course:key});this.cache[key]=Array.isArray(j.rows)?j.rows:[];this.status='ok'}
     catch(e){this.status=e.status===403?'badkey':'slow'}renderBoard()},
   board(key){return(this.cache[key]||[]).filter(r=>r&&typeof r.total==='number').map(r=>({uid:String(r.id),name:String(r.name||'Rider').slice(0,20),horse:String(r.horse||'').slice(0,20)+(r.breed?' · '+String(r.breed).slice(0,14):''),
     total:r.total,time:r.time,pen:r.pen,mine:r.id===this.uid})).sort((a,b)=>a.total-b.total)},
   async ghost(uid,key){const g=await this.call({a:'ghost',course:key,id:uid});if(typeof g.g!=='string')return null;const rec=decGhost(g.g);
-    return validRun(rec,.1,g.time,g.total)?{rec,dt:.1,time:g.time,total:g.total}:null},
+    return validRun(rec,.1,g.time,g.total,/:ev$/.test(key))?{rec,dt:.1,time:g.time,total:g.total}:null},
   async submit(key,run){if(this.busy)return'error';this.busy=true;
     try{const p=player();const j=await this.call({a:'submit',course:key,id:p.id,token:p.token,name:(cfg.rider||'Rider').slice(0,20),horse:(cfg.name||'').slice(0,20),breed:breed().n,
-        total:+run.total.toFixed(2),time:+run.time.toFixed(2),pen:run.pen,g:encGhost(run.rec,.05)},true);
+        total:+run.total.toFixed(2),time:+run.time.toFixed(2),pen:run.pen,mode:run.ev?'ev':'speed',g:encGhost(run.rec,.05)},true);
       this.busy=false;await this.refresh(key);return j.slower?'slower':'ok'}
     catch(e){this.busy=false;return e.status===403?'noaccess':'error'}}};
 let NET=crew?CREWNET:DBNET;
@@ -93,32 +93,32 @@ function setGhostLabel(){const cv=document.createElement('canvas');cv.width=480;
   g.fillStyle='#fff';g.textAlign='center';g.textBaseline='middle';g.fillText(t,240,42);const tx=new THREE.CanvasTexture(cv);tx.colorSpace=THREE.SRGBColorSpace;
   if(ghostTag.material.map)ghostTag.material.map.dispose();ghostTag.material.map=tx;ghostTag.material.needsUpdate=true;ghostTag.visible=!!t}
 async function raceFriend(uid,name){if(NET.status!=='ok')return;$('#lbNote').textContent='Loading '+name+"'s ghost…";
-  try{const g=await NET.ghost(uid,COURSE.key);if(!g){$('#lbNote').textContent="That ghost didn't check out on this course, so it was skipped.";return}
+  try{const g=await NET.ghost(uid,boardKey());if(!g){$('#lbNote').textContent="That ghost didn't check out on this course, so it was skipped.";return}
     ghostSrc={rec:g.rec,dt:g.dt,name:name+"'s ghost",uid};setGhostLabel();showGhost=true;$('#bGhost').style.opacity=1;renderBoard()}
   catch(e){$('#lbNote').textContent="Couldn't load that ghost right now."}}
 function placeBoard(){const box=$('#lbBox'),slot=$(mode==='done'?'#lbSlotDone':'#lbSlotMenu');if(box&&slot&&box.parentNode!==slot)slot.appendChild(box);show('#lbDone',NET.status!=='off'||!!window.claude)}
-function boardSummary(){const el=$('#lbSum');if(!el)return;let t='Leaderboard';if(NET.status==='ok'){const b=NET.board(COURSE.key),i=b.findIndex(r=>r.mine);
+function boardSummary(){const el=$('#lbSum');if(!el)return;let t='Leaderboard';if(NET.status==='ok'){const b=NET.board(boardKey()),i=b.findIndex(r=>r.mine);
     t+=b.length?(i>=0?" · you're #"+(i+1)+' of '+b.length:' · '+b.length+' rider'+(b.length>1?'s':'')):' · no times yet'}el.textContent=t}
 function renderBoard(){const el=$('#lb');if(!el)return;const note=$('#lbNote');
   if(NET.status==='off'){el.innerHTML='';note.textContent=window.claude?'The shared leaderboard needs you signed in to Claude with access to this game.':'Join a crew to share times and race friends\' ghosts.';return}
   if(NET.status==='badkey'){el.innerHTML='';note.textContent="The crew's results server didn't accept this crew key.";return}
   if(NET.status==='loading'||NET.status==='slow'){el.innerHTML='';note.textContent=NET.status==='slow'?"The leaderboard can't be reached right now.":'Loading leaderboard…';return}
-  boardSummary();const rows=NET.board(COURSE.key).slice(0,10);el.innerHTML='';
+  boardSummary();const rows=NET.board(boardKey()).slice(0,10);el.innerHTML='';
   if(!rows.length){note.textContent='No times posted for this course yet — be the first.'}
   else note.textContent=ghostSrc?'Racing: '+ghostSrc.name:'Pick a ghost to race.';
   rows.forEach((r,i)=>{const tr=document.createElement('div');tr.className='lbrow'+(r.mine?' me':'');
     const c=(t,cls)=>{const s=document.createElement('span');s.textContent=t;if(cls)s.className=cls;tr.appendChild(s);return s};
-    c(i+1,'rk');c(r.name+(r.mine?' (you)':''),'nm');{const hs=c('','hs'),parts=String(r.horse).split(' · '),nb=document.createElement('b'),sm=document.createElement('small');nb.textContent=parts[0]||'';sm.textContent=parts[1]||'';hs.append(nb,sm)}c(fmt(r.total),'tm');
+    c(i+1,'rk');c(r.name+(r.mine?' (you)':''),'nm');{const hs=c('','hs'),parts=String(r.horse).split(' · '),nb=document.createElement('b'),sm=document.createElement('small');nb.textContent=parts[0]||'';sm.textContent=parts[1]||'';hs.append(nb,sm)}c(fmtTotal(r.total),'tm');
     const b=document.createElement('button');b.className='chip';const on=r.mine?!!(ghostSrc&&ghostSrc.own):!!(ghostSrc&&ghostSrc.uid===r.uid);b.textContent=on?'Racing':'Race';
     b.onclick=()=>{if(r.mine&&best){ownGhost();renderBoard()}else raceFriend(r.uid,r.name)};tr.appendChild(b);el.appendChild(tr)})}
 
 let pendingRun=null;
-const rankMsg=()=>{const b=NET.board(COURSE.key),i=b.findIndex(r=>r.mine);return i>=0?"Posted — you're #"+(i+1)+' of '+b.length+' on this course.':'Posted to the leaderboard.'};
+const rankMsg=()=>{const b=NET.board(boardKey()),i=b.findIndex(r=>r.mine);return i>=0?"Posted — you're #"+(i+1)+' of '+b.length+' on this course.':'Posted to the leaderboard.'};
 async function postRun(run){pendingRun=run;const m=$('#netMsg');m.textContent='';show('#postRow',false);
   if(NET.status!=='ok'||!NET.uid)return;
   if(NET.canWrite===false){m.textContent="Your access to this game is view-only, so times can't be posted. The owner can make you a Contributor.";return}
   if(!cfg.rider){show('#postRow',true);$('#rider2').value='';m.textContent='Add a rider name to post this time to the leaderboard.';return}
-  m.textContent='Posting to the leaderboard…';const r=await NET.submit(COURSE.key,run);
+  m.textContent='Posting to the leaderboard…';const r=await NET.submit(boardKey(),run);
   if(r==='ok')setTimeout(()=>{m.textContent=rankMsg()},700);
   else m.textContent=r==='slower'?'Your posted best on this course is still faster.':r==='noaccess'?"Your access is view-only, so times can't be posted. The owner can make you a Contributor.":r==='full'?'The shared leaderboard is full.':"Couldn't post right now — your time is still saved on this device."}
 $('#bPost').onclick=()=>{const v=$('#rider2').value.trim().slice(0,20);if(!v)return;cfg.rider=v;save();if(pendingRun)postRun(pendingRun)};

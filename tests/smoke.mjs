@@ -23,13 +23,38 @@ await lowGfx();
 const AUTOPILOT = `(()=>{const g=__game,st=g.st;g.startRide();for(let i=0;i<16000;i++){const f=g.FENCES[st.next];let tx,tz;
   if(f){const s=(st.x-f.c.x)*f.t.x+(st.z-f.c.z)*f.t.z,lead=s<-8?-6:6;tx=f.c.x+f.t.x*lead;tz=f.c.z+f.t.z*lead;if(st.gear<3&&g.mode==='run')g.gearUp();
     const hm=g.jumpH(st.speed),v0=Math.sqrt(40*hm),ds=st.speed*v0/20;if(!st.air&&s>-ds-.25&&s<-ds+.25)g.jump()}
-  else{tx=g.START.c.x+g.START.t.x*20;tz=g.START.c.z+g.START.t.z*20}
+  else{let bi=0,bd=1e9;g.SAMP.forEach((p,j)=>{const d=(p[0]-st.x)**2+(p[1]-st.z)**2;if(d<bd){bd=d;bi=j}});const q=g.SAMP[(bi+8)%g.SAMP.length];tx=q[0];tz=q[1]}
   let a=Math.atan2(tx-st.x,tz-st.z)-st.yaw;while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;
   g.ride(.02,Math.max(-1,Math.min(1,a*3)));if(st.finished)break}
   return{finished:st.finished,time:st.time,pen:st.pen,next:st.next,nf:g.NF}})()`;
 const lap = await page.evaluate(AUTOPILOT);
 ok(lap.finished && lap.next === lap.nf, `autopilot finishes the Classic course (${lap.time.toFixed(1)} s, ${lap.pen} s penalties)`);
 ok(lap.time > 60 && lap.time < 400, 'lap time is plausible');
+
+// generated courses with banks, ditches, long routes and a water step: the autopilot gets round
+for (const [seed, diff] of [[4821, 'normal'], [3955, 'hard']]) {
+  await page.evaluate(([s, d]) => __game.changeCourse({ mode: 'random', seed: s, diff: d }), [seed, diff]);
+  await page.waitForTimeout(2500);
+  const types = await page.evaluate(() => __game.FENCES.map(f => f.type + (f.opts.length > 1 ? '+alt' : '')).join(','));
+  const r = await page.evaluate(AUTOPILOT);
+  ok(r.finished && /bank/.test(types) && /ditch/.test(types) && /\+alt/.test(types) && /step/.test(types), `random ${diff} course ${seed} with banks, ditches, long routes and a water step finishes (${r.time.toFixed(1)} s)`);
+}
+// the rules: long route counts, arrowhead run-out, refusing a bank you don't jump, jumping up onto it
+const SC = `([type,k,back,lat,v,jump])=>{const g=__game,st=g.st;g.startRide();st.count=0;g.setMode('run');
+  const i=g.FENCES.findIndex(f=>f.type===type),o=g.FENCES[i].opts[k];st.next=i;st.x=o.c.x-o.t.x*back+o.n.x*lat;st.z=o.c.z-o.t.z*back+o.n.z*lat;st.yaw=Math.atan2(o.t.x,o.t.z);st.speed=v;st.gear=v>11?4:v>6?3:2;st.air=false;st.jy=0;
+  let jumped=false;for(let n=0;n<400;n++){const s=(st.x-o.c.x)*o.t.x+(st.z-o.c.z)*o.t.z,v0=Math.sqrt(40*g.jumpH(st.speed)),ds=st.speed*v0/20;
+    if(jump&&!jumped&&!st.air&&s>-ds-.25&&s<-ds+.25){g.jump();jumped=true}g.ride(.02,0);if(st.next!==i||st.rear>0)break}
+  return{passed:st.next>i,refused:st.rear>0,toast:document.querySelector('#toast').textContent}}`;
+await page.evaluate(() => __game.changeCourse({ mode: 'random', seed: 4821, diff: 'normal' }));
+await page.waitForTimeout(2500);
+const sc = async (...a) => page.evaluate(`(${SC})(${JSON.stringify(a)})`);
+ok((await sc('arrow', 1, 25, 0, 12, true)).passed, 'jumping the long-route option counts');
+ok(/Run-out/.test((await sc('arrow', 0, 25, 2.4, 12, true)).toast), 'missing the narrow arrowhead is a run-out');
+ok((await sc('bank', 0, 20, 0, 8, false)).refused, "riding at a bank without jumping is a refusal");
+ok((await sc('bank', 0, 20, 0, 9, true)).passed, 'jumping up onto a bank clears it');
+ok((await sc('ditch', 0, 20, 0, 10, true)).passed, 'jumping a ditch clears it');
+await page.evaluate(() => __game.changeCourse({ mode: 'classic' }));
+await page.waitForTimeout(2500);
 
 const gen = await page.evaluate(() => { let fails = 0; for (const d of ['easy', 'normal', 'hard']) for (let s = 2000; s < 2040; s++) if (__game.genCourse(s, d).key === 'classic') fails++; return fails; });
 ok(gen === 0, 'random courses generate for every difficulty (' + gen + ' fallbacks)');
