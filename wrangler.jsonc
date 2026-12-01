@@ -4,7 +4,7 @@
   "main": "src/worker.js",
   "compatibility_date": "2025-09-01",
   "assets": { "directory": "./public", "binding": "ASSETS" },
-  "observability": { "enabled": true }
-  // The leaderboard storage is added here once its KV namespace exists:
-  // "kv_namespaces": [{ "binding": "XC", "id": "<namespace id>" }]
+  "observability": { "enabled": true },
+  // Leaderboard storage (KV namespace "ridgeline-xc")
+  "kv_namespaces": [{ "binding": "XC", "id": "7ee5d83f3ac74c4a906771de3e6e30ba" }]
 }
