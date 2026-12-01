@@ -24,6 +24,8 @@ let last=performance.now(),T=0;const look=new V3(),want=new V3(),tmp=new V3();
 function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}addEventListener('resize',resize);resize();
 let lastHud='';
 // ground height under a point given in the horse's own frame (x across, z forward), relative to the horse's origin
+// direction to the next fence (or the finish) relative to where the horse faces
+function lookAngle(){if(!(mode==='run'||mode==='count'||mode==='replay'))return null;const t=FENCES[st.next]||START;let a=Math.atan2(t.c.x-st.x,t.c.z-st.z)-st.yaw;return Math.atan2(Math.sin(a),Math.cos(a))}
 function groundFn(x,z,yaw,y0){const sy=Math.sin(yaw),cy=Math.cos(yaw);return(lx,lz)=>groundAt(x+sy*lz+cy*lx,z+cy*lz-sy*lx)-y0}
 function frame(now){requestAnimationFrame(frame);const rdt=(now-last)/1000,dt=Math.min(.05,rdt);last=now;T+=dt;U_TIME.value=T;qualityTick(rdt);
   const pad=pollPad();
@@ -40,7 +42,7 @@ function frame(now){requestAnimationFrame(frame);const rdt=(now-last)/1000,dt=Ma
   if(mode==='done')st.speed=Math.max(0,st.speed-dt*3);
   const pivot=st.speed<1.2&&!st.air&&st.rear<=0&&(mode==='run'||mode==='count'||mode==='replay')?Math.abs(st.omega||0)*1.5:0,aspd=Math.max(st.speed,pivot);
   const quiet=mode==='done'||(st.finished&&mode==='run');
-  if(!frozen){animHorse(horse,adt,{lift:st.poop>0?sstep(0,.45,2.4-st.poop)*sstep(0,.5,st.poop):0,speed:aspd,air:st.air,vy:st.vy,v0:st.v0,time:T,rear:st.rear,stumble:st.stumble,steer:st.steer,idle:aspd<.3,slope:-Math.atan2(hf-hb,2.2),gnd:groundFn(st.x,st.z,st.yaw,gy+st.jy)},
+  if(!frozen){animHorse(horse,adt,{lift:st.poop>0?sstep(0,.45,2.4-st.poop)*sstep(0,.5,st.poop):0,speed:aspd,air:st.air,vy:st.vy,v0:st.v0,time:T,rear:st.rear,stumble:st.stumble,steer:st.steer,idle:aspd<.3,slope:-Math.atan2(hf-hb,2.2),gnd:groundFn(st.x,st.z,st.yaw,gy+st.jy),look:lookAngle(),tired:Math.max(1-st.stam/100,SWEAT*.8)},
      (i,g)=>{const v=g.v>11?1:g.v>6?.8:g.v>3?.55:.35,surf=st.inWater?'water':trackDist(st.x,st.z)<3.8&&COND.wx!=='snow'?'dirt':'grass';if(quiet)return;hoof(surf,v*(i<2?1:.85)*(pivot>st.speed?.6:1),i<2);
         {const tired=1-st.stam/100;if(g.v>6&&i===0)breath(.75+g.gal*.75+tired*.6,true);else if(g.v>6&&i===2)breath(.6+g.gal*.6+tired*.4,false);
          else if(g.v<=6&&i===0&&st.stam<70&&st.speed>.5)breath(.25+tired*.6,true)}
