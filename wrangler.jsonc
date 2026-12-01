@@ -6,5 +6,10 @@
   "assets": { "directory": "./public", "binding": "ASSETS" },
   "observability": { "enabled": true },
   // Leaderboard storage (KV namespace "ridgeline-xc")
-  "kv_namespaces": [{ "binding": "XC", "id": "7ee5d83f3ac74c4a906771de3e6e30ba" }]
+  "kv_namespaces": [{ "binding": "XC", "id": "7ee5d83f3ac74c4a906771de3e6e30ba" }],
+  // Preview builds (every branch except "live"). They share the real leaderboard for now;
+  // swap in the id of a separate "ridgeline-xc-preview" namespace to keep test runs off it.
+  "previews": {
+    "kv_namespaces": [{ "binding": "XC", "id": "7ee5d83f3ac74c4a906771de3e6e30ba" }]
+  }
 }
