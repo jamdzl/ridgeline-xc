@@ -158,8 +158,8 @@ kbd{font:700 13px 'Barlow Condensed',sans-serif;background:#e7ebe5;border-radius
         <div class="crewrow hide" id="crewRow"><span id="crewName"></span><button class="chip" id="bCrew">Join or set up a crew</button></div>
         <div id="crewPanel" class="hide">
           <div id="crewHave" class="hide"><label for="crewCode" id="crewHaveLbl">Invite code — send this to friends</label><div class="coderow"><input id="crewCode" readonly><button class="chip" id="bCopy">Copy</button><button class="chip" id="bLeave">Leave crew</button></div></div>
-          <label for="joinCode">Join with an invite link or code</label><div class="coderow"><input id="joinCode" placeholder="XC1-…" autocomplete="off"><button class="chip" id="bJoin">Join</button></div>
-          <details><summary>Set up a new crew (you run the results server)</summary>
+          <label for="joinCode" id="joinLbl">Join with an invite link or code</label><div class="coderow"><input id="joinCode" placeholder="XC1-…" autocomplete="off"><button class="chip" id="bJoin">Join</button></div>
+          <details id="crewSetup"><summary>Set up a new crew (you run the results server)</summary>
             <div class="crewform"><label>Results server URL<input id="cUrl" placeholder="https://xc-results.you.workers.dev" autocomplete="off"></label>
             <label>Crew key<input id="cKey" autocomplete="off"></label><label>Crew name<input id="cName" maxlength="24" placeholder="Dalziel Stables" autocomplete="off"></label>
             <button class="chip" id="bMake">Check and save</button></div></details>
@@ -998,9 +998,9 @@ function parseInvite(v){v=String(v||'').trim();const m=v.match(/#join=(.+)$/);if
 let joinedMsg='';if(location.hash.startsWith('#join=')){try{const c=parseInvite(location.hash);if(c){crew=c;localStorage.setItem('xc-crew',JSON.stringify(c));NET=CREWNET;joinedMsg='Joined '+c.name+'.'}}catch(e){}
   history.replaceState(null,'',location.pathname+location.search)}
 function joinCrew(c){crew=c;try{localStorage.setItem('xc-crew',JSON.stringify(c))}catch(e){}NET=CREWNET;CREWNET.cache={};CREWNET.start();setupCrewUI()}
-function setupCrewUI(){const local=!window.claude;show('#crewRow',local);if(!local)return;
+function setupCrewUI(){const local=!window.claude;show('#crewRow',local);if(!local)return;$('#joinLbl').textContent=HOSTED?'Join with an invite link (or, if you run this site, its crew key)':'Join with an invite link or code';
   $('#crewName').textContent=crew?'Crew: '+(crew.name||'My crew'):'Not in a crew — times stay on this device.';
-  $('#bCrew').textContent=crew?'Crew settings':'Join or set up a crew';$('#crewCode').value=inviteText();if(HOSTED&&!$('#cUrl').value)$('#cUrl').value=SAME_API;$('#crewHaveLbl').textContent=HOSTED&&crew&&crew.url===SAME_API?'Invite link — send this to friends':'Invite code — send this to friends';show('#crewHave',!!crew)}
+  $('#bCrew').textContent=crew?'Crew settings':'Join or set up a crew';$('#crewCode').value=inviteText();if(HOSTED&&!crew)$('#crewSetup').open=true;if(HOSTED&&!$('#cUrl').value)$('#cUrl').value=SAME_API;$('#crewHaveLbl').textContent=HOSTED&&crew&&crew.url===SAME_API?'Invite link — send this to friends':'Invite code — send this to friends';show('#crewHave',!!crew)}
 // ghost being raced: your own local best by default, or a friend's
 let ghostSrc=null;
 function ownGhost(){ghostSrc=best&&best.rec?{rec:best.rec,dt:best.dt||.05,name:'Your best',own:true}:null;setGhostLabel()}
@@ -1041,6 +1041,8 @@ $('#bCrew').onclick=()=>{$('#crewPanel').classList.toggle('hide');$('#crewMsg').
 $('#bCopy').onclick=async()=>{try{await navigator.clipboard.writeText(inviteText());$('#crewMsg').textContent='Invite code copied.'}catch(e){$('#crewCode').select();$('#crewMsg').textContent='Select the code and copy it.'}};
 $('#bLeave').onclick=()=>{crew=null;try{localStorage.removeItem('xc-crew')}catch(e){}NET=DBNET;NET.status='off';setupCrewUI();renderBoard()};
 $('#bJoin').onclick=async()=>{const m=$('#crewMsg');let c=null;try{c=parseInvite($('#joinCode').value)}catch(e){}
+  if(!c&&HOSTED){const k=$('#joinCode').value.trim();if(k.length>=8&&!/\s/.test(k)){m.textContent='Checking…';const prev=crew;crew={url:SAME_API,key:k,name:$('#cName').value.trim().slice(0,24)||'My crew'};
+      try{await CREWNET.call({a:'ping'});joinCrew(crew);m.textContent='Crew ready. Send friends the invite link above.';return}catch(e){crew=prev;m.textContent=e.status===403?"That isn't this site's crew key or an invite link.":"Couldn't reach the results server.";return}}}
   if(!c){m.textContent="That doesn't look like an invite link or code.";return}joinCrew(c);m.textContent='Joined '+c.name+'.'};
 $('#bMake').onclick=async()=>{const m=$('#crewMsg'),url=$('#cUrl').value.trim(),key=$('#cKey').value.trim(),name=$('#cName').value.trim().slice(0,24)||'My crew';
   if(!/^https:\/\//.test(url)&&url!==SAME_API&&!/^http:\/\/(localhost|127\.0\.0\.1)/.test(url)){m.textContent='The URL should start with https://';return}if(key.length<8){m.textContent='Use a crew key of at least 8 characters.';return}
