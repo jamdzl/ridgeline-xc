@@ -28,8 +28,9 @@ import os
 if os.environ.get('ORTHO'):
     for o in list(sc.objects):
         if o.name.startswith('Plane'):bpy.data.objects.remove(o)
-    sc.render.film_transparent=True;cam.data.type='ORTHO';cam.data.ortho_scale=1024/319
-    sc.render.resolution_x=1024;sc.render.resolution_y=713
-    cz=.01;cy=(635-356.5)/319
+    W,Hh,ppm,gpx,cx_px,cz_at=[float(v) for v in os.environ.get('ORTHO_P','1024,713,319,635,285,.72').split(',')]
+    sc.render.film_transparent=True;cam.data.type='ORTHO';cam.data.ortho_scale=W/ppm
+    sc.render.resolution_x=int(W);sc.render.resolution_y=int(Hh)
+    cz=cz_at-(W/2-cx_px)/ppm;cy=(gpx-Hh/2)/ppm
     cam.location=(6,-cz,cy);cam.rotation_euler=(math.radians(90),0,math.radians(90))
     sc.render.filepath=f'/home/claude/horsebuild/{tag}_ortho.png';bpy.ops.render.render(write_still=True)
