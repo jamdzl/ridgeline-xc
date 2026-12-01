@@ -1,0 +1,16 @@
+# Horse sculpt (work in progress)
+
+A higher-fidelity horse built outside the game, to replace the in-browser SDF horse.
+
+- `anatomy2.py` — current shape: trunk/neck/head lofted from side and top silhouette profiles,
+  legs lofted along their height, then bones, tendons and muscle masses added with per-part blends.
+  Coordinates and joint positions match the game's rig.
+- `anatomy.py` — primitive helpers (oriented ellipsoids, tapered capsules, smooth union) and pass 1.
+- `render.py` — meshes the field (marching cubes) and renders clay views in Blender (Cycles, CPU).
+- `go.sh v7` — build + render + side-by-side with the v0 baseline.
+- `field.mjs` — samples the game's current SDF horse (the v0 baseline) via the dev server.
+
+Needs: `pip install bpy scikit-image scipy pillow` (Blender as a Python module).
+
+Next: refine (ears, lips/chin, chest, muscle definition), then bake to a ~25k-triangle game mesh with
+normal/AO maps, export glTF with the game's skeleton, breeds as shape variants, and load it in the game.
