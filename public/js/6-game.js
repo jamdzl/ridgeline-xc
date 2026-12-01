@@ -57,7 +57,7 @@ function changeCourse(patch){if(building)return;Object.assign(courseSel,patch);t
   setTimeout(()=>{loadCourse(courseSel);resetRide();ownGhost();building=false;$('#bRide').disabled=false;refreshMenu();renderBoard()},40)}
 function refreshMenu(){refreshCourseUI();renderQual();if(NET.kind==='crew'&&crew)NET.refresh(boardKey());else renderBoard();$('#rider').value=cfg.rider||'';$('#menuHorse').textContent='Riding: '+(cfg.name||'Your horse')+' · '+breed().n+' · '+COATS[cfg.coat].n+(cfg.pattern!=='solid'?' '+PATTERNS[cfg.pattern].toLowerCase():'');
   $('#menuBest').textContent=best?'Personal best: '+fmtTotal(best.total)+(EV()?'':best.pen?' (incl. '+best.pen+' s penalties)':' clean'):'No best time yet — set one!'}
-function startRide(){audio();resetRide();setMode('count');ghost.root.visible=false}
+function startRide(){audio();resetRide();anaSnapshot();setMode('count');ghost.root.visible=false}
 function pause(){setMode('pause')}function resume(){setMode(st.count>0?'count':'run')}
 $('#bRide').onclick=startRide;
 $('#cScore').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.s===(courseSel.scoring||'speed'))return;courseSel.scoring=b.dataset.s;
@@ -184,7 +184,7 @@ function finish(){const fx=Math.sin(st.yaw)*.3,fz=Math.cos(st.yaw)*.3;st.rec.pus
     const ev=EV();$('#doneSub').textContent=COURSE.name+(ev?' (eventing)':'')+' — '+(cfg.name||'Your horse')+(st.pen?(ev?' had '+st.jf+' jump faults.':' picked up '+st.pen+' s of penalties.'):' went clear — every fence clean.');
     $('#rTime').textContent=fmt(st.time)+(ev?' (optimum '+fmtS(sc.ot)+')':'');$('#lPen').textContent=ev?'Jump + time faults':'Penalties';
     $('#rPen').textContent=ev?st.jf+' + '+(sc.tf+sc.sf).toFixed(1)+(sc.sf>0?' (too fast)':''):'+'+st.pen+' s';$('#rApples').textContent=st.apples;
-    $('#lTot').textContent=ev?'Score':'Final';$('#rTot').textContent=fmtTotal(total);$('#rBest').textContent=fmtTotal(best.total);setMode('done')},1800)}
+    $('#lTot').textContent=ev?'Score':'Final';$('#rTot').textContent=fmtTotal(total);$('#rBest').textContent=fmtTotal(best.total);try{anaRender()}catch(e){console.warn(e);$('#ana').classList.add('hide')}setMode('done')},1800)}
 function score(){if(!EV())return{total:st.time+st.pen};const ot=OT(),tf=Math.max(0,st.time-ot)*.4,sf=Math.max(0,(ot-15)-st.time)*.4;
   return{total:Math.round((st.jf+tf+sf)*10)/10,tf,sf,ot}}
 

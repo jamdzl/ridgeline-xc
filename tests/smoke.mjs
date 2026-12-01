@@ -43,6 +43,7 @@ const shot = await page.evaluate(() => __game.photoSnap());
 ok(shot > 20000, `photo mode takes a picture (${Math.round(shot / 1024)} KB)`);
 await page.click('#bShotClose'); await page.click('#phBack'); await page.click('#rpDone');
 ok(await page.evaluate(() => __game.mode === 'done' && __game.st.finished), 'leaving the replay returns to the results');
+ok(await page.evaluate(() => !document.querySelector('#ana').classList.contains('hide') && document.querySelectorAll('#anaChart path').length >= 1), 'ride analysis chart is drawn on the results');
 
 // generated courses with banks, ditches, long routes and a water step: the autopilot gets round
 for (const [seed, diff] of [[4821, 'normal'], [3955, 'hard']]) {

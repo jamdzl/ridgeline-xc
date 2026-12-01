@@ -125,3 +125,11 @@ kbd{font:700 13px 'Barlow Condensed',sans-serif;background:#e7ebe5;border-radius
 .phbar .chips{justify-content:center}.phbar .chip{min-height:34px;padding:0 10px;font-size:14px}.phbar .chip.on{border-color:var(--red)}.phbar .row{margin-top:4px}
 #shotImg{width:100%;border-radius:10px;display:block;margin:6px 0 8px;-webkit-user-select:auto;user-select:auto;-webkit-touch-callout:default}
 #shot{z-index:5}
+
+/* ride analysis */
+#ana{margin-top:14px;text-align:left}
+.analeg{display:flex;gap:14px;justify-content:center;font-size:13px;font-weight:600;color:var(--ink);margin:4px 0 2px}.analeg span{display:inline-flex;align-items:center;gap:6px}
+#anaWrap{position:relative}#anaChart svg{width:100%;height:auto;display:block;touch-action:pan-y}
+#anaChart .ax{font:500 11px Barlow,sans-serif;fill:#5d6a60}#anaChart .fx{font:700 10px Barlow,sans-serif;fill:#5d6a60}
+#anaTip{visibility:hidden;text-align:center;font-size:13px;font-weight:600;color:var(--ink);min-height:18px;font-variant-numeric:tabular-nums}
+#anaCall p{margin:6px 0 0;font-size:14px;line-height:1.4}#anaCall b{color:var(--forest)}
