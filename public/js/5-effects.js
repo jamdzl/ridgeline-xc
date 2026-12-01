@@ -111,7 +111,7 @@ function snort(){if(!AC||muted)return;const t=AC.currentTime;for(let i=0;i<6;i++
 function bird(){if(!AC||muted)return;const t=AC.currentTime,pan=(Math.random()-.5)*1.6,b=2600+Math.random()*1600,n=2+Math.random()*4|0;
   for(let i=0;i<n;i++)tone(t+i*.11,'sine',b*(1+(i%2)*.18),b*(.85+Math.random()*.4),.025,.07,pan,.6,.01)}
 function audioTick(dt,speed,idle,riding){if(!AC)return;MASTER.gain.value=muted?0:.9;const t=AC.currentTime;
-  windG.gain.setTargetAtTime(.007+sstep(2,15,speed)*.06,t,.3);windF.frequency.setTargetAtTime(250+speed*55,t,.3);
+  windG.gain.setTargetAtTime(riding?.007+sstep(2,15,speed)*.06:0,t,riding?.3:.15);   // rushing air only while actually riding: silent when paused or after the finishwindF.frequency.setTargetAtTime(250+speed*55,t,.3);
   if(T>nextBird){nextBird=T+3+Math.random()*7;if(!riding||speed<9)bird()}
   if(idle&&T>nextSnort){if(nextSnort)snort();nextSnort=T+7+Math.random()*8}}
 // UI / event sounds

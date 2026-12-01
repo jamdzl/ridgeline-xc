@@ -36,7 +36,7 @@ const tg=(part,leg=-1)=>({part,leg});
 /* ---------- breeds: a shape profile (morphs the base horse) + riding stats ---------- */
 const BREEDS={
   thoroughbred:{n:'Thoroughbred',blurb:'Tall, leggy racehorse: the fastest flat-out and the best jumper, with a long, ground-eating stride.',
-    sh:{S:1.02,leg:1.09,len:1.03,wid:.9,bulk:.93,legT:.9,hq:.96,neckL:1.06,headL:1.03},
+    sh:{S:1.02,leg:1.09,len:1.03,wid:.9,bulk:.93,legT:.9,hq:.96,neckL:1.025,headL:1.03},
     st:{speed:15.8,accel:1,jump:1.12,turn:1,drain:.95,regen:1,power:.3,stride:.88,bob:1,knee:1}},
   quarter:{n:'Quarter Horse',blurb:'Compact sprinter with powerful hindquarters: explosive acceleration and the sharpest turns, but tires sooner at a gallop.',
     sh:{S:.98,leg:.95,len:.95,wid:1.06,bulk:1.06,legT:1.05,hq:1.22,neckL:.9,headL:.96},
@@ -45,7 +45,7 @@ const BREEDS={
     sh:{S:.92,leg:.97,len:.94,wid:1,bulk:1.02,legT:1.04,hq:1.06,neckL:.96,headL:.99},maneK:1.3,tailK:1.1,
     st:{speed:14.8,accel:1.15,jump:1,turn:1.15,drain:.72,regen:1.3,power:.5,stride:1.06,bob:1.05,knee:1.05}},
   arabian:{n:'Arabian',blurb:'Fine-boned desert horse with a dished face and high tail: the most stamina of all, and a springy, bouncy way of going.',
-    sh:{S:.96,leg:1.02,len:.96,wid:.88,bulk:.9,legT:.88,hq:.95,neckL:1.03,headL:.9,dish:1},tailHigh:.3,
+    sh:{S:.96,leg:1.02,len:.96,wid:.88,bulk:.9,legT:.88,hq:.95,neckL:.995,headL:.9,dish:1},tailHigh:.3,
     st:{speed:15,accel:1.05,jump:1.02,turn:1.12,drain:.6,regen:1.35,power:.35,stride:1,bob:1.7,knee:1.15}},
   icelandic:{n:'Icelandic',blurb:'Small, sturdy and shaggy, with a thick double mane. Has two extra gaits: the tölt, a smooth four-beat run with no bounce at all, and the flying pace, a lateral sprint.',
     sh:{S:.85,leg:.9,len:.93,wid:1.06,bulk:1.1,legT:1.1,hq:1.05,neckL:.9,headL:.98,crest:1.15},maneK:2.1,tailK:1.25,gears:['Halt','Walk','Tölt','Canter','Flying pace'],gt:'iceland',
@@ -151,8 +151,11 @@ function SDF(x,y,z){if(SCULPT)return SDFs(x,y,z);let A=smin(gd(gT,x,y,z),gd(gN,x
   const L=smin(smin(A,gd(gL[0],x,y,z),.1),gd(gL[2],x,y,z),.12),R=smin(smin(A,gd(gL[1],x,y,z),.1),gd(gL[3],x,y,z),.12);
   return Math.max(Math.min(L,R),-y)}
 // breed build on top of the sculpt: finer or sturdier legs, heavier body, rounder quarters, a fuller crest
+// the Arabian's dished face: a shallow hollow in the profile just below the eyes, with the forehead a touch fuller above
+function dishOff(q){const dy=q[1]-1.87,dz=q[2]-1.236,al=(dy*-.887+dz*.461)/.075,pp=dy*.461+dz*.887,ax=Math.exp(-((q[0]/.05)**2))*sstep(-.07,-.01,pp);
+  return -ax*(.0065*Math.exp(-al*al)-.0025*Math.exp(-(((al+2.1)/.8)**2)))}   // negative: hollow in
 function SDFs(x,y,z){const q=WinvS([x,y,z]),lw=sstep(1.02,.86,q[1]),wn=wNeck(q),hq=sstep(-.42,-.62,q[2])*(1-lw)*sstep(.95,1.15,q[1]);
-  const off=(SH.legT-1)*.035*lw+(SH.bulk-1)*.15*(1-lw)*(1-wn*.55)+(SH.hq-1)*.07*hq+((SH.crest||1)-1)*.04*wn*(1-wHead(q));
+  const off=(SH.legT-1)*.035*lw+(SH.bulk-1)*.15*(1-lw)*(1-wn*.55)+(SH.hq-1)*.07*hq+((SH.crest||1)-1)*.04*wn*(1-wHead(q))+(SH.dish?dishOff(q)*SH.dish:0);
   return Math.max((hfD(q[0],q[1],q[2])-off)*SH.S,-y)}
 function tagAt(x,y,z){if(SCULPT){const q=WinvS([x,y,z]),v=hfL(q[0],q[1],q[2]);
     // anything down at leg height belongs to the nearest leg (a few hoof-sole points sit just outside the labels)
@@ -294,9 +297,9 @@ function buildHorse(ghost){const B=breed(),S=SH.S;
   const tail=[R.tail];let par=new THREE.Group();at(R.tail,par,TAILROOT);tail.push(par);
   const TR=[.042,.058,.072,.082,.088,.088,.082,.068,.045].map(r=>r*S*(B.feather?1.15:1)),seg=.12*S*(B.tailK||1);
   for(let k=0;k<8;k++){if(k){const g=new THREE.Group();g.position.y=-seg;par.add(g);par=g;tail.push(g)}
-    const cg=new THREE.CylinderGeometry(TR[k],TR[k+1],seg+.005,14,1,true).translate(0,-seg/2,0),uv=cg.attributes.uv;for(let j=0;j<uv.count;j++)uv.setXY(j,uv.getX(j)*2,.75+.2*uv.getY(j));const sl=new THREE.Mesh(cg,hairM);sl.scale.z=.65;sl.castShadow=!ghost;par.add(sl);
+    const cg=new THREE.CylinderGeometry(TR[k],TR[k+1],seg+.005,14,1,true).translate(0,-seg/2,0),uv=cg.attributes.uv;for(let j=0;j<uv.count;j++)uv.setXY(j,uv.getX(j)*2,.75+.2*uv.getY(j));const sl=new THREE.Mesh(cg,hairM);sl.scale.z=.65;sl.userData.cyl=1;sl.castShadow=!ghost;par.add(sl);
     if(k>2)for(let j=0;j<10;j++){const a=j/10*TAU+k*1.3,rr=TR[k]*(.55+.4*hash3(j,k,3)),s=new THREE.Mesh(hairGeo,hairM);s.position.set(Math.cos(a)*rr,0,Math.sin(a)*rr*.65);
-      s.scale.set(.45,(k===7?.12+.1*hash3(j,k,1):.26)*S*(B.tailK||1),.45);s.rotation.set(Math.sin(a)*.05,0,Math.cos(a)*.06);s.castShadow=false;par.add(s)}}
+      s.scale.set(.45,(k===7?.12+.1*hash3(j,k,1):.26)*S*(B.tailK||1),.45);s.rotation.set(Math.sin(a)*.05,0,Math.cos(a)*.06);s.userData.bx=s.position.x;s.userData.bz=s.rotation.z;s.castShadow=false;par.add(s)}}
   // Friesian feathering: long hair falling over the hooves
   if(B.feather)R.legs.forEach((L,li)=>{for(let j=0;j<22;j++){const a=j/22*TAU,s=new THREE.Mesh(bladeGeo,hairM),r=.05*S*SH.legT;
     s.position.set(Math.sin(a)*r,.05*S,Math.cos(a)*r+(li<2?.005:0));s.rotation.set(Math.cos(a)*.14,a,-Math.sin(a)*.14,'YXZ');s.scale.set(.07*S,(.12+.035*hash3(j,li,7))*S,.6);s.castShadow=!ghost;L.fet.add(s)}});
@@ -381,16 +384,22 @@ function tailHair(rig,dt,T){const G_=rig.tail,n=G_.length,seg=-G_[n-1].position.
     for(let j=1;j<=m;j++){const i=j*3;for(let c=0;c<3;c++)V[i+c]=(P[i+c]-O[i+c])/h;const sp=Math.hypot(V[i],V[i+1],V[i+2]);if(sp>30){V[i]*=30/sp;V[i+1]*=30/sp;V[i+2]*=30/sp}}}
   // turn the chain back into rotations, each in its parent's frame
   for(let j=0;j<m;j++){const g=G_[DOCK+1+j],a=j*3;_tv.set(P[a+3]-P[a],P[a+4]-P[a+1],P[a+5]-P[a+2]).normalize().applyQuaternion(_tq2.copy(_tq).invert());
-    g.quaternion.setFromUnitVectors(_tDN,_tv);_tq.multiply(g.quaternion)}}
+    g.quaternion.setFromUnitVectors(_tDN,_tv);_tq.multiply(g.quaternion);
+    // moving air spreads the hair sideways into a fan, widest toward the end
+    const fan=1+(.3*fl+.12*sstep(1,6,C.sp))*sstep(0,1,(j+1)/m);
+    for(const c of g.children){if(c.userData.cyl){c.scale.x=fan}else if(c.userData.bx!=null){c.position.x=c.userData.bx*fan;c.rotation.z=c.userData.bz+Math.sign(c.userData.bx)*(fan-1)*.5}}}}
 // jump poses through the flight: [u, hip, knee, fetlock]
 const JF=[[0,-.75,1.45,.65],[.18,-1.15,2.2,.95],[.55,-1.15,2.25,.95],[.8,-.75,.9,.35],[1,-.42,.12,-.05]],
-  JH=[[0,.72,.6,.5],[.3,.62,.5,.5],[.52,.2,-.4,.6],[.75,-.08,-1.1,.65],[1,-.2,-.4,.2]];
+  JH=[[0,.72,.6,.5],[.3,.62,.5,.5],[.52,.2,-.4,.6],[.72,.05,-1.1,.65],[1,.28,-.95,.6]],
+  JL=[.28,-.95,.6],JU=[-.38,-.3,.15],LANDT=.26;   // hind legs at front touchdown, and swung under for their own landing;
 function animHorse(rig,dt,s,onStep){// s:{speed,air,vy,v0,time,rear,stumble,idle,steer}
   const g=gp(s.speed,rig.B&&rig.B.gt==='iceland'?GT_ICE:GT),Bs=(rig.B&&rig.B.st)||{},KN=Bs.knee||1;rig.phase+=g.f*(Bs.stride||1)*dt;const T=s.time;
   const air=rig.airB=lerp(rig.airB||0,s.air?1:0,1-Math.exp(-dt*14)),k=clamp(s.vy/(s.v0||7),-1,1),kk=(k+1)/2;
   const rr=s.rear>0?sstep(0,.25,Math.min(s.rear,1.1-s.rear)):0,mv=sstep(.5,3,s.speed);
   const ph=rig.phase*TAU;
-  let pitch=Math.sin(ph)*.045*g.gal-air*k*.28+(s.slope||0),bob=Math.abs(Math.sin(ph*(g.gal>.5?1:2)))*g.bob*(Bs.bob||1);
+  if(rig.wasAir&&!s.air){rig.landT=0;rig.landK=clamp((s.v0||5)/6,.6,1.2);rig.phase=frac(.04-g.off[0])}rig.wasAir=!!s.air;
+  rig.landT=rig.landT==null?9:rig.landT+dt;const lp=clamp(rig.landT/(LANDT*(rig.landK||1)),0,1);
+  let pitch=Math.sin(ph)*.045*g.gal-air*k*.28+(s.slope||0)+.12*(1-sstep(.2,1,lp))*(lp<1?1:0),bob=Math.abs(Math.sin(ph*(g.gal>.5?1:2)))*g.bob*(Bs.bob||1);
   if(rr>0){pitch-=rr*.5;bob+=rr*.3}
   if(s.stumble>0)pitch+=Math.sin(s.stumble*12)*.06*s.stumble;
   rig.body.rotation.x=pitch;rig.body.position.y=rig.by+bob-(s.speed>0?.02:0);rig.camBob=s.air?0:bob;rig.camPitch=s.air?0:Math.sin(ph)*.045*g.gal;
@@ -424,9 +433,11 @@ function animHorse(rig,dt,s,onStep){// s:{speed,air,vy,v0,time,rear,stumble,idle
     const u=clamp((1-k)/2+(i===0||i===2?-.03:.03),0,1),KF=L.front?JF:JH;let jth=0,jkn=0,jfe=0;
     for(let a=0;a<KF.length-1;a++){const A=KF[a],B=KF[a+1];if(u<=B[0]||a===KF.length-2){const t=sstep(0,1,clamp((u-A[0])/(B[0]-A[0]),0,1));
       jth=lerp(A[1],B[1],t);jkn=lerp(A[2],B[2],t);jfe=lerp(A[3],B[3],t);break}}
-    if(L.front&&i===0&&u>.6){jth-=.12*sstep(.6,1,u);jkn-=.1*sstep(.6,1,u)}   // leading foreleg reaches further
+    if(L.front&&u>.6){const e=sstep(.6,1,u);if(i===0){jth-=.12*e;jkn-=.1*e}else{jth+=.18*e;jkn+=.45*e;jfe+=.2*e}}   // leading foreleg reaches for the ground, the other still unfolding
     if(rr>0){if(L.front){jth=-1;jkn=1.9;jfe=.7}else{jth=-.35;jkn=-.45;jfe=.1}}
-    const bl=Math.max(air,rr);
+    let bl=Math.max(air,rr);
+    // landing: the forelegs take the weight first; the hind legs, still folded up behind, swing under and land a beat later
+    if(!L.front&&lp<1){const e=sstep(0,.85,lp);jth=lerp(JL[0],JU[0],e);jkn=lerp(JL[1],JU[1],e);jfe=lerp(JL[2],JU[2],e);bl=Math.max(bl,1-sstep(.7,1,lp))}
     L.hip.rotation.x=lerp(th,jth,bl);L.knee.rotation.x=lerp(kn,jkn,bl);L.fet.rotation.x=lerp(fe,jfe,bl)});
   // head and neck as a damped pendulum, kicked by the front hooves; stretched forward over a fence
   rig.na=rig.na||0;rig.nv=rig.nv||0;{const h=Math.min(dt,.05);rig.nv+=(-70*rig.na-8*rig.nv)*h;rig.na=clamp(rig.na+rig.nv*h,-.25,.25)}
