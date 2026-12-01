@@ -1,0 +1,16 @@
+{
+  "name": "Ridgeline Cross-Country",
+  "short_name": "Ridgeline XC",
+  "description": "A 3D cross-country horse riding game.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#123a2a",
+  "theme_color": "#123a2a",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
