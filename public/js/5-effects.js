@@ -118,6 +118,13 @@ function audioTick(dt,speed,idle,riding){if(!AC)return;MASTER.gain.value=muted?0
 function snd(type,vol=1){if(!AC||muted)return;const t=AC.currentTime;
   if(type==='takeoff'){tone(t,'sine',80,40,1.1*vol,.2);noiseHit(t,'bandpass',300,.8,.5*vol,.12)}
   else if(type==='thud'){tone(t,'sine',70,34,1.3*vol,.26);noiseHit(t,'lowpass',380,.7,.7*vol,.2);noiseHit(t,'bandpass',1200,.6,.12*vol,.06)}
+  else if(type==='rail'){tone(t,'triangle',230,160,.55*vol,.12);noiseHit(t,'bandpass',1000,2,.45*vol,.08);   // pole knocked off its cups, then hitting the ground and bouncing
+    tone(t+.32,'triangle',180,120,.5*vol,.14);noiseHit(t+.32,'bandpass',700,1.5,.4*vol,.1);tone(t+.5,'triangle',170,130,.22*vol,.08);noiseHit(t+.62,'bandpass',800,2,.12*vol,.05)}
+  else if(type==='stone'){tone(t,'sine',90,45,1.1*vol,.18);noiseHit(t,'lowpass',600,.8,.6*vol,.14);noiseHit(t+.02,'bandpass',2600,3,.12*vol,.05)}
+  else if(type==='brushHit'){noiseHit(t,'bandpass',1800,.7,.5*vol,.25);noiseHit(t+.05,'highpass',3000,.5,.25*vol,.2);tone(t,'sine',80,50,.5*vol,.12)}
+  else if(type==='applause'){   // a crowd's applause: many quick claps that swell and fade, with a soft cheer underneath
+    for(let i=0;i<70;i++){const u=Math.random(),tt=t+.05+u*u*2.6,env=1-u*.85;noiseHit(tt,'bandpass',1400+Math.random()*1800,1.4,.075*vol*env,.025)}
+    noiseHit(t+.1,'bandpass',900,.6,.05*vol,1.6)}
   else if(type==='knock'){tone(t,'triangle',210,150,.5*vol,.12);noiseHit(t,'bandpass',900,2,.4*vol,.08);tone(t+.04,'sine',70,40,.8*vol,.2)}
   else if(type==='splash'){noiseHit(t,'lowpass',900,.6,.7*vol,.55,0,.6,.01);noiseHit(t+.05,'bandpass',2500,.8,.25*vol,.4,0,.6)}
   else if(type==='snort')snort();

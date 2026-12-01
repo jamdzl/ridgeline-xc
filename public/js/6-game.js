@@ -57,7 +57,14 @@ function changeCourse(patch){if(building)return;Object.assign(courseSel,patch);t
   setTimeout(()=>{loadCourse(courseSel);resetRide();ownGhost();building=false;$('#bRide').disabled=false;refreshMenu();renderBoard()},40)}
 function refreshMenu(){refreshCourseUI();renderQual();if(NET.kind==='crew'&&crew)NET.refresh(boardKey());else renderBoard();$('#rider').value=cfg.rider||'';$('#menuHorse').textContent=stableLine();renderStable();
   $('#menuBest').textContent=best?'Personal best: '+fmtTotal(best.total)+(EV()?'':best.pen?' (incl. '+best.pen+' s penalties)':' clean'):'No best time yet — set one!'}
-function startRide(){audio();resetRide();SWEAT=0;renderGears();lastHud='';anaSnapshot();setMode('count');ghost.root.visible=false}
+// knocked rails: the top pole of a rail fence falls, rolls a little and stays down until the next ride
+const FALLEN=[];
+function dropRail(o){if(!o.g)return false;const r=o.g.children.filter(m=>m.userData.rail&&!m.userData.down).sort((a,b)=>b.userData.rail-a.userData.rail)[0];if(!r)return false;
+  r.userData.down=true;r.userData.p0=r.position.clone();r.userData.r0=r.rotation.clone();FALLEN.push({r,vy:0,vz:(Math.random()<.5?1:-1)*.2+1.2,y:r.position.y,z:r.position.z,spin:0,t:0});return true}
+function railTick(dt){for(const f of FALLEN){if(f.t>3)continue;f.t+=dt;f.vy-=9.8*dt;f.y+=f.vy*dt;f.z+=f.vz*dt;f.vz*=Math.exp(-dt*2.5);if(f.y<.09){f.y=.09;f.vy=Math.abs(f.vy)>1?-f.vy*.3:0}
+  f.spin+=f.vz*dt/.09;f.r.position.y=f.y;f.r.position.z=f.z;f.r.rotation.x=f.spin}}
+function resetRails(){for(const f of FALLEN){f.r.position.copy(f.r.userData.p0);f.r.rotation.copy(f.r.userData.r0);f.r.userData.down=false}FALLEN.length=0}
+function startRide(){audio();resetRide();resetRails();SWEAT=0;renderGears();lastHud='';anaSnapshot();setMode('count');ghost.root.visible=false}
 function pause(){setMode('pause')}function resume(){setMode(st.count>0?'count':'run')}
 $('#bRide').onclick=startRide;
 $('#cScore').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.s===(courseSel.scoring||'speed'))return;courseSel.scoring=b.dataset.s;
@@ -163,8 +170,13 @@ function ride(dt,steerIn){
     for(const o of f.opts){const c=crossed(o,st.px,st.pz,st.x,st.z),inW=c.lat<o.W/2+.4;
       if(!o.noRefuse&&inW&&c.a<-1.3&&c.b>=-1.3&&!st.air&&st.rear<=0&&!(st.time-(st.landT||-9)<.7)){fault('refusal',o);done=true;break}
       if(c.a<0&&c.b>=0&&inW){const clean=o.type==='bank'||o.need<=0||st.jy>=o.need;
-        if(o.need>0){if(clean){toast(o.alt?'Clear — long route':'Clear!','#9ef0a8');snd('go',.5)}
-          else{st.pen+=3;st.jf+=4;st.speed*=.45+.4*B.power;st.stumble=.7*(1-.5*B.power);toast(EV()?'Knocked it — 4 faults':'Clipped it +3 s','#ffcf3f');snd('knock',1.1)}}
+        if(o.need>0){const spare=st.jy-o.need;
+          // a tidy jump (clean, not wasting height, with real pace) is a "perfect" one; the crowd sometimes applauds
+          if(clean&&o.type!=='bank'&&spare>.04&&spare<.45&&st.speed>5){toast('Perfect!','#9ef0a8');snd('go',.5);if(Math.random()<.55)snd('applause')}
+          else if(clean){toast(o.alt?'Clear — long route':'Clear!','#9ef0a8');snd('go',.5)}
+          else{st.pen+=3;st.jf+=4;st.speed*=.45+.4*B.power;st.stumble=.7*(1-.5*B.power);st.stam=Math.max(0,st.stam-8);   // hitting a fence costs pace, rhythm and breath
+            const rail=o.type==='rails'&&dropRail(o);toast((EV()?'Knocked it — 4 faults':'Clipped it +3 s')+(rail?' (rail down)':''),'#ffcf3f');
+            snd(rail?'rail':o.type==='wall'?'stone':o.type==='hedge'||o.type==='brush'?'brushHit':'knock',1.1)}}
         const sp=st.time+(EV()?0:st.pen);st.splits[st.next]=sp;const bs=best&&best.splits&&best.splits[st.next];if(bs!=null){const d=sp-bs;split((d<0?'−':'+')+Math.abs(d).toFixed(2)+' vs best',d<0?'#9ef0a8':'#ff9c9c')}
         st.next++;done=true;break}}
     if(!done&&bumped&&f.type==='bank'&&st.rear<=0){fault('refusal',f.opts[0]);done=true}

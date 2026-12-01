@@ -65,8 +65,8 @@ def details():
     both(ell, (.165, 1.0, .335), (.04, .05, .045), .035, 'leg0')                    # point of elbow
     both(ell, (.165, .485, .418), (.022, .03, .022), .015, 'leg0')                   # accessory carpal (back of knee)
     both(cap, (.165, .41, .426), (.165, .215, .427), .019, .019, .012, 'leg0', sx=.8)  # front flexor tendons
-    both(cap, (.18, .58, -.745), (.18, .685, -.80), .028, .024, .02, 'leg2')         # point of hock
-    both(cap, (.18, .52, -.742), (.18, .215, -.738), .019, .019, .012, 'leg2', sx=.8)  # hind flexor tendons
+    both(cap, (.18, .615, -.758), (.18, .655, -.782), .027, .024, .02, 'leg2')       # point of hock: one compact knob
+    both(cap, (.18, .55, -.745), (.18, .215, -.738), .017, .019, .016, 'leg2', sx=.8)  # hind flexor tendons, blending up into it
     # hooves
     both(cap, (.165, .072, .491), (.165, .012, .513), .043, .062, .008, 'hoof0')
     both(cap, (.18, .072, -.678), (.18, .012, -.66), .043, .062, .008, 'hoof2')

@@ -58,7 +58,7 @@ function frame(now){requestAnimationFrame(frame);const rdt=(now-last)/1000,dt=Ma
   if(riding&&showGhost&&ghostSrc&&mode!=='count'&&!((mode==='replay'||mode==='photo'&&PH.from==='replay')&&RP.last&&RP.last.selfGhost)){const g=ghostAt(st.time);ghost.root.visible=!!g;if(g){ghost.root.position.set(g.x,g.y,g.z);ghost.roll=lerp(ghost.roll||0,-clamp(Math.atan2(g.speed*g.omega,9.8)*.8,-.3,.3),1-Math.exp(-adt*6));ghost.root.rotation.set(0,g.yaw,ghost.roll,'YXZ');
     if(!frozen)animHorse(ghost,adt,{speed:g.speed,air:g.jy>0,vy:g.vy,v0:7,time:T,rear:0,stumble:0,steer:0,gnd:g.jy>0?null:groundFn(g.x,g.z,g.yaw,g.y)})}}else ghost.root.visible=false;
   if(!frozen){stepParticles(adt);stepApples(adt)}
-  lifeTick(adt,riding);
+  lifeTick(adt,riding);railTick(adt);
   audioTick(dt,st.speed,st.speed<.3&&(mode==='run'||mode==='menu'||mode==='custom'),mode==='run'||mode==='replay'&&!frozen);
   // camera
   const hp=horse.root.position;

@@ -134,7 +134,7 @@ function buildFence(type,h,W){const g=new THREE.Group(),hw=W/2;
   const post=(x,ph)=>{const p=box(.2,ph+1,.2,wood,x,(ph-1)/2,0);g.add(p)};
   if(type==='log'){const l=cyl(h/2,h/2*.92,W,barkM,14);l.rotation.z=Math.PI/2;l.position.y=h/2;g.add(l);
     for(const s of[-1,1]){const e=new THREE.Mesh(new THREE.CircleGeometry(h/2,14),wood2);e.position.set(s*hw,h/2,0);e.rotation.y=s*Math.PI/2;g.add(e)}}
-  else if(type==='rails'){for(const x of[-hw,-hw/3,hw/3,hw])post(x,h+.1);for(const y of[h,h*.55]){const r=cyl(.09,.09,W+.3,wood2,8);r.rotation.z=Math.PI/2;r.position.y=y;g.add(r)}}
+  else if(type==='rails'){for(const x of[-hw,-hw/3,hw/3,hw])post(x,h+.1);for(const y of[h,h*.55]){const r=cyl(.09,.09,W+.3,wood2,8);r.rotation.z=Math.PI/2;r.position.y=y;r.userData.rail=y;g.add(r)}}
   else if(type==='hedge'){g.add(box(W,h+.2,1.3,hedgeM,0,(h-.2)/2,0));g.add(box(W-.3,.2,.9,hedgeM,0,h+.02,0))}
   else if(type==='wall'){g.add(box(W,h+.4,.75,stoneM,0,(h-.4)/2,0));g.add(box(W+.1,.14,.85,capM,0,h-.02,0))}
   else if(type==='table'){g.add(box(W,h+.4,1.6,wood,0,(h-.4)/2,0));g.add(box(W+.2,.1,1.8,wood2,0,h,0))}
@@ -169,21 +169,26 @@ FDEF.forEach(([type,h,extra],i)=>{const u=frac(fenceU[i]),c=curve.getPointAt(u),
   else g=buildFence(type,h,W);
   if(type!=='drop')flags(g,W,label);
   place(g,c,t);
-  const opts=[{c:c.clone(),t,n,W,h,need,type,narrow:type==='arrow',noRefuse}];
+  const opts=[{c:c.clone(),t,n,W,h,need,type,narrow:type==='arrow',noRefuse,g}];
   const alt=ALTS.find(a=>a.i===i);
   if(alt){const ac=alt.c.clone();ac.y=H(ac.x,ac.z);const aW=alt.c&&extra.alt.type==='barrels'?7:8,ag=buildFence(extra.alt.type,extra.alt.h,aW);flags(ag,aW,label);place(ag,ac,t);
-    opts.push({c:ac,t,n,W:aW,h:extra.alt.h,need:extra.alt.h-.12,type:extra.alt.type,alt:true})}
+    opts.push({c:ac,t,n,W:aW,h:extra.alt.h,need:extra.alt.h-.12,type:extra.alt.type,alt:true,g:ag})}
   FENCES.push({i,label,type,h,W,c:c.clone(),t,n,g,opts,need,noRefuse})});
 // start / finish
 START={c:curve.getPointAt(0),t:curve.getTangentAt(0).setY(0).normalize(),W:16};START.c.y=H(START.c.x,START.c.z);START.n=new V3(START.t.z,0,-START.t.x);
 {const g=new THREE.Group();g.position.copy(START.c);g.rotation.y=Math.atan2(START.t.x,START.t.z);
- for(const s of[-1,1]){const p=cyl(.15,.18,6,poleM,8);p.position.set(s*7.5,2.5,0);g.add(p)}
+ // each post stands on its own patch of ground
+ for(const s of[-1,1]){const p=cyl(.15,.18,6,poleM,8),ry=g.rotation.y,gx=START.c.x+s*7.5*Math.cos(ry),gz=START.c.z-s*7.5*Math.sin(ry),bot=H(gx,gz)-START.c.y-.5;
+  p.scale.y=(5.5-bot)/6;p.position.set(s*7.5,(5.5+bot)/2,0);g.add(p)}
  const cv=document.createElement('canvas');cv.width=1024;cv.height=128;const x=cv.getContext('2d');x.fillStyle='#123a2a';x.fillRect(0,0,1024,128);
  x.fillStyle='#fbfaf5';x.font='bold 76px Barlow, sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('START  ·  FINISH',512,68);
  const tx=new THREE.CanvasTexture(cv);tx.colorSpace=THREE.SRGBColorSpace;
  const bn=new THREE.Mesh(new THREE.BoxGeometry(15.4,1.4,.12),[poleM,poleM,poleM,poleM,new THREE.MeshStandardMaterial({map:tx}),new THREE.MeshStandardMaterial({map:tx})]);bn.position.y=4.7;g.add(bn);
- const ln=new THREE.Mesh(new THREE.PlaneGeometry(15,.35),new THREE.MeshBasicMaterial({color:'#ffffff'}));ln.rotation.x=-Math.PI/2;ln.position.y=.06;g.add(ln);
- world.add(g)}}
+ world.add(g);
+ // the painted line follows the ground across the track instead of cutting through rises
+ {const lg=new THREE.PlaneGeometry(15,.35,60,1);lg.rotateX(-Math.PI/2);const P=lg.attributes.position,c=Math.cos(g.rotation.y),sn=Math.sin(g.rotation.y);
+  for(let i=0;i<P.count;i++){const lx=P.getX(i),lz=P.getZ(i),wx=START.c.x+lx*c+lz*sn,wz=START.c.z-lx*sn+lz*c;P.setXYZ(i,wx,H(wx,wz)+.05,wz)}lg.computeVertexNormals();
+  const ln=new THREE.Mesh(lg,new THREE.MeshBasicMaterial({color:'#ffffff',polygonOffset:true,polygonOffsetFactor:-2}));world.add(ln)}}}
 
 /* ---------- course loading ---------- */
 // scoring: Speed (fastest total wins) or Eventing (fewest penalty points; ride to the optimum time)
