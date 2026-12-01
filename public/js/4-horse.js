@@ -143,7 +143,7 @@ function defineAnatomy(B){SH=B.sh;GRP.length=0;PR.length=0;
   NOS=[[.043,1.588,1.548],[-.043,1.588,1.548]].map(p=>Wp(p,'h'));NOSZ=NOS[0][2]-.25*SH.S;
   const BW0=SCULPT?{body:[0,1.2,0],neck:[0,1.45,.45],head:[0,2.10,1.0],ear0:[.06,2.13,1.03],ear1:[-.06,2.13,1.03],tail:[0,1.55,-.85]}
     :{body:[0,1.2,0],neck:[0,1.42,.6],head:[0,1.98,.98],ear0:[.06,2.06,.99],ear1:[-.06,2.06,.99],tail:[0,1.6,-.74]};
-  BW={body:W_(BW0.body,'b'),neck:W_(BW0.neck,'n'),head:W_(BW0.head,'h'),ear0:W_(BW0.ear0,'h'),ear1:W_(BW0.ear1,'h'),tail:W_(BW0.tail,'b')};
+  BW={body:W_(BW0.body,'b'),neck:W_(BW0.neck,'n'),head:W_(BW0.head,'h'),ear0:W_(BW0.ear0,'h'),ear1:W_(BW0.ear1,'h'),tail:W_(BW0.tail,'b'),loin:W_([0,1.42,-.36],'b')};
   LEGJ=LEGJ0.map(J=>J.map(p=>Wp(p,'b')))}
 const LEGJ0=[0,1,2,3].map(i=>{const s=i%2?-1:1;if(SCULPT)return i<2?[[s*.165,1.12,.40],[s*.165,.50,.464],[s*.165,.165,.455]]:[[s*.18,1.22,-.58],[s*.18,.575,-.72],[s*.18,.165,-.71]];return i<2?[[s*.17,1.12,.52],[s*.17,.53,.55],[s*.17,.165,.535]]:[[s*.18,1.22,-.56],[s*.18,.57,-.708],[s*.18,.165,-.7]]});
 function SDF(x,y,z){if(SCULPT)return SDFs(x,y,z);let A=smin(gd(gT,x,y,z),gd(gN,x,y,z),.12);
@@ -153,7 +153,7 @@ function SDF(x,y,z){if(SCULPT)return SDFs(x,y,z);let A=smin(gd(gT,x,y,z),gd(gN,x
 // breed build on top of the sculpt: finer or sturdier legs, heavier body, rounder quarters, a fuller crest
 // the Arabian's dished face: a shallow hollow in the profile just below the eyes, with the forehead a touch fuller above
 function dishOff(q){const dy=q[1]-1.87,dz=q[2]-1.236,al=(dy*-.887+dz*.461)/.075,pp=dy*.461+dz*.887,ax=Math.exp(-((q[0]/.05)**2))*sstep(-.07,-.01,pp);
-  return -ax*(.0065*Math.exp(-al*al)-.0025*Math.exp(-(((al+2.1)/.8)**2)))}   // negative: hollow in
+  return -ax*(.0105*Math.exp(-al*al)-.0035*Math.exp(-(((al+2.1)/.8)**2)))}   // negative: hollow in
 function SDFs(x,y,z){const q=WinvS([x,y,z]),lw=sstep(1.02,.86,q[1]),wn=wNeck(q),hq=sstep(-.42,-.62,q[2])*(1-lw)*sstep(.95,1.15,q[1]);
   const off=(SH.legT-1)*.035*lw+(SH.bulk-1)*.15*(1-lw)*(1-wn*.55)+(SH.hq-1)*.07*hq+((SH.crest||1)-1)*.04*wn*(1-wHead(q))+(SH.dish?dishOff(q)*SH.dish:0);
   return Math.max((hfD(q[0],q[1],q[2])-off)*SH.S,-y)}
@@ -167,13 +167,13 @@ function skinW(x,y,z,tag){const W=[],add=(b,w)=>{if(w>1e-3)W.push([b,w])},p=tag.
   if(p==='ear'){const w=sstep(KA.earY[0],KA.earY[1],y);add(x>0?3:4,w);add(2,1-w)}
   else if(p==='head'||p==='muzzle'||p==='nostril'){const w=sstep(KA.headZ[0],KA.headZ[1],z);add(2,w);add(1,1-w)}
   else if(p==='neck'){const t=clamp(((y-KA.nk0[0])*KA.nkD[0]+(z-KA.nk0[1])*KA.nkD[1])/KA.nkL,0,1),wN=sstep(0,.35,t),wH=sstep(.82,1.05,t)*.7;add(0,1-wN);add(1,wN*(1-wH));add(2,wN*wH)}
-  else if(p==='tail'){const w=SCULPT?sstep(-.86,-.94,z):sstep(-.76,-.84,z);add(5,w);add(0,1-w)}
+  else if(p==='tail'){const w=SCULPT?sstep(-.86,-.94,z):sstep(-.76,-.84,z);add(5,w);add(18,1-w)}
   else if(L>=0){const J=LEGJ0[L],b=6+L*3,wf=sstep(J[2][1]+.025,J[2][1]-.025,y),wk=sstep(J[1][1]+.04,J[1][1]-.04,y)-wf,wh=1-wk-wf;let wb=sstep(J[0][1]-.32,J[0][1]-.05,y);
     // up where the leg joins the barrel, skin off the line of the leg (stifle fold, elbow, girth) stays with the body, so the belly never stretches
     {const t=clamp((y-J[1][1])/(J[0][1]-J[1][1]),0,1),az=lerp(J[1][2],J[0][2],t);wb=Math.max(wb,sstep(.09,.17,Math.abs(z-az))*sstep(J[0][1]-.45,J[0][1]-.22,y))}wb*=wh;
-    add(b+2,wf);add(b+1,wk);add(b,wh-wb);add(0,wb)}
+    add(b+2,wf);add(b+1,wk);add(b,wh-wb);add(L>=2?18:0,wb)}
   else{let rest=1;for(let i=0;i<4;i++){const J=LEGJ0[i][0];if(Math.abs(x)>.02&&Math.sign(x)!==Math.sign(J[0]))continue;
-      const w=(1-sstep(.08,.2,Math.abs(z-J[2])))*sstep(1.06,.86,y)*(i<2?.45:.6)*sstep(.1,.17,Math.abs(x));if(w>0){add(6+i*3,w*rest);rest-=w*rest}}add(0,rest)}
+      const w=(1-sstep(.08,.2,Math.abs(z-J[2])))*sstep(1.06,.86,y)*(i<2?.45:.6)*sstep(.1,.17,Math.abs(x));if(w>0){add(6+i*3,w*rest);rest-=w*rest}}const wl=sstep(-.16,-.52,z);add(0,rest*(1-wl));add(18,rest*wl)}
   W.sort((a,b)=>b[1]-a[1]);W.length=Math.min(4,W.length);const s=W.reduce((a,b)=>a+b[1],0);return W.map(w=>[w[0],w[1]/s])}
 function buildHorseGeo(){const h=.02,bb=[1e9,1e9,1e9,-1e9,-1e9,-1e9];if(SCULPT){const S=SH.S;bb.splice(0,6,-.4*S*SH.wid,0,-1.02*S*SH.len,.4*S*SH.wid,2.36*S,1.42*S*SH.len*Math.max(1,SH.neckL))}else for(const g of GRP)for(let i=0;i<3;i++){bb[i]=Math.min(bb[i],g.bb[i]);bb[i+3]=Math.max(bb[i+3],g.bb[i+3])}
   const x0=bb[0]-.06,y0=-.02,z0=bb[2]-.06,nx=Math.ceil((bb[3]+.06-x0)/h)+1,ny=Math.ceil((bb[4]+.06-y0)/h)+1,nz=Math.ceil((bb[5]+.06-z0)/h)+1,N=nx*ny*nz,F=new Float32Array(N);
@@ -244,13 +244,15 @@ const bladeGeo=(()=>{const R=8,P=[],I=[];for(let r=0;r<=R;r++){const t=r/R,w=.5*
   const UV=[];for(let r=0;r<=R;r++)UV.push(0,1-r/R*.98,1,1-r/R*.98);g.setAttribute('uv',new THREE.Float32BufferAttribute(UV,2));g.setIndex(I);g.computeVertexNormals();return g})();
 
 function makeBones(){const mk=(w,par)=>{const b=new THREE.Bone();b.userData.w=w;const pw=par?par.userData.w:[0,0,0];b.position.set(w[0]-pw[0],w[1]-pw[1],w[2]-pw[2]);if(par)par.add(b);return b};
-  const body=mk(BW.body),neck=mk(BW.neck,body),head=mk(BW.head,neck),e0=mk(BW.ear0,head),e1=mk(BW.ear1,head),tail=mk(BW.tail,body);
-  const bones=[body,neck,head,e0,e1,tail],legs=LEGJ.map((J,i)=>{const hip=mk(J[0],body),knee=mk(J[1],hip),fet=mk(J[2],knee);bones.push(hip,knee,fet);
+  // the loin: hindquarters, hind legs and tail hang from it, so the back can round and lengthen through the stride
+  const body=mk(BW.body),loin=mk(BW.loin,body),neck=mk(BW.neck,body),head=mk(BW.head,neck),e0=mk(BW.ear0,head),e1=mk(BW.ear1,head),tail=mk(BW.tail,loin);
+  const bones=[body,neck,head,e0,e1,tail],legs=LEGJ.map((J,i)=>{const hip=mk(J[0],i<2?body:loin),knee=mk(J[1],hip),fet=mk(J[2],knee);bones.push(hip,knee,fet);
     // rest geometry for the leg solver, in the (y,z) plane: ang(v) is the rotation.x that turns 'straight down' into v
     const ang=(y,z)=>Math.atan2(-z,-y),hz=Wp([0,.02,i<2?KA.hoofZ[0]:KA.hoofZ[1]],'b')[2],d3y=-J[2][1],d3z=hz-J[2][2];
     return{hip,knee,fet,front:i<2,lastP:0,J,hz,l1:Math.hypot(knee.position.y,knee.position.z),l2:Math.hypot(fet.position.y,fet.position.z),l3:Math.hypot(d3y,d3z),
       p1:ang(knee.position.y,knee.position.z),p2:ang(fet.position.y,fet.position.z),p3:ang(d3y,d3z)}});
-  return{body,neck,head,ears:[e0,e1],tail,bones,legs}}
+  bones.push(loin);   // bone 18
+  return{body,loin,neck,head,ears:[e0,e1],tail,bones,legs}}
 // coat detail, in the horse's own (base) coordinates so it moves with the skin: fine hair laid along the coat's
 // natural flow, a soft bump from it, lighter belly/darker topline, mottled skin on the muzzle, growth rings on hooves
 const COAT_GLSL=`varying float vKind;varying vec3 vBase;
@@ -305,7 +307,7 @@ function buildHorse(ghost){const B=breed(),S=SH.S;
     s.position.set(Math.sin(a)*r,.05*S,Math.cos(a)*r+(li<2?.005:0));s.rotation.set(Math.cos(a)*.14,a,-Math.sin(a)*.14,'YXZ');s.scale.set(.07*S,(.12+.035*hash3(j,li,7))*S,.6);s.castShadow=!ghost;L.fet.add(s)}});
   mesh.updateMatrixWorld(true);mesh.bind(new THREE.Skeleton(R.bones));
   const root=new THREE.Group();root.add(mesh);
-  return{root,mesh,body:R.body,by:R.body.position.y,neck:R.neck,head:R.head,ears:R.ears,legs:R.legs,tail,hairM,phase:0,ghost,B,S,sweatU,breathU,eyes}}
+  return{root,mesh,body:R.body,loin:R.loin,by:R.body.position.y,neck:R.neck,head:R.head,ears:R.ears,legs:R.legs,tail,hairM,phase:0,ghost,B,S,sweatU,breathU,eyes}}
 
 // face markings live on the skull axis (base coordinates)
 const FP=new V3(...KA.FP),FM=new V3(...KA.FM),FA=new V3().subVectors(FM,FP),FL=FA.length();FA.normalize();const FF=new V3(0,-FA.z,FA.y);if(FF.y<0)FF.multiplyScalar(-1);
@@ -399,7 +401,8 @@ function animHorse(rig,dt,s,onStep){// s:{speed,air,vy,v0,time,rear,stumble,idle
   const ph=rig.phase*TAU;
   if(rig.wasAir&&!s.air){rig.landT=0;rig.landK=clamp((s.v0||5)/6,.6,1.2);rig.phase=frac(.04-g.off[0])}rig.wasAir=!!s.air;
   rig.landT=rig.landT==null?9:rig.landT+dt;const lp=clamp(rig.landT/(LANDT*(rig.landK||1)),0,1);
-  let pitch=Math.sin(ph)*.045*g.gal-air*k*.28+(s.slope||0)+.12*(1-sstep(.2,1,lp))*(lp<1?1:0),bob=Math.abs(Math.sin(ph*(g.gal>.5?1:2)))*g.bob*(Bs.bob||1);
+  const cg=sstep(5,11,s.speed)*(rig.B&&rig.B.gt==='iceland'&&s.speed<8?.25:1);rig.cg=cg;   // canter and gallop: the rocking gaits (the tölt stays level)
+  let pitch=Math.sin(ph)*.06*cg-air*k*.28+(s.slope||0)+.12*(1-sstep(.2,1,lp))*(lp<1?1:0),bob=Math.abs(Math.sin(ph*(g.gal>.5?1:2)))*g.bob*(Bs.bob||1);
   if(rr>0){pitch-=rr*.5;bob+=rr*.3}
   if(s.stumble>0)pitch+=Math.sin(s.stumble*12)*.06*s.stumble;
   rig.body.rotation.x=pitch;rig.body.position.y=rig.by+bob-(s.speed>0?.02:0);rig.camBob=s.air?0:bob;rig.camPitch=s.air?0:Math.sin(ph)*.045*g.gal;
@@ -409,24 +412,30 @@ function animHorse(rig,dt,s,onStep){// s:{speed,air,vy,v0,time,rear,stumble,idle
   rig.body.rotation.z=(rl===2?-1:1)*.025*rw;
   // legs: each hoof follows a footfall path and a two-bone solver bends the leg to reach it. In stance the hoof
   // moves back exactly as fast as the horse moves forward, so it stays planted, and it sits on the ground under it.
+  // the back: rounds as the hind legs come under and push (gathered), lengthens as they trail behind (extended);
+  // over a fence it rounds over the top
+  {const p2=frac(rig.phase+g.off[2]),A=.018*mv+.07*cg+.02*g.gal,fg=-A*Math.cos(TAU*(p2-.3*g.duty)),fa=-.06*(1-Math.abs(k));
+   rig.flex=lerp(rig.flex||0,lerp(fg,fa,air)*(1-rr),1-Math.exp(-dt*14));rig.loin.rotation.x=rig.flex}
+  const flex=rig.flex,cl=Math.cos(flex),sl=Math.sin(flex);
   const fs=g.f*(Bs.stride||1),SS=rig.S||1,Ls=fs>0?Math.min(s.speed*g.duty/fs,1.2*SS):0,cp=Math.cos(pitch),sp=Math.sin(pitch),
     byy=rig.body.position.y,bzz=rig.body.position.z,lf=sstep(.3,4,s.speed);
   rig.legs.forEach((L,i)=>{const p=frac(rig.phase+g.off[i]),st=p<g.duty,q=st?p/g.duty:(p-g.duty)/(1-g.duty);
     const strike=L.lastP>p;if(onStep&&s.speed>.3&&!s.air&&strike)onStep(i,g);L.lastP=p;
-    if(strike&&L.front&&s.speed>3&&!s.air)rig.nv=(rig.nv||0)+.35+.55*g.gal;
+    if(strike&&L.front&&s.speed>3&&!s.air)rig.nv=(rig.nv||0)+.4+.6*cg+.2*g.gal;
     if(strike&&!L.front&&s.speed>6&&!s.air)rig.tkick=(rig.tkick||0)+.15+.25*g.gal;   // front hooves landing nod the head
     let fz,lift=0,a3;
     if(st){fz=L.hz+Ls*(.5-q);const load=Math.sin(Math.PI*q);a3=L.p3-load*.38*sstep(3,15,s.speed)}           // fetlock sinks under load
-    else{const e=q*q*(3-2*q),reach=L.front?Math.sin(Math.PI*q)**2*.12*Ls:0;fz=L.hz+Ls*(e-.5)+reach;
+    else{const e=q*q*(3-2*q),reach=Math.sin(Math.PI*q)**2*(L.front?.12:.08)*Ls;fz=L.hz+Ls*(e-.5)+reach;
       lift=Math.sin(Math.PI*Math.min(1,q*1.12))**1.3*(L.front?.17*KN:.14)*SS*lf*(1+.5*g.gal);
       a3=L.p3+Math.sin(Math.PI*Math.min(1,q*1.15))*(L.front?1.35:1.05)*lf}                                       // hoof flips up in the swing
     if(i===rl&&rw>0){fz+=.07*SS*rw;lift+=.035*SS*rw;a3+=.85*rw}
     const fy=(s.gnd?s.gnd(L.J[0][0],fz):0)+lift;
     // fetlock target in the root frame, then into the hip's frame (through the body's bob and pitch)
-    const Ty=fy+L.l3*Math.cos(a3),Tz=fz+L.l3*Math.sin(a3),qy=Ty-byy,qz=Tz-bzz,ly=qy*cp+qz*sp-L.hip.position.y,lz=-qy*sp+qz*cp-L.hip.position.z;
+    const Ty=fy+L.l3*Math.cos(a3),Tz=fz+L.l3*Math.sin(a3),qy=Ty-byy,qz=Tz-bzz;let ly=qy*cp+qz*sp,lz=-qy*sp+qz*cp;
+    if(!L.front){const dy=ly-rig.loin.position.y,dz=lz-rig.loin.position.z;ly=dy*cl+dz*sl;lz=-dy*sl+dz*cl}ly-=L.hip.position.y;lz-=L.hip.position.z;
     const sg=L.front?1:-1,l1=L.l1,l2=L.l2,D=clamp(Math.hypot(ly,lz),Math.abs(l1-l2)+.01,(l1+l2)*.999),tau=Math.atan2(-lz,-ly);
     const al=Math.acos(clamp((l1*l1+D*D-l2*l2)/(2*l1*D),-1,1)),be=Math.PI-Math.acos(clamp((l1*l1+l2*l2-D*D)/(2*l1*l2),-1,1));
-    const t1=tau-sg*al,bk=sg*be,th=t1-L.p1,kn=bk+L.p1-L.p2,fe=(a3-pitch)-L.p3-t1-bk+L.p2;
+    const t1=tau-sg*al,bk=sg*be,th=t1-L.p1,kn=bk+L.p1-L.p2,fe=(a3-pitch-(L.front?0:flex))-L.p3-t1-bk+L.p2;
     // over a fence, by how far through the flight we are (u: 0 take-off .. 1 landing): the forelegs snap up and fold
     // tight, then unfold and reach for the ground, the leading leg first; the hind legs leave pushing out behind,
     // fold up under the quarters over the top, then swing under to land
@@ -441,7 +450,7 @@ function animHorse(rig,dt,s,onStep){// s:{speed,air,vy,v0,time,rear,stumble,idle
     L.hip.rotation.x=lerp(th,jth,bl);L.knee.rotation.x=lerp(kn,jkn,bl);L.fet.rotation.x=lerp(fe,jfe,bl)});
   // head and neck as a damped pendulum, kicked by the front hooves; stretched forward over a fence
   rig.na=rig.na||0;rig.nv=rig.nv||0;{const h=Math.min(dt,.05);rig.nv+=(-70*rig.na-8*rig.nv)*h;rig.na=clamp(rig.na+rig.nv*h,-.25,.25)}
-  const nk=.1*g.gal+rig.na*.9+Math.sin(ph+1)*(.02*g.gal+.025*mv)+air*(k*.12+(1-Math.abs(k))*.16)+(s.idle?Math.sin(T*.6)*.05+.04:0)-rr*.3;
+  const nk=.1*g.gal+rig.na*.9+Math.sin(ph+1)*(.05*cg+.03*mv)+air*(k*.12+(1-Math.abs(k))*.16)+(s.idle?Math.sin(T*.6)*.05+.04:0)-rr*.3;
   rig.neck.rotation.x=nk;rig.head.rotation.x=-nk*.45+(s.idle?Math.sin(T*.9+1)*.05:0)+.05*g.gal;
   rig.neck.rotation.y=lerp(rig.neck.rotation.y,s.idle?Math.sin(T*.23)*.12:(s.steer||0)*.16*(.4+.6*Math.min(1,s.speed/8)),1-Math.exp(-dt*6));
   // tail: a chain of damped springs. Each segment chases its resting carriage (higher with speed, lifted for
