@@ -1,7 +1,7 @@
 #!/bin/sh
 # build the field, render clay views, and compose them next to the v0 baseline: ./go.sh v1
 set -e
-python3 ${ANAT:-anatomy3}.py
+python3 ${ANAT:-anatomy2}.py
 python3 render.py -- $1 2>&1 | grep -E "verts|Error" || true
 python3 - "$1" <<'PY'
 import sys
