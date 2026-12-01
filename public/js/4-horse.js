@@ -342,12 +342,45 @@ const GT0=Object.assign({},GT[0],{gal:0});
 const GT_ICE=[GT[0],GT[1],{v:5.2,f:2.05,duty:.52,A:.4,K:1.45,off:[.25,.75,0,.5],bob:.006},GT[3],{v:14.6,f:2.25,duty:.38,A:.7,K:1.15,off:[0,.5,.05,.55],bob:.03}];
 function gp(v,GT_=GT){const GT=GT_;if(v<=0)return GT0;for(let i=1;i<GT.length;i++)if(v<=GT[i].v||i===GT.length-1){const a=GT[i-1],b=GT[i],t=clamp((v-a.v)/(b.v-a.v),0,1);
   return{f:lerp(a.f,b.f,t),duty:lerp(a.duty,b.duty,t),A:lerp(a.A,b.A,t),K:lerp(a.K,b.K,t),bob:lerp(a.bob,b.bob,t),off:a.off.map((o,k)=>lerp(o,b.off[k],t)),gal:sstep(8,15,v),v}}}
+// the tail: the first segments are the dock (bone and muscle, sprung as above). The hair below hangs from it as a
+// chain of points in the world, pulled by gravity and by air drag, so it streams out behind at speed, trails
+// through turns, flips over fences and blows in the wind; each point also keeps some of the bend above it.
+const DOCK=3,_tq=new THREE.Quaternion(),_tq2=new THREE.Quaternion(),_tv=new THREE.Vector3(),_tw=new THREE.Vector3(),_tDN=new THREE.Vector3(0,-1,0);
+function windAt(T){const w=typeof COND!=='undefined'?({clear:1.6,overcast:2.6,rain:3.4,snow:2.2,mist:.5})[COND.wx]||1.5:1.5,
+  g=w*(.55+.3*Math.sin(T*.31)+.2*Math.sin(T*.83+1.3)+.12*Math.sin(T*2.1));return[g*.9,0,g*.42]}
+function tailHair(rig,dt,T){const G_=rig.tail,n=G_.length,seg=-G_[n-1].position.y;if(n-DOCK<3)return;
+  G_[DOCK].updateWorldMatrix(true,false);const pin=_tv.set(0,-seg,0).applyMatrix4(G_[DOCK].matrixWorld);
+  const m=n-1-DOCK;   // points: 0 = pinned root of the hair, m = tip
+  let C=rig.tc;if(!C||Math.hypot(C.p[0]-pin.x,C.p[1]-pin.y,C.p[2]-pin.z)>.4+30*dt){C=rig.tc={p:[],v:[]};
+    for(let j=0;j<=m;j++){C.p.push(pin.x,pin.y-j*seg,pin.z);C.v.push(0,0,0)}}
+  const P=C.p,V=C.v,W=windAt(T),steps=Math.min(10,Math.max(1,Math.ceil(dt/.005))),h=Math.min(dt,.06)/steps;
+  G_[DOCK].getWorldQuaternion(_tq);const dd=_tw.copy(_tDN).applyQuaternion(_tq);   // direction the dock points
+  for(let s=0;s<steps;s++){const px=P[0],py=P[1],pz=P[2];P[0]=pin.x;P[1]=pin.y;P[2]=pin.z;
+    if(s===0){V[0]=(P[0]-px)/h;V[1]=(P[1]-py)/h;V[2]=(P[2]-pz)/h}
+    const O=P.slice();
+    {let ux=dd.x,uy=dd.y,uz=dd.z;for(let j=1;j<=m;j++){const a=(j-1)*3,i=j*3,kb=lerp(160,8,(j-1)/(m-1));
+      V[i]+=(P[a]+ux*seg-P[i])*kb*h;V[i+1]+=(P[a+1]+uy*seg-P[i+1])*kb*h;V[i+2]+=(P[a+2]+uz*seg-P[i+2])*kb*h;
+      const dx=P[i]-P[a],dy=P[i+1]-P[a+1],dz=P[i+2]-P[a+2],L=Math.hypot(dx,dy,dz)||1;ux=dx/L;uy=dy/L;uz=dz/L}}
+    for(let j=1;j<=m;j++){const f=j/m,kd=lerp(.5,1.05,f),i=j*3,fl=.35+.65*Math.min(1,Math.hypot(V[i],V[i+2])/8);
+      // a little turbulence in the air around the hair, livelier the faster it's moving
+      const tx=W[0]+Math.sin(T*7.3+j*1.7)*1.6*fl,ty=Math.sin(T*5.1+j*2.3)*1.1*fl,tz=W[2]+Math.sin(T*6.1+j*1.1)*1.6*fl;
+      V[i]+=kd*(tx-V[i])*h;V[i+1]+=(-9.8+kd*(ty-V[i+1]))*h;V[i+2]+=kd*(tz-V[i+2])*h;
+      P[i]+=V[i]*h;P[i+1]+=V[i+1]*h;P[i+2]+=V[i+2]*h}
+    for(let j=0;j<m;j++){const a=j*3,b=a+3;   // hold each segment's length
+      let dx=P[b]-P[a],dy=P[b+1]-P[a+1],dz=P[b+2]-P[a+2];const L=Math.hypot(dx,dy,dz)||1;P[b]=P[a]+dx/L*seg;P[b+1]=P[a+1]+dy/L*seg;P[b+2]=P[a+2]+dz/L*seg}
+    for(let j=1;j<=m;j++){const i=j*3;V[i]=(P[i]-O[i])/h*.998;V[i+1]=(P[i+1]-O[i+1])/h*.998;V[i+2]=(P[i+2]-O[i+2])/h*.998;const sp=Math.hypot(V[i],V[i+1],V[i+2]);if(sp>30){V[i]*=30/sp;V[i+1]*=30/sp;V[i+2]*=30/sp}}}
+  // turn the chain back into rotations, each in its parent's frame
+  for(let j=0;j<m;j++){const g=G_[DOCK+1+j],a=j*3;_tv.set(P[a+3]-P[a],P[a+4]-P[a+1],P[a+5]-P[a+2]).normalize().applyQuaternion(_tq2.copy(_tq).invert());
+    g.quaternion.setFromUnitVectors(_tDN,_tv);_tq.multiply(g.quaternion)}}
+// jump poses through the flight: [u, hip, knee, fetlock]
+const JF=[[0,-.75,1.45,.65],[.18,-1.15,2.2,.95],[.55,-1.15,2.25,.95],[.8,-.75,.9,.35],[1,-.42,.12,-.05]],
+  JH=[[0,.8,.18,.4],[.25,.45,-.45,.55],[.5,-.05,-1.15,.7],[.72,-.12,-1.2,.65],[1,-.2,-.4,.2]];
 function animHorse(rig,dt,s,onStep){// s:{speed,air,vy,v0,time,rear,stumble,idle,steer}
   const g=gp(s.speed,rig.B&&rig.B.gt==='iceland'?GT_ICE:GT),Bs=(rig.B&&rig.B.st)||{},KN=Bs.knee||1;rig.phase+=g.f*(Bs.stride||1)*dt;const T=s.time;
   const air=rig.airB=lerp(rig.airB||0,s.air?1:0,1-Math.exp(-dt*14)),k=clamp(s.vy/(s.v0||7),-1,1),kk=(k+1)/2;
   const rr=s.rear>0?sstep(0,.25,Math.min(s.rear,1.1-s.rear)):0,mv=sstep(.5,3,s.speed);
   const ph=rig.phase*TAU;
-  let pitch=Math.sin(ph)*.045*g.gal-air*k*.2+(s.slope||0),bob=Math.abs(Math.sin(ph*(g.gal>.5?1:2)))*g.bob*(Bs.bob||1);
+  let pitch=Math.sin(ph)*.045*g.gal-air*k*.28+(s.slope||0),bob=Math.abs(Math.sin(ph*(g.gal>.5?1:2)))*g.bob*(Bs.bob||1);
   if(rr>0){pitch-=rr*.5;bob+=rr*.3}
   if(s.stumble>0)pitch+=Math.sin(s.stumble*12)*.06*s.stumble;
   rig.body.rotation.x=pitch;rig.body.position.y=rig.by+bob-(s.speed>0?.02:0);rig.camBob=s.air?0:bob;rig.camPitch=s.air?0:Math.sin(ph)*.045*g.gal;
@@ -375,7 +408,13 @@ function animHorse(rig,dt,s,onStep){// s:{speed,air,vy,v0,time,rear,stumble,idle
     const sg=L.front?1:-1,l1=L.l1,l2=L.l2,D=clamp(Math.hypot(ly,lz),Math.abs(l1-l2)+.01,(l1+l2)*.999),tau=Math.atan2(-lz,-ly);
     const al=Math.acos(clamp((l1*l1+D*D-l2*l2)/(2*l1*D),-1,1)),be=Math.PI-Math.acos(clamp((l1*l1+l2*l2-D*D)/(2*l1*l2),-1,1));
     const t1=tau-sg*al,bk=sg*be,th=t1-L.p1,kn=bk+L.p1-L.p2,fe=(a3-pitch)-L.p3-t1-bk+L.p2;
-    let jth,jkn,jfe;if(L.front){jth=lerp(-.45,-1.05,kk);jkn=lerp(.35,2.0,kk);jfe=lerp(.1,.8,kk)}else{jth=lerp(.55,.05,kk);jkn=lerp(-.15,-.85,kk);jfe=lerp(.25,.55,kk)}
+    // over a fence, by how far through the flight we are (u: 0 take-off .. 1 landing): the forelegs snap up and fold
+    // tight, then unfold and reach for the ground, the leading leg first; the hind legs leave pushing out behind,
+    // fold up under the quarters over the top, then swing under to land
+    const u=clamp((1-k)/2+(i===0||i===2?-.03:.03),0,1),KF=L.front?JF:JH;let jth=0,jkn=0,jfe=0;
+    for(let a=0;a<KF.length-1;a++){const A=KF[a],B=KF[a+1];if(u<=B[0]||a===KF.length-2){const t=sstep(0,1,clamp((u-A[0])/(B[0]-A[0]),0,1));
+      jth=lerp(A[1],B[1],t);jkn=lerp(A[2],B[2],t);jfe=lerp(A[3],B[3],t);break}}
+    if(L.front&&i===0&&u>.6){jth-=.12*sstep(.6,1,u);jkn-=.1*sstep(.6,1,u)}   // leading foreleg reaches further
     if(rr>0){if(L.front){jth=-1;jkn=1.9;jfe=.7}else{jth=-.35;jkn=-.45;jfe=.1}}
     const bl=Math.max(air,rr);
     L.hip.rotation.x=lerp(th,jth,bl);L.knee.rotation.x=lerp(kn,jkn,bl);L.fet.rotation.x=lerp(fe,jfe,bl)});
@@ -393,12 +432,13 @@ function animHorse(rig,dt,s,onStep){// s:{speed,air,vy,v0,time,rear,stumble,idle
    const yawAcc=clamp((om-(rig.pom||0))/Math.max(dt,1e-3),-20,20);rig.pom=om;const kick=rig.tkick||0;rig.tkick=0;
    if(kick)for(let i=1;i<n;i++)TP[i].vx-=kick*(.5+i/(n-1))*1.5;
    const steps=Math.max(1,Math.ceil(dt/.016)),h=dt/steps;
-   for(let st=0;st<steps;st++)for(let i=1;i<n;i++){const P=TP[i],f=i/(n-1),k=lerp(70,22,f),c=2*Math.sqrt(k)*.32;
+   for(let st=0;st<steps;st++)for(let i=1;i<=DOCK;i++){const P=TP[i],f=i/(n-1),k=lerp(70,22,f),c=2*Math.sqrt(k)*.32;
      const tx=(i===1?.42+((rig.B&&rig.B.tailHigh)||0)+(s.lift||0)*.5:.025-(i<4?(s.lift||0)*.06:0))+sstep(2,14,s.speed)*(i===1?.4:.11)+air*.06;
      const tz=Math.sin(T*(s.idle?2:3.4)-i*.45)*(s.idle?.035+.06*Math.max(0,Math.sin(T*.4)):.015);
      const fx=-ay*.012*(.4+f),fz=(-om*s.speed*.13-yawAcc*.06)*(.3+f);
      P.vx+=(k*(tx-P.x)-c*P.vx+fx)*h;P.vz+=(k*(tz-P.z)-c*P.vz+fz)*h;P.x+=P.vx*h;P.z=clamp(P.z+P.vz*h,-.5,.5)}
-   for(let i=1;i<n;i++){rig.tail[i].rotation.x=TP[i].x;rig.tail[i].rotation.z=TP[i].z}}
+   for(let i=1;i<=DOCK;i++){rig.tail[i].rotation.x=TP[i].x;rig.tail[i].rotation.z=TP[i].z}}
+  tailHair(rig,dt,T);
   // ears: one tracks the next fence, the other flicks back now and then; pinned flat on a refusal or stumble
   rig.ears.forEach((e,i)=>{let ex,ey=0;
     if(rr>0||s.stumble>.2)ex=-1.1;
