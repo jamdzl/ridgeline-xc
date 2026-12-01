@@ -1,0 +1,10 @@
+// Cloudflare Workers configuration (read automatically when the repo deploys).
+{
+  "name": "ridgeline-xc",
+  "main": "src/worker.js",
+  "compatibility_date": "2025-09-01",
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  "observability": { "enabled": true }
+  // The leaderboard storage is added here once its KV namespace exists:
+  // "kv_namespaces": [{ "binding": "XC", "id": "<namespace id>" }]
+}

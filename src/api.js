@@ -1,5 +1,5 @@
-// Ridgeline Cross-Country — crew results store, served at /api by Cloudflare Pages Functions.
-// Needs two things in the Pages project settings (see README):
+// Ridgeline Cross-Country — crew results store, served at /api (see src/worker.js).
+// Needs two things on the Cloudflare Worker (see README):
 //   • a KV namespace binding named XC
 //   • a secret named CREW_KEY (the crew's shared key; it travels inside invite links)
 // Stores per course: each rider's best time and one compressed ghost. Nicknames only — no accounts, no emails.

@@ -12,28 +12,28 @@ public/              the website (what players load)
   fonts/             Alfa Slab One, Barlow, Barlow Condensed (SIL OFL) — served locally, no Google calls
   sw.js, manifest    lets the game install like an app and run offline
   _headers           security headers (the page may only talk to this site)
-functions/api.js     the crew results store, served at /api
+src/worker.js        routes /api to the results store, everything else to public/
+src/api.js           the crew results store
+wrangler.jsonc       Cloudflare Workers configuration
 tools/               a local test server and a script that builds the single-file copy
 ```
 
 Every change pushed to `main` redeploys the site automatically, so everyone always has the latest version.
 
-## One-time setup on Cloudflare (about 10 minutes)
+## One-time setup on Cloudflare (Workers)
 
-1. **Create the site.** Cloudflare dashboard → Workers & Pages → Create → **Pages** tab → *Connect to Git*.
-   Authorize GitHub for this repository only, pick `ridgeline-xc`, then set:
-   - Framework preset: **None**
-   - Build command: *(leave empty)*
-   - Build output directory: **public**
+The repository deploys as a Cloudflare **Worker with static assets**: `wrangler.jsonc` tells Cloudflare to serve
+`public/` as the website and run `src/worker.js` for `/api`. Every push to `main` builds and deploys automatically.
 
-   Save and Deploy. You'll get an address like `https://ridgeline-xc.pages.dev`.
-2. **Create storage.** Storage & Databases → KV → *Create a namespace*, name it `ridgeline-xc`.
-3. **Connect storage.** Your Pages project → Settings → Bindings → Add → *KV namespace*.
-   Variable name **`XC`**, namespace `ridgeline-xc`.
-4. **Set the crew key.** Settings → Variables and Secrets → Add → type **Secret**, name **`CREW_KEY`**,
-   value: a long random phrase (e.g. four random words and a number).
-5. **Redeploy** so the settings take effect: Deployments → latest → ⋯ → *Retry deployment*.
-6. **Make your crew.** Open the site → Leaderboard → *Join or set up a crew* → *Set up a new crew*.
+1. **Connect the repo** (done): Workers & Pages → Create → Import a repository → `ridgeline-xc`.
+2. **Turn on the public address**: the Worker → Settings → Domains & Routes → `workers.dev` → Enable.
+   The game is then at `https://ridgeline-xc.<your-subdomain>.workers.dev`.
+3. **Create the leaderboard storage**: Storage & Databases → KV → Create namespace → name it `ridgeline-xc`.
+   Copy its **ID** and add it to `wrangler.jsonc` (the commented `kv_namespaces` line), binding name `XC`.
+   Bindings live in this file rather than the dashboard, because each deploy applies the file.
+4. **Set the crew key**: the Worker → Settings → Variables and Secrets → Add → type **Secret**, name **`CREW_KEY`**,
+   value: a long random phrase. Secrets are kept across deploys.
+5. **Make your crew**: open the site → Leaderboard → *Join or set up a crew* → *Set up a new crew*.
    The server address is filled in; enter the same crew key and a crew name, then *Check and save*.
    Copy the **invite link** and send it to family and friends — opening it joins them.
 
@@ -47,13 +47,13 @@ Every change pushed to `main` redeploys the site automatically, so everyone alwa
 
 ## Free-tier limits
 
-Cloudflare Pages and KV free tiers easily cover a family crew: KV allows ~1,000 writes a day (each posted best time uses 3),
-and pages are served free. New times can take up to a minute to appear for players far away.
+The Workers and KV free tiers easily cover a family crew: Workers allows 100,000 requests a day (static files are free),
+KV ~1,000 writes a day (each posted best time uses 3). New times can take up to a minute to appear for players far away.
 
 ## Working on it locally
 
 ```
-node tools/dev-server.mjs          # http://localhost:8788, crew key "dev-crew-key"
+node tools/dev-server.mjs          # quick local test server: http://localhost:8788, crew key "dev-crew-key"
 python3 tools/variants.py single   # dist/ridgeline-xc.html — the whole game in one file, runs from disk
 ```
 

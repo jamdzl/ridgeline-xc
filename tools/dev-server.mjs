@@ -1,8 +1,8 @@
-// Local stand-in for Cloudflare Pages: serves public/, runs functions/api.js at /api with an in-memory KV,
+// Local stand-in for Cloudflare Pages: serves public/, runs src/api.js at /api with an in-memory KV,
 // and applies the CSP from public/_headers so problems show up before deploying.
 //   node tools/dev-server.mjs            -> http://localhost:8788   (crew key: dev-crew-key)
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
-import { onRequest } from '../functions/api.js';
+import { onRequest } from '../src/api.js';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const csp = (fs.readFileSync(path.join(root, '_headers'), 'utf8').match(/Content-Security-Policy: (.*)/) || [])[1];
 const kv = new Map(), env = { CREW_KEY: process.env.CREW_KEY || 'dev-crew-key', XC: { get: async (k, t) => kv.has(k) ? (t === 'json' ? JSON.parse(kv.get(k)) : kv.get(k)) : null, put: async (k, v) => { kv.set(k, v); } } };
