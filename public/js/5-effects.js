@@ -1,15 +1,63 @@
 // Ridgeline Cross-Country — Particles, hoofprints, road apples, audio.
 // Scripts load in order (1-…8) and share one scope; see README.
-/* ---------- particles ---------- */
-const PN=400,pgeo=new THREE.BufferGeometry(),ppos=new Float32Array(PN*3),pcol=new Float32Array(PN*3),pv=[];
+/* ---------- particles: soft dust puffs, dirt clods, water droplets, spray and ripples ----------
+   One Points cloud with per-particle size and alpha, drawn with a soft noisy puff texture.
+   kind 0 clod (falls fast), 1 dust (light, drifts, grows, fades), 2 droplet (falls), 3 spray mist. */
+const PN=1400,pgeo=new THREE.BufferGeometry(),ppos=new Float32Array(PN*3),pcol=new Float32Array(PN*3),psz=new Float32Array(PN),pal=new Float32Array(PN),pv=[];
 pgeo.setAttribute('position',new THREE.BufferAttribute(ppos,3));pgeo.setAttribute('color',new THREE.BufferAttribute(pcol,3));
-for(let i=0;i<PN;i++){pv.push({life:0,x:0,y:-999,z:0,vx:0,vy:0,vz:0});ppos[i*3+1]=-999}
-const pts=new THREE.Points(pgeo,new THREE.PointsMaterial({size:.22,vertexColors:true,transparent:true,opacity:.8,depthWrite:false}));pts.frustumCulled=false;scene.add(pts);
-let pi=0;function emit(x,y,z,n,col,spd,up){const c=new THREE.Color(col);for(let k=0;k<n;k++){const p=pv[pi];pi=(pi+1)%PN;
-  Object.assign(p,{life:.6+Math.random()*.6,x,y,z,vx:(Math.random()-.5)*spd,vy:up*(.5+Math.random()),vz:(Math.random()-.5)*spd});pcol.set([c.r,c.g,c.b],((pi+PN-1)%PN)*3)}}
-function stepParticles(dt){for(let i=0;i<PN;i++){const p=pv[i];if(p.life<=0){ppos[i*3+1]=-999;continue}
-  p.life-=dt;p.vy-=9*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;ppos.set([p.x,p.y,p.z],i*3)}
-  pgeo.attributes.position.needsUpdate=true;pgeo.attributes.color.needsUpdate=true}
+pgeo.setAttribute('size',new THREE.BufferAttribute(psz,1));pgeo.setAttribute('alpha',new THREE.BufferAttribute(pal,1));
+for(let i=0;i<PN;i++){pv.push({life:0,max:1,k:0,x:0,y:-999,z:0,vx:0,vy:0,vz:0,s0:.1,s1:.1,a:1,rot:0});ppos[i*3+1]=-999}
+const PUFF=(()=>{const cv=document.createElement('canvas');cv.width=cv.height=64;const g=cv.getContext('2d'),im=g.createImageData(64,64);
+  for(let y=0;y<64;y++)for(let x=0;x<64;x++){const dx=(x-31.5)/31.5,dy=(y-31.5)/31.5,d=Math.sqrt(dx*dx+dy*dy),n=fbm(x*.11,y*.11,3.3);
+    const a=clamp((1-d)*1.6-.15+(n-.5)*.9,0,1)*sstep(1,.55,d);const o=(y*64+x)*4;im.data[o]=im.data[o+1]=im.data[o+2]=255;im.data[o+3]=a*255}
+  g.putImageData(im,0,0);const t=new THREE.CanvasTexture(cv);return t})();
+const PU={uMap:{value:PUFF},uScale:{value:400},uLight:{value:1}};
+const pts=new THREE.Points(pgeo,new THREE.ShaderMaterial({uniforms:PU,transparent:true,depthWrite:false,vertexColors:true,
+  vertexShader:`attribute float size;attribute float alpha;varying float vA;varying vec3 vC;uniform float uScale;
+    void main(){vec4 mv=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mv;gl_PointSize=clamp(size*uScale/-mv.z,1.5,256.);vA=alpha;vC=color;}`,
+  fragmentShader:`uniform sampler2D uMap;uniform float uLight;varying float vA;varying vec3 vC;
+    void main(){float a=texture2D(uMap,gl_PointCoord).a*vA;if(a<.01)discard;gl_FragColor=vec4(vC*uLight,a);}`}));
+pts.frustumCulled=false;scene.add(pts);
+let pi=0;const _pc=new THREE.Color();
+const pQ=()=>typeof qLevel==='number'?[.35,.65,1,1.3][qLevel]:1;
+function spawn(k,x,y,z,vx,vy,vz,life,s0,s1,a,col){const p=pv[pi],i=pi;pi=(pi+1)%PN;Object.assign(p,{k,x,y,z,vx,vy,vz,life,max:life,s0,s1,a});_pc.set(col);
+  const j=(Math.random()-.5)*.08;pcol[i*3]=clamp(_pc.r+j,0,1);pcol[i*3+1]=clamp(_pc.g+j,0,1);pcol[i*3+2]=clamp(_pc.b+j,0,1)}
+const R=()=>Math.random()-.5;
+// a hoof strike: dust (more on the dirt track and the faster you go), and a few clods or turf bits
+function kick(x,y,z,v,surf,fx,fz){const q=pQ(),dirt=surf==='dirt',f=sstep(2,14,v);
+  const nd=Math.round((dirt?3:1.2)*f*q*2.2+Math.random()*f*q*1.5),dust=dirt?'#a8916f':'#a39f7c',clod=dirt?'#6e5538':'#5b6a35';
+  for(let i=0;i<nd;i++)spawn(1,x+R()*.3,y+.05,z+R()*.3,-fx*v*.12+R()*1.2,.4+Math.random()*.9*f,-fz*v*.12+R()*1.2,1.4+Math.random()*1.6,.25,1.1+f*1.4,(dirt?.32:.16)*(.6+.4*f),dust);
+  const nc=Math.round((1+f*3)*Math.min(q,1)*(Math.random()<.7?1:0));
+  for(let i=0;i<nc;i++)spawn(0,x+R()*.2,y+.05,z+R()*.2,-fx*v*.25+R()*1.6,1.2+Math.random()*2.4*f,-fz*v*.25+R()*1.6,.5+Math.random()*.4,.05+Math.random()*.04,.05,.95,clod)}
+// water: droplets thrown up and back, a short-lived spray cloud, and a ripple ring on the surface
+function splash(x,z,v,big){const q=pQ(),y=WATER_Y+.03,n=Math.round((big?50:10+v*1.4)*q),m=Math.round((big?14:2+v*.25)*q);
+  for(let i=0;i<n;i++){const a=Math.random()*TAU,s=(big?3:.6+v*.12)*Math.random();
+    spawn(2,x+R()*.4,y,z+R()*.4,Math.cos(a)*s+R(),(big?3.5:1.4+v*.16)*(.4+Math.random()),Math.sin(a)*s+R(),.5+Math.random()*.6,.06+Math.random()*.06,.05,.9,'#eaf6fb')}
+  for(let i=0;i<m;i++)spawn(3,x+R()*.6,y+.15,z+R()*.6,R()*1.5,.5+Math.random()*(big?2:1),R()*1.5,.5+Math.random()*.5,.4,big?2.4:1.3,big?.35:.22,'#f2f8fa');
+  ripple(x,z,big?2.4:.9+v*.05)}
+// old call sites: dark colours are dust, light ones water
+function emit(x,y,z,n,col,spd,up){if(/e8f4f8/i.test(col))splash(x,z,spd*2,n>10);else{for(let i=0;i<Math.max(1,n/3);i++)kick(x+R()*.6,y-.05,z+R()*.6,10,'dirt',0,0)}}
+function stepParticles(dt){const wx=.35,wz=.15;
+  for(let i=0;i<PN;i++){const p=pv[i];if(p.life<=0){if(psz[i]){psz[i]=0;ppos[i*3+1]=-999}continue}
+    p.life-=dt;const t=1-p.life/p.max;
+    if(p.k===1){const d=Math.exp(-dt*2.2);p.vx=p.vx*d+wx*dt*2;p.vz=p.vz*d+wz*dt*2;p.vy=p.vy*d+.15*dt}
+    else if(p.k===3){const d=Math.exp(-dt*3);p.vx*=d;p.vz*=d;p.vy=p.vy*d-1.5*dt}
+    else{p.vy-=(p.k===2?9.8:14)*dt}
+    p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;
+    if(p.k===0||p.k===2){const gy=p.k===2&&inPond(p.x,p.z)?WATER_Y:groundAt(p.x,p.z);if(p.y<gy){p.y=gy;p.vx*=.3;p.vz*=.3;p.vy=0;if(p.k===2)p.life=Math.min(p.life,.05)}}
+    ppos[i*3]=p.x;ppos[i*3+1]=p.y;ppos[i*3+2]=p.z;psz[i]=lerp(p.s0,p.s1,p.k===1?1-(1-t)*(1-t):t);
+    pal[i]=p.a*(p.k===1?sstep(0,.12,t)*(1-t)*(1-t)*1.6:p.k===3?(1-t)*(1-t):1-sstep(.7,1,t))}
+  PU.uScale.value=renderer.domElement.height/(2*Math.tan(camera.fov*Math.PI/360));PU.uLight.value=clamp(.45+.25*sun.intensity+.15*(HEMI_I()),.5,1.1);
+  for(const a of['position','color','size','alpha'])pgeo.attributes[a].needsUpdate=true;stepRipples(dt)}
+const HEMI_I=()=>{const h=scene.children.find(o=>o.isHemisphereLight);return h?h.intensity:1};
+/* ripples: expanding rings on the pond */
+const RIPS=[];let ripI=0;
+{const cv=document.createElement('canvas');cv.width=cv.height=64;const g=cv.getContext('2d');g.strokeStyle='#fff';g.lineWidth=3;g.beginPath();g.arc(32,32,28,0,TAU);g.stroke();
+ g.globalAlpha=.4;g.lineWidth=2;g.beginPath();g.arc(32,32,21,0,TAU);g.stroke();
+ const tex=new THREE.CanvasTexture(cv),geo=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2);
+ for(let i=0;i<24;i++){const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:tex,color:'#e9f3f6',transparent:true,opacity:0,depthWrite:false}));m.visible=false;m.renderOrder=2;scene.add(m);RIPS.push({m,t:0,s:1})}}
+function ripple(x,z,s){if(!inPond(x,z))return;const r=RIPS[ripI];ripI=(ripI+1)%RIPS.length;r.m.position.set(x,WATER_Y+.02,z);r.t=1;r.s=s;r.m.visible=true}
+function stepRipples(dt){for(const r of RIPS){if(r.t<=0)continue;r.t-=dt*.9;const k=1-Math.max(0,r.t);r.m.scale.setScalar(.3+r.s*k*2);r.m.material.opacity=Math.max(0,r.t)*.55;if(r.t<=0)r.m.visible=false}}
 
 /* ---------- hoofprints ---------- */
 const UP=new V3(0,1,0),_hv=new V3(),_hn=new V3(),_hq=new THREE.Quaternion();const PRINTS=[];let printI=0;

@@ -13,7 +13,7 @@ const keys={};let steerTouch=0;
 function gearUp(){if(mode==='run')st.gear=Math.min(4,st.gear+1)}
 function gearDn(){if(mode==='run')st.gear=Math.max(0,st.gear-1)}
 const jumpH=v=>(.45+1.05*Math.min(1,v/14))*breed().st.jump;
-const gearV=i=>{const B=breed().st;return i===4?B.speed:i===3?8.5*B.speed/15:GEARS[i].v};
+const gearV=i=>{const B=breed().st;return i===4?B.speed:i===3?8.5*B.speed/15:i===2&&B.tolt?B.tolt:GEARS[i].v};
 function jump(){if(mode!=='run'||st.air||st.rear>0||st.speed<1.2)return;const hmax=jumpH(st.speed);
   st.v0=Math.sqrt(2*G*hmax);st.vy=st.v0;st.air=true;snd('takeoff',.8)}
 addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(document.activeElement&&document.activeElement.tagName==='INPUT')return;
@@ -57,7 +57,7 @@ function changeCourse(patch){if(building)return;Object.assign(courseSel,patch);t
   setTimeout(()=>{loadCourse(courseSel);resetRide();ownGhost();building=false;$('#bRide').disabled=false;refreshMenu();renderBoard()},40)}
 function refreshMenu(){refreshCourseUI();renderQual();if(NET.kind==='crew'&&crew)NET.refresh(boardKey());else renderBoard();$('#rider').value=cfg.rider||'';$('#menuHorse').textContent=stableLine();renderStable();
   $('#menuBest').textContent=best?'Personal best: '+fmtTotal(best.total)+(EV()?'':best.pen?' (incl. '+best.pen+' s penalties)':' clean'):'No best time yet — set one!'}
-function startRide(){audio();resetRide();anaSnapshot();setMode('count');ghost.root.visible=false}
+function startRide(){audio();resetRide();renderGears();lastHud='';anaSnapshot();setMode('count');ghost.root.visible=false}
 function pause(){setMode('pause')}function resume(){setMode(st.count>0?'count':'run')}
 $('#bRide').onclick=startRide;
 $('#cScore').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.s===(courseSel.scoring||'speed'))return;courseSel.scoring=b.dataset.s;
@@ -70,7 +70,7 @@ $('#cCode').onkeydown=e=>{if(e.key==='Enter')$('#bLoad').click()};$('#bCustRide'
 $('#bCust').onclick=$('#bCust2').onclick=()=>{resetRide();setMode('custom');buildCust()};
 $('#bCustBack').onclick=()=>{save();setMode('menu')};$('#bMenu2').onclick=$('#bQuit').onclick=()=>{resetRide();setMode('menu')};
 $('#bResume').onclick=resume;$('#bRestart').onclick=startRide;$('#bPause').onclick=pause;$('#bCam').onclick=cycleCam;$('#bGhost').onclick=toggleGhost;$('#bSnd').onclick=toggleSnd;
-$('#gears').innerHTML=GEARS.map(g=>'<span>'+g.n+'</span>').join('');
+function renderGears(){const n=breed().gears;$('#gears').innerHTML=GEARS.map((g,i)=>'<span>'+(n?n[i]:g.n)+'</span>').join('')}renderGears();
 function save(){try{localStorage.setItem('xc-horse-cfg',JSON.stringify(cfg))}catch(e){}if(typeof stableSync==='function')stableSync()}
 let toastT=0,splitT=0;function toast(t,c){if(mode==='run'&&st.rpEv)st.rpEv.push(st.rpT,t,c||'#fff');const e=$('#toast');e.textContent=t;e.style.color=c||'#fff';e.classList.add('show');toastT=1.6}
 function split(t,c){const e=$('#split');e.textContent=t;e.style.color=c;e.classList.add('show');splitT=2}
@@ -170,7 +170,6 @@ function ride(dt,steerIn){
       if(c.a<0&&c.b>=0&&c.lat>=o.W/2+.4){if(o.narrow&&c.lat<o.W/2+3.5)fault('runout',o);else if(c.lat<30&&f.type!=='drop')toast('Missed fence '+f.label+' — circle back','#ffcf3f'),snd('bad')}}}
   else if(!st.finished){const c=crossed(START,st.px,st.pz,st.x,st.z);if(c.a<0&&c.b>=0&&c.lat<START.W/2+1)finish()}
   // water splashes
-  if(st.inWater&&st.speed>1&&Math.random()<dt*12)emit(st.x+Math.sin(st.yaw)*.8,WATER_Y+.05,st.z+Math.cos(st.yaw)*.8,3,'#e8f4f8',2,2.5);
   // record ghost
   while(!st.finished&&st.time>=st.rec.length/7*.05)st.rec.push(+st.x.toFixed(2),+(groundAt(st.x,st.z)+st.jy).toFixed(2),+st.z.toFixed(2),+st.yaw.toFixed(3),+st.speed.toFixed(2),+st.jy.toFixed(2),+st.vy.toFixed(2));
   if(st.finished){st.gear=Math.min(st.gear,1)}}

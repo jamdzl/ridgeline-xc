@@ -34,12 +34,16 @@ function frame(now){requestAnimationFrame(frame);const rdt=(now-last)/1000,dt=Ma
   const hf=H(st.x+fw.x*1.1,st.z+fw.z*1.1),hb=H(st.x-fw.x*1.1,st.z-fw.z*1.1);
   {const want=-clamp(Math.atan2(st.speed*(st.omega||0),9.8)*.8,-.3,.3);st.roll=lerp(st.roll||0,mode==='run'||mode==='done'||mode==='replay'||mode==='photo'?want:0,1-Math.exp(-adt*6))}
   horse.root.position.set(st.x,gy+st.jy,st.z);horse.root.rotation.set(0,st.yaw,st.roll,'YXZ');
-  if(!frozen){animHorse(horse,adt,{lift:st.poop>0?sstep(0,.45,2.4-st.poop)*sstep(0,.5,st.poop):0,speed:st.speed,air:st.air,vy:st.vy,v0:st.v0,time:T,rear:st.rear,stumble:st.stumble,steer:st.steer,idle:st.speed<.3},
-     (i,g)=>{const v=g.v>11?1:g.v>6?.8:g.v>3?.55:.35,surf=st.inWater?'water':trackDist(st.x,st.z)<3.8?'dirt':'grass';hoof(surf,v*(i<2?1:.85),i<2);
-        {const tired=1-st.stam/100;if(g.v>6&&i===0)breath(.35+g.gal*1.1+tired*.6*g.gal,true);else if(g.v>6&&i===2)breath(.3+g.gal*.9+tired*.4,false);
+  // after the finish the horse pulls up and stands; turning on the spot steps the legs round
+  if(mode==='done')st.speed=Math.max(0,st.speed-dt*3);
+  const pivot=st.speed<1.2&&!st.air&&st.rear<=0&&(mode==='run'||mode==='count'||mode==='replay')?Math.abs(st.omega||0)*1.5:0,aspd=Math.max(st.speed,pivot);
+  const quiet=mode==='done'||(st.finished&&mode==='run');
+  if(!frozen){animHorse(horse,adt,{lift:st.poop>0?sstep(0,.45,2.4-st.poop)*sstep(0,.5,st.poop):0,speed:aspd,air:st.air,vy:st.vy,v0:st.v0,time:T,rear:st.rear,stumble:st.stumble,steer:st.steer,idle:aspd<.3},
+     (i,g)=>{const v=g.v>11?1:g.v>6?.8:g.v>3?.55:.35,surf=st.inWater?'water':trackDist(st.x,st.z)<3.8?'dirt':'grass';if(quiet)return;hoof(surf,v*(i<2?1:.85)*(pivot>st.speed?.6:1),i<2);
+        {const tired=1-st.stam/100;if(g.v>6&&i===0)breath(.75+g.gal*.75+tired*.6,true);else if(g.v>6&&i===2)breath(.6+g.gal*.6+tired*.4,false);
          else if(g.v<=6&&i===0&&st.stam<70&&st.speed>.5)breath(.25+tired*.6,true)}
         const hp=horse.legs[i].fet.getWorldPosition(_hv);if(!st.inWater&&mode!=='replay')hoofPrint(hp.x+fw.x*.03,hp.z+fw.z*.03,st.yaw,surf==='dirt'?.62:.3);
-        if(g.v>6&&Math.random()<.6&&!st.inWater)emit(hp.x,gy+.05,hp.z,2,surf==='dirt'?'#9a7b55':'#7d8a52',1.2,1.2)});
+        if(st.inWater)splash(hp.x,hp.z,g.v,false);else if(g.v>2.5)kick(hp.x,gy+.02,hp.z,g.v,surf,fw.x,fw.z)});
     horse.body.rotation.x+=-Math.atan2(hf-hb,2.2)}
   // ghost
   if(riding&&showGhost&&ghostSrc&&mode!=='count'&&!((mode==='replay'||mode==='photo'&&PH.from==='replay')&&RP.last&&RP.last.selfGhost)){const g=ghostAt(st.time);ghost.root.visible=!!g;if(g){ghost.root.position.set(g.x,g.y,g.z);ghost.roll=lerp(ghost.roll||0,-clamp(Math.atan2(g.speed*g.omega,9.8)*.8,-.3,.3),1-Math.exp(-adt*6));ghost.root.rotation.set(0,g.yaw,ghost.roll,'YXZ');

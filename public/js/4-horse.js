@@ -45,8 +45,11 @@ const BREEDS={
     sh:{S:.92,leg:.97,len:.94,wid:1,bulk:1.02,legT:1.04,hq:1.06,neckL:.96,headL:.99},maneK:1.3,tailK:1.1,
     st:{speed:14.8,accel:1.15,jump:1,turn:1.15,drain:.72,regen:1.3,power:.5,stride:1.06,bob:1.05,knee:1.05}},
   arabian:{n:'Arabian',blurb:'Fine-boned desert horse with a dished face and high tail: the most stamina of all, and a springy, bouncy way of going.',
-    sh:{S:.96,leg:1.02,len:.96,wid:.88,bulk:.9,legT:.88,hq:.95,neckL:1.03,headL:.9,dish:1},tailHigh:.5,
+    sh:{S:.96,leg:1.02,len:.96,wid:.88,bulk:.9,legT:.88,hq:.95,neckL:1.03,headL:.9,dish:1},tailHigh:.3,
     st:{speed:15,accel:1.05,jump:1.02,turn:1.12,drain:.6,regen:1.35,power:.35,stride:1,bob:1.7,knee:1.15}},
+  icelandic:{n:'Icelandic',blurb:'Small, sturdy and shaggy, with a thick double mane. Has two extra gaits: the tölt, a smooth four-beat run with no bounce at all, and the flying pace, a lateral sprint.',
+    sh:{S:.85,leg:.9,len:.93,wid:1.06,bulk:1.1,legT:1.1,hq:1.05,neckL:.9,headL:.98,crest:1.15},maneK:2.1,tailK:1.25,gears:['Halt','Walk','Tölt','Canter','Flying pace'],gt:'iceland',
+    st:{speed:14.6,accel:1.1,jump:.9,turn:1.2,drain:.8,regen:1.35,power:.6,stride:1.12,bob:1,knee:1.3,tolt:5.2}},
   friesian:{n:'Friesian',blurb:'Big, powerful and dramatic: feathered hooves, a long flowing mane and high knee action. Keeps its speed uphill, through water and after a bump.',
     sh:{S:1.03,leg:.98,len:1.02,wid:1.14,bulk:1.14,legT:1.2,hq:1.1,neckL:1.04,headL:1.03,crest:1.35},maneK:1.9,tailK:1.18,feather:1,
     st:{speed:14.2,accel:.95,jump:.92,turn:.9,drain:1,regen:.95,power:.9,stride:.95,bob:1.1,knee:1.5}}};
@@ -239,10 +242,13 @@ function paintHorse(rig,cfg){if(rig.ghost)return;const col=HGEO.attributes.color
 const GT=[{v:0,f:0,duty:.62,A:0,K:0,off:[.25,.75,0,.5],bob:0},{v:1.8,f:.95,duty:.62,A:.3,K:.7,off:[.25,.75,0,.5],bob:.012},
   {v:4.5,f:1.45,duty:.5,A:.42,K:1,off:[0,.5,.5,0],bob:.045},{v:8.5,f:1.75,duty:.45,A:.58,K:1.2,off:[.66,.33,0,.33],bob:.05},{v:15,f:2.15,duty:.4,A:.74,K:1.35,off:[.6,.5,0,.1],bob:.045}];
 const GT0=Object.assign({},GT[0],{gal:0});
-function gp(v){if(v<=0)return GT0;for(let i=1;i<GT.length;i++)if(v<=GT[i].v||i===GT.length-1){const a=GT[i-1],b=GT[i],t=clamp((v-a.v)/(b.v-a.v),0,1);
+// tölt: four-beat lateral (LH, LF, RH, RF evenly spaced), high front action, almost no bounce.
+// flying pace: two-beat lateral pairs with a moment of suspension (legs 0 LF, 1 RF, 2 LH, 3 RH).
+const GT_ICE=[GT[0],GT[1],{v:5.2,f:2.05,duty:.52,A:.4,K:1.45,off:[.25,.75,0,.5],bob:.006},GT[3],{v:14.6,f:2.25,duty:.38,A:.7,K:1.15,off:[0,.5,.05,.55],bob:.03}];
+function gp(v,GT_=GT){const GT=GT_;if(v<=0)return GT0;for(let i=1;i<GT.length;i++)if(v<=GT[i].v||i===GT.length-1){const a=GT[i-1],b=GT[i],t=clamp((v-a.v)/(b.v-a.v),0,1);
   return{f:lerp(a.f,b.f,t),duty:lerp(a.duty,b.duty,t),A:lerp(a.A,b.A,t),K:lerp(a.K,b.K,t),bob:lerp(a.bob,b.bob,t),off:a.off.map((o,k)=>lerp(o,b.off[k],t)),gal:sstep(8,15,v),v}}}
 function animHorse(rig,dt,s,onStep){// s:{speed,air,vy,v0,time,rear,stumble,idle,steer}
-  const g=gp(s.speed),Bs=(rig.B&&rig.B.st)||{},KN=Bs.knee||1;rig.phase+=g.f*(Bs.stride||1)*dt;const T=s.time;
+  const g=gp(s.speed,rig.B&&rig.B.gt==='iceland'?GT_ICE:GT),Bs=(rig.B&&rig.B.st)||{},KN=Bs.knee||1;rig.phase+=g.f*(Bs.stride||1)*dt;const T=s.time;
   const air=rig.airB=lerp(rig.airB||0,s.air?1:0,1-Math.exp(-dt*14)),k=clamp(s.vy/(s.v0||7),-1,1),kk=(k+1)/2;
   const rr=s.rear>0?sstep(0,.25,Math.min(s.rear,1.1-s.rear)):0,mv=sstep(.5,3,s.speed);
   rig.legs.forEach((L,i)=>{const p=frac(rig.phase+g.off[i]);let th,kn,fe;

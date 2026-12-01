@@ -28,7 +28,6 @@ function rpTick(dt){if(!RP.play){rpApply(RP.t);return 0}
   rpApply(RP.t);
   if(RP.t-RP.lastT<.5)for(let e=0;e<RP.ev.length;e+=3)if(RP.ev[e]>RP.lastT&&RP.ev[e]<=RP.t)rpToast(RP.ev[e+1],RP.ev[e+2]);
   RP.lastT=RP.t;
-  if(st.inWater&&st.speed>1&&Math.random()<dt*rate*12)emit(st.x+Math.sin(st.yaw)*.8,WATER_Y+.05,st.z+Math.cos(st.yaw)*.8,3,'#e8f4f8',2,2.5);
   const sl=$('#rpScrub');if(sl&&!sl.matches(':active'))sl.value=RP.t/RP.dur*1000;$('#rpClock').textContent=fmt(st.time);
   return dt*rate}
 let rpToastT=0;function rpToast(t,c){const e=$('#rpToast');e.textContent=t;e.style.color=c||'#fff';e.classList.add('show');clearTimeout(rpToastT);rpToastT=setTimeout(()=>e.classList.remove('show'),1500/RP_RATES[RP.ri])}

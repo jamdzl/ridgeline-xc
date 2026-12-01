@@ -75,7 +75,7 @@ await page.waitForTimeout(2500);
 const gen = await page.evaluate(() => { let fails = 0; for (const d of ['easy', 'normal', 'hard']) for (let s = 2000; s < 2040; s++) if (__game.genCourse(s, d).key === 'classic') fails++; return fails; });
 ok(gen === 0, 'random courses generate for every difficulty (' + gen + ' fallbacks)');
 
-for (const b of ['quarter', 'mustang', 'arabian', 'friesian', 'thoroughbred']) {
+for (const b of ['quarter', 'mustang', 'arabian', 'friesian', 'icelandic', 'thoroughbred']) {
   const n = await page.evaluate(br => { __game.setCfg({ breed: br }); __game.rebuildHorse(); return __game.HGEO_count(); }, b);
   ok(n > 10000, `${b} builds (${n} vertices)`);
 }
