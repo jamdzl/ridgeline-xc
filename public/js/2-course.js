@@ -39,14 +39,18 @@ function genCourse(seed,dk){const D=DIFF[dk]||DIFF.normal;
     // water: the single fence with the straightest run after it, in the middle part of the course
     let w=-1,ws=0;FU.forEach((u,i)=>{if(/[ab]/.test(LB[i])||FD[i][2]||FD[i][0]==='ditch'||u<.3||u>.8)return;const nx=FU[i+1]??1;if((nx-u)*L<42)return;const sc=straight(u,28);if(sc>ws){ws=sc;w=i}});
     if(w<0)continue;FD[w]=dk==='easy'?['log',Math.min(FD[w][1],.8)]:['step',0];
-    return{key:'',diff:dk,CP,FDEF:FD,fenceU:FU,labels:LB,water:w,HO:[rnd()*6,rnd()*6,rnd()*6,rnd()*6]}}
+    // terrain character from its own draw (so a course's layout is unchanged): flat, rolling, hilly or steep
+    const tr=mulberry(seed*31+7)(),TER=tr<.25?['flat',.55]:tr<.6?['rolling',1]:tr<.86?['hilly',1.75]:['steep',2.4];
+    return{key:'',diff:dk,CP,FDEF:FD,fenceU:FU,labels:LB,water:w,HO:[rnd()*6,rnd()*6,rnd()*6,rnd()*6],terrain:TER[0],hill:TER[1]}}
   return Object.assign({},CLASSIC)}
 const ALTS=[];let COURSE=CLASSIC,curve,LEN,FDEF,NF,fenceU,pondC,PY,WATER_Y,HO=[0,0,0,0],best=null;const POND_R=10,SAMP=[],BIN=16,bins=new Map(),bk=(x,z)=>Math.floor(x/BIN)+','+Math.floor(z/BIN);
-function H0(x,z){let h=4.5*Math.sin(x*.011+.4+HO[0])*Math.cos(z*.009+HO[1])+2*Math.sin(x*.029+1.3+HO[2])*Math.sin(z*.025+.7+HO[3])+.7*Math.sin(x*.07+z*.05+HO[1])+.25*Math.sin(x*.19-z*.17);
+let HILL=1;
+function H0(x,z){let h=HILL*(4.5*Math.sin(x*.011+.4+HO[0])*Math.cos(z*.009+HO[1])+2*Math.sin(x*.029+1.3+HO[2])*Math.sin(z*.025+.7+HO[3]))+.7*Math.sin(x*.07+z*.05+HO[1])+.25*Math.sin(x*.19-z*.17);
+  if(HILL>1)h+=(HILL-1)*6*Math.sin(x*.0055+HO[2])*Math.sin(z*.0062+1.1+HO[0]);   // hilly courses: big ridges and valleys too
   const r=Math.hypot(x,z);h+=sstep(250,430,r)*55*(.6+.4*Math.sin(Math.atan2(z,x)*5+1));return h}
 const inPond=(x,z)=>Math.hypot(x-pondC.x,z-pondC.z)<POND_R*1.25&&H(x,z)<WATER_Y-.05;
 function H(x,z){let h=H0(x,z);const d=Math.hypot(x-pondC.x,z-pondC.z);if(d<POND_R*1.6)h=lerp(h,PY-.9,1-sstep(POND_R*.55,POND_R*1.5,d));return h}
-function setCourse(C){COURSE=C;HO=C.HO;curve=new THREE.CatmullRomCurve3(C.CP.map(p=>new V3(p[0],0,p[1])),true,'centripetal');LEN=curve.getLength();
+function setCourse(C){COURSE=C;HO=C.HO;HILL=C.hill||1;curve=new THREE.CatmullRomCurve3(C.CP.map(p=>new V3(p[0],0,p[1])),true,'centripetal');LEN=curve.getLength();
   FDEF=C.FDEF;NF=FDEF.length;fenceU=C.fenceU;pondC=curve.getPointAt(frac(fenceU[C.water]+13/LEN));PY=H0(pondC.x,pondC.z);WATER_Y=PY-.35;
   SAMP.length=0;bins.clear();const n=Math.ceil(LEN/2);for(let i=0;i<n;i++){const p=curve.getPointAt(i/n);SAMP.push([p.x,p.z])}
   ALTS.length=0;FDEF.forEach((F,i)=>{const o=F[2]&&F[2].alt;if(!o)return;const u=frac(fenceU[i]),c=curve.getPointAt(u),t=curve.getTangentAt(u).setY(0).normalize(),n=new V3(t.z,0,-t.x);

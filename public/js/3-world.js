@@ -197,8 +197,8 @@ const fmtS=t=>Math.floor(t/60)+':'+String(Math.round(t%60)).padStart(2,'0');
 const fmtTotal=v=>EV()?(+v).toFixed(1)+' pts':fmt(v);
 const bestKey=()=>(COURSE.key==='classic'?'xc-horse-best':'xc-best-'+COURSE.key)+(EV()?':ev':'');
 function courseFor(sel){if(sel.mode==='daily'){const d=new Date(),k=d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate(),C=genCourse(k,'normal');
-    C.key='daily-'+k;C.seed=k;C.name="Today's course · "+d.toLocaleDateString(undefined,{month:'short',day:'numeric'});return C}
-  if(sel.mode==='random'){const C=genCourse(sel.seed,sel.diff);C.key='r'+sel.seed+sel.diff[0];C.seed=sel.seed;C.name='Course '+sel.seed+' · '+DIFF[sel.diff].label;C.code=sel.seed;return C}
+    C.key='daily-'+k;C.seed=k;C.name="Today's course · "+d.toLocaleDateString(undefined,{month:'short',day:'numeric'})+' · '+C.terrain;return C}
+  if(sel.mode==='random'){const C=genCourse(sel.seed,sel.diff);C.key='r'+sel.seed+sel.diff[0]+(C.hill!==1?'t'+C.terrain[0]:'');C.seed=sel.seed;C.name='Course '+sel.seed+' · '+DIFF[sel.diff].label+' · '+C.terrain;C.code=sel.seed;return C}
   return CLASSIC}
 function disposeWorld(){world.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material&&o.material.userData&&o.material.userData.own)o.material.dispose()});world.clear()}
 function loadCourse(sel){const t0=performance.now();disposeWorld();setCourse(courseFor(sel));buildTerrain();buildFences();if(window.__qready)applyQuality();if(typeof applyAtmos==='function')applyAtmos();

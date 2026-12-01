@@ -149,8 +149,10 @@ function ride(dt,steerIn){
   // refusing: the horse brakes hard over the last metre (no instant halt), plants and either skids or rears; then,
   // while the screen dips, the rider circles back to re-present
   if(st.rear>0){st.rear-=dt;target=0;st.speed=Math.max(0,st.speed-(st.rdec||40)*dt);
-    if(st.refO&&st.rear<.55&&!st.refFade){st.refFade=true;FADE.style.opacity=1}
-    if(st.refO&&st.rear<.3){const o=st.refO;st.refO=null;st.x=o.c.x-o.t.x*6;st.z=o.c.z-o.t.z*6;st.yaw=Math.atan2(o.t.x,o.t.z);st.speed=0;camSnap=true;setTimeout(()=>{FADE.style.opacity=0;st.refFade=false},60)}}
+    if(st.refO&&st.rear<.75&&!st.refFade){st.refFade=true;FADE.style.opacity=1;st.refFrom=[st.x,st.z]}
+    // while the screen is dark the horse is walked back to re-present (moved over half a second, never teleported)
+    if(st.refO&&st.rear<.52){const o=st.refO,u=sstep(.52,.12,st.rear),F=st.refFrom||[st.x,st.z];st.x=lerp(F[0],o.c.x-o.t.x*6,u);st.z=lerp(F[1],o.c.z-o.t.z*6,u);st.yaw=Math.atan2(o.t.x,o.t.z);st.speed=0;camSnap=true;
+      if(st.rear<.12){st.refO=null;setTimeout(()=>{FADE.style.opacity=0;st.refFade=false},60)}}}
   // nature calls: every so often the tail lifts and a few road apples drop behind
   if(!st.finished){st.nextPoop-=dt;if(st.nextPoop<=0&&st.poop<=0&&!st.air&&st.rear<=0&&st.speed<10.5){st.poop=2.4;st.poopN=0;st.nextPoop=45+Math.random()*60;st.apples++;toast('Road apples!','#e6cf98')}}
   if(st.poop>0){st.poop-=dt;const e=2.4-st.poop,fx=Math.sin(st.yaw),fz=Math.cos(st.yaw);

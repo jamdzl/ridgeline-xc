@@ -24,7 +24,7 @@ await lowGfx();
 // autopilot: aims through each fence, jumps at the ideal take-off point, then heads for the finish
 const AUTOPILOT = `(()=>{const g=__game,st=g.st;g.startRide();for(let i=0;i<16000;i++){const f=g.FENCES[st.next];let tx,tz;
   if(f){const s=(st.x-f.c.x)*f.t.x+(st.z-f.c.z)*f.t.z,lead=s<-8?-6:6;tx=f.c.x+f.t.x*lead;tz=f.c.z+f.t.z*lead;if(st.gear<3&&g.mode==='run')g.gearUp();
-    const hm=g.jumpH(st.speed),v0=Math.sqrt(40*hm),ds=st.speed*v0/20;if(!st.air&&s>-ds-.25&&s<-ds+.25)g.jump()}
+    const hm=g.jumpPlan(st.speed,f.opts[0].need),v0=Math.sqrt(40*hm),ds=st.speed*v0/20;if(!st.air&&s>-ds-.25&&s<-ds+.25)g.jump()}
   else{let bi=0,bd=1e9;g.SAMP.forEach((p,j)=>{const d=(p[0]-st.x)**2+(p[1]-st.z)**2;if(d<bd){bd=d;bi=j}});const q=g.SAMP[(bi+8)%g.SAMP.length];tx=q[0];tz=q[1]}
   let a=Math.atan2(tx-st.x,tz-st.z)-st.yaw;while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;
   g.ride(.02,Math.max(-1,Math.min(1,a*3)));if(st.finished)break}

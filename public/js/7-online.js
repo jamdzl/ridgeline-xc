@@ -22,7 +22,7 @@ function decGhost(str){const bin=atob(str),out=[],prev=[0,0,0,0,0,0];let i=0;con
 function validRun(rec,dt,time,total,ev){const n=rec.length/7;if(n<10||!(time>0)||!(ev||total>=time-.01))return false;
   if(Math.abs((n-1)*dt-time)>1.2)return false;if(time<LEN/16.4)return false;let next=0;
   for(let i=1;i<n;i++){const a=(i-1)*7,b=i*7,d=Math.hypot(rec[b]-rec[a],rec[b+2]-rec[a+2]);if(d>16.5*dt+.6||rec[b+4]>16.2)return false;
-    const f=FENCES[next]||START,c=crossed(f,rec[a],rec[a+2],rec[b],rec[b+2]),fin=next>=NF;if(c.a<0&&c.b>=(fin?-.3:0)&&c.lat<f.W/2+1)next++}
+    const f=FENCES[next]||START,fin=next>=NF;if((f.opts||[f]).some(o=>{const c=crossed(o,rec[a],rec[a+2],rec[b],rec[b+2]);return c.a<0&&c.b>=(fin?-.3:0)&&c.lat<o.W/2+1.6}))next++}   // any of a fence's routes counts
   return next>NF}
 const DBNET={kind:'claude',db:null,uid:null,canWrite:null,rows:[],me:null,status:'off',busy:false,
   async start(){if(!window.claude||!claude.use)return;this.status='loading';renderBoard();
