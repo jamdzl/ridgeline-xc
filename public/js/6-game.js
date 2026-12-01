@@ -25,7 +25,7 @@ addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(document.activeEle
   if(k==='r'&&(mode==='run'||mode==='count'||mode==='pause'||mode==='done'))startRide();
   if(k==='escape'||k==='p'){if(mode==='run'||mode==='count')pause();else if(mode==='pause')resume()}});
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});
-function cycleCam(){if(mode==='replay')return rpCycleCam();camMode=(camMode+1)%3}
+function cycleCam(){if(mode==='replay')return rpCycleCam();camMode=(camMode+1)%4;toast(['Chase camera','High camera','Close camera','Between the ears'][camMode],'#cfe3ff')}
 function toggleGhost(){showGhost=!showGhost;$('#bGhost').style.opacity=showGhost?1:.5}
 function toggleSnd(){muted=!muted;$('#bSnd').style.opacity=muted?.5:1}
 // touch
@@ -64,7 +64,8 @@ function dropRail(o){if(!o.g)return false;const r=o.g.children.filter(m=>m.userD
 function railTick(dt){for(const f of FALLEN){if(f.t>3)continue;f.t+=dt;f.vy-=9.8*dt;f.y+=f.vy*dt;f.z+=f.vz*dt;f.vz*=Math.exp(-dt*2.5);if(f.y<.09){f.y=.09;f.vy=Math.abs(f.vy)>1?-f.vy*.3:0}
   f.spin+=f.vz*dt/.09;f.r.position.y=f.y;f.r.position.z=f.z;f.r.rotation.x=f.spin}}
 function resetRails(){for(const f of FALLEN){f.r.position.copy(f.r.userData.p0);f.r.rotation.copy(f.r.userData.r0);f.r.userData.down=false}FALLEN.length=0}
-function startRide(){audio();resetRide();resetRails();SWEAT=0;renderGears();lastHud='';anaSnapshot();setMode('count');ghost.root.visible=false}
+const FADE=document.createElement('div');FADE.style.cssText='position:fixed;inset:0;background:#000;opacity:0;transition:opacity .22s;pointer-events:none;z-index:50';document.body.appendChild(FADE);
+function startRide(){audio();resetRide();resetRails();FADE.style.opacity=0;SWEAT=0;renderGears();lastHud='';anaSnapshot();setMode('count');ghost.root.visible=false}
 function pause(){setMode('pause')}function resume(){setMode(st.count>0?'count':'run')}
 $('#bRide').onclick=startRide;
 $('#cScore').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.s===(courseSel.scoring||'speed'))return;courseSel.scoring=b.dataset.s;
@@ -137,7 +138,11 @@ function ride(dt,steerIn){
   st.inWater=!st.air&&inPond(st.x,st.z);if(st.inWater)target=Math.min(target,4.5+3*B.power);
   // hills: everyone slows climbing; more power = less slowdown
   {const sx=Math.sin(st.yaw)*1.5,sz=Math.cos(st.yaw)*1.5,grade=(H(st.x+sx,st.z+sz)-H(st.x-sx,st.z-sz))/3;if(grade>0)target*=1-clamp(grade*2.5,0,.35)*(1-B.power)}
-  if(st.rear>0){st.rear-=dt;target=0;st.speed=0}
+  // refusing: the horse brakes hard over the last metre (no instant halt), plants and either skids or rears; then,
+  // while the screen dips, the rider circles back to re-present
+  if(st.rear>0){st.rear-=dt;target=0;st.speed=Math.max(0,st.speed-(st.rdec||40)*dt);
+    if(st.refO&&st.rear<.55&&!st.refFade){st.refFade=true;FADE.style.opacity=1}
+    if(st.refO&&st.rear<.3){const o=st.refO;st.refO=null;st.x=o.c.x-o.t.x*6;st.z=o.c.z-o.t.z*6;st.yaw=Math.atan2(o.t.x,o.t.z);st.speed=0;camSnap=true;setTimeout(()=>{FADE.style.opacity=0;st.refFade=false},60)}}
   // nature calls: every so often the tail lifts and a few road apples drop behind
   if(!st.finished){st.nextPoop-=dt;if(st.nextPoop<=0&&st.poop<=0&&!st.air&&st.rear<=0&&st.speed<10.5){st.poop=2.4;st.poopN=0;st.nextPoop=45+Math.random()*60;st.apples++;toast('Road apples!','#e6cf98')}}
   if(st.poop>0){st.poop-=dt;const e=2.4-st.poop,fx=Math.sin(st.yaw),fz=Math.cos(st.yaw);
@@ -163,9 +168,10 @@ function ride(dt,steerIn){
       const gy=groundAt(st.x,st.z);const wet=inPond(st.x,st.z);st.landT=st.time;emit(st.x,wet?WATER_Y+.05:gy+.1,st.z,wet?24:14,wet?'#e8f4f8':'#9a7b55',3,wet?4:2.5);if(wet){snd('splash');toast('Splash!','#bfe6ff')}}}
   // fences: any of a fence's options counts (the direct line or the long route)
   const f=FENCES[st.next];
-  const fault=(kind,o)=>{const ev=EV();st.rear=1.1;st.pen+=5;st.jf+=20;st.speed=0;st.gear=Math.min(st.gear,2);
-    toast((kind==='runout'?'Run-out':'Refusal')+(ev?' — 20 faults':' +5 s'),'#ff8a8a');snd('bad');snd('snort');
-    st.x=o.c.x-o.t.x*6;st.z=o.c.z-o.t.z*6;st.yaw=Math.atan2(o.t.x,o.t.z);st.jy=0;st.air=false;st.vy=0};
+  const fault=(kind,o)=>{const ev=EV();st.rear=1.6;st.pen+=5;st.jf+=20;st.gear=Math.min(st.gear,2);
+    st.rdec=Math.max(8,st.speed*st.speed/(2*.9));st.refO=o;   // stop within about a metre: abrupt from a gallop, gentler from a trot
+    toast((kind==='runout'?'Run-out':'Refusal')+(ev?' — 20 faults':' +5 s'),'#ff8a8a');snd('bad');snd('snort');if(st.speed>5)snd('skid',Math.min(1.2,st.speed/9));
+    st.jy=0;st.air=false;st.vy=0};
   if(f){let done=false;
     for(const o of f.opts){const c=crossed(o,st.px,st.pz,st.x,st.z),inW=c.lat<o.W/2+.4;
       if(!o.noRefuse&&inW&&c.a<-1.3&&c.b>=-1.3&&!st.air&&st.rear<=0&&!(st.time-(st.landT||-9)<.7)){fault('refusal',o);done=true;break}

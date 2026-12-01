@@ -64,6 +64,11 @@ function frame(now){requestAnimationFrame(frame);const rdt=(now-last)/1000,dt=Ma
   const hp=horse.root.position;
   const chase=riding&&!(mode==='photo'||mode==='replay'&&RP.cam!==1);
   if(!chase&&riding)rpCamera(dt);
+  else if(riding&&camMode===3){   // between the ears: a rider's-eye view over the horse's head, moving with its neck
+    horse.ears[0].getWorldPosition(tmp);want.copy(tmp);horse.ears[1].getWorldPosition(tmp);want.add(tmp).multiplyScalar(.5);
+    const S=horse.S||1;tmp.copy(want).addScaledVector(fw,14);tmp.y=want.y-1.1;want.addScaledVector(fw,-.38*S);want.y+=.2*S;
+    if(camSnap)camBase.copy(want);else camBase.lerp(want,1-Math.exp(-dt*22));look.lerp(tmp,camSnap?1:1-Math.exp(-dt*10));camera.position.copy(camBase);
+    camera.fov=lerp(camera.fov,70+st.speed*.6,1-Math.exp(-dt*3));camera.updateProjectionMatrix();camSnap=false;CAMF.off=0}
   else if(riding){const C=[[6.6,2.5,58],[10.5,3.8,55],[3.9,1.95,64]][camMode];
     want.copy(hp).addScaledVector(fw,-(C[0]+st.speed*.13));want.y=hp.y+C[1]+st.jy*-.2;
     tmp.copy(hp).addScaledVector(fw,6);tmp.y=hp.y+1.4;
@@ -80,7 +85,8 @@ function frame(now){requestAnimationFrame(frame);const rdt=(now-last)/1000,dt=Ma
     if(off){tmp.subVectors(look,camera.position).normalize();const side=new V3(tmp.z,0,-tmp.x);look.addScaledVector(side,off)}
     camera.fov=mode==='custom'?45:55;camera.updateProjectionMatrix();camSnap=true}
   if(window.__camOv){const o=window.__camOv,h=horse.root.position;camera.position.set(h.x+o[0],h.y+o[1],h.z+o[2]);look.set(h.x+o[3],h.y+o[4],h.z+o[5]);camera.fov=o[6]||30;camera.updateProjectionMatrix()}
-  if(chase&&!window.__camOv){look.y+=CAMF.off*.45;camera.lookAt(look);look.y-=CAMF.off*.45;camera.rotateZ(-(st.roll||0)*.3);if(!CAMF.still)camera.rotateX((horse.camPitch||0)*.22*[1,.8,1.4][camMode])}else camera.lookAt(look);
+  if(chase&&!window.__camOv&&camMode===3){camera.lookAt(look);camera.rotateZ(-(st.roll||0)*.8)}
+  else if(chase&&!window.__camOv){look.y+=CAMF.off*.45;camera.lookAt(look);look.y-=CAMF.off*.45;camera.rotateZ(-(st.roll||0)*.3);if(!CAMF.still)camera.rotateX((horse.camPitch||0)*.22*[1,.8,1.4][camMode])}else camera.lookAt(look);
   sun.position.copy(hp).addScaledVector(SUN_DIR,90);sun.target.position.copy(hp);sun.target.updateMatrixWorld();
   // HUD
   if(mode==='run'||mode==='count'||mode==='pause'){$('#time').textContent=fmt(st.time);

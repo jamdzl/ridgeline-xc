@@ -125,6 +125,7 @@ function snd(type,vol=1){if(!AC||muted)return;const t=AC.currentTime;
   else if(type==='applause'){   // a crowd's applause: many quick claps that swell and fade, with a soft cheer underneath
     for(let i=0;i<70;i++){const u=Math.random(),tt=t+.05+u*u*2.6,env=1-u*.85;noiseHit(tt,'bandpass',1400+Math.random()*1800,1.4,.075*vol*env,.025)}
     noiseHit(t+.1,'bandpass',900,.6,.05*vol,1.6)}
+  else if(type==='skid'){noiseHit(t,'lowpass',700,.7,.5*vol,.45);noiseHit(t+.05,'bandpass',260,1,.35*vol,.4);tone(t,'sine',60,35,.6*vol,.3)}   // hooves skidding to a halt
   else if(type==='knock'){tone(t,'triangle',210,150,.5*vol,.12);noiseHit(t,'bandpass',900,2,.4*vol,.08);tone(t+.04,'sine',70,40,.8*vol,.2)}
   else if(type==='splash'){noiseHit(t,'lowpass',900,.6,.7*vol,.55,0,.6,.01);noiseHit(t+.05,'bandpass',2500,.8,.25*vol,.4,0,.6)}
   else if(type==='snort')snort();
