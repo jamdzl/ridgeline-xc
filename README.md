@@ -50,6 +50,18 @@ The repository deploys as a Cloudflare **Worker with static assets**: `wrangler.
    The server address is filled in; enter the same crew key and a crew name, then *Check and save*.
    Copy the **invite link** and send it to family and friends — opening it joins them.
 
+## Testing and going live
+
+Every push to `main` runs `tests/smoke.mjs` on GitHub (the game loads, an autopilot rides a full lap,
+random courses generate, all five breeds build, the results store accepts riders and refuses impostors).
+Only if it passes does the workflow move the `live` branch forward — and `live` is what Cloudflare serves
+to players. `main` itself is built as a **preview**, so changes can be tried before they go live.
+
+One-time Cloudflare setting: the Worker → Settings → Build → Branch control → Production branch **`live`**,
+and turn on builds for non-production branches. (Previews share the real leaderboard.)
+
+Run the test yourself: `npm install`, `node tools/dev-server.mjs &`, then `npm test`.
+
 ## Privacy and safety
 
 - Players pick a nickname; nothing else about them is stored. No accounts, emails or passwords.

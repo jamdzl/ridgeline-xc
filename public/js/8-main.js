@@ -12,7 +12,7 @@ function renderQual(){const el=$('#cQual');if(!el)return;[...el.children].forEac
 $('#cQual').onclick=e=>{const b=e.target.closest('button');if(!b)return;qualPref=b.dataset.q;try{localStorage.setItem('xc-quality',qualPref)}catch(e){}
   if(qualPref!=='auto')qLevel=+qualPref;else qLevel=matchMedia('(pointer:coarse)').matches?2:3;fpsWin={t:0,n:0,bad:0};applyQuality()};
 let fpsWin={t:0,n:0,bad:0};
-function qualityTick(realDt){if(qualPref!=='auto'||qLevel===0||document.hidden)return;if(realDt>1){fpsWin={t:0,n:0,bad:0};return}
+function qualityTick(realDt){if(qualPref!=='auto'||qLevel===0||document.hidden)return;if(realDt>3){fpsWin={t:0,n:0,bad:0};return}
   fpsWin.t+=realDt;fpsWin.n++;if(fpsWin.t<2.5)return;const fps=fpsWin.n/fpsWin.t;fpsWin.bad=fps<42?fpsWin.bad+1:0;fpsWin.t=0;fpsWin.n=0;
   if(fpsWin.bad>=2){qLevel--;fpsWin.bad=0;applyQuality()}}
 window.__qready=true;applyQuality();
@@ -85,4 +85,4 @@ function frame(now){requestAnimationFrame(frame);const rdt=(now-last)/1000,dt=Ma
   if(mode!=='count')$('#count').textContent='';
   renderer.render(scene,camera)}
 setMode('menu');requestAnimationFrame(frame);
-window.__game={get horseRig(){return horse},rebuildHorse,NET,encGhost,decGhost,validRun,get ghostSrc(){return ghostSrc},raceFriend,get START(){return START},genCourse,changeCourse,get COURSE(){return COURSE},get NF(){return NF},poopNow:()=>{st.nextPoop=0},audioTest:()=>{audio();hoof('dirt',1,true);hoof('grass',1,false);hoof('water',1,true);breath(1,true);breath(1,false);snort();bird();for(const t of['thud','knock','takeoff','splash','win','go','beep','bad','snort'])snd(t);audioTick(.016,10,true,true);return AC.state+' '+AC.sampleRate},HGEO,orbit:v=>{orbitA=v},ride,FENCES,horse,st,setMode,startRide,jump,gearUp,keys,get mode(){return mode},cfg:()=>cfg,upd:()=>upd(),setCfg:o=>{Object.assign(cfg,o);paintHorse(horse,cfg)}};
+window.__game={jumpH,HGEO_count:()=>HGEO.attributes.position.count,get horseRig(){return horse},rebuildHorse,NET,encGhost,decGhost,validRun,get ghostSrc(){return ghostSrc},raceFriend,get START(){return START},genCourse,changeCourse,get COURSE(){return COURSE},get NF(){return NF},poopNow:()=>{st.nextPoop=0},audioTest:()=>{audio();hoof('dirt',1,true);hoof('grass',1,false);hoof('water',1,true);breath(1,true);breath(1,false);snort();bird();for(const t of['thud','knock','takeoff','splash','win','go','beep','bad','snort'])snd(t);audioTick(.016,10,true,true);return AC.state+' '+AC.sampleRate},HGEO,orbit:v=>{orbitA=v},ride,FENCES,horse,st,setMode,startRide,jump,gearUp,keys,get mode(){return mode},cfg:()=>cfg,upd:()=>upd(),setCfg:o=>{Object.assign(cfg,o);paintHorse(horse,cfg)}};

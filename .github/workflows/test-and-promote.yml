@@ -1,0 +1,41 @@
+# Every push to main is tested; only a passing build is promoted to the `live` branch,
+# which is what Cloudflare deploys to players. main itself deploys as a preview.
+name: Test and promote
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: promote
+  cancel-in-progress: false
+
+jobs:
+  test-and-promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install test tools
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Smoke test (local server + autopilot lap + results store)
+        run: |
+          node tools/dev-server.mjs > server.log 2>&1 &
+          sleep 2
+          node tests/smoke.mjs
+      - name: Server log (on failure)
+        if: failure()
+        run: cat server.log
+      - name: Promote to live
+        run: git push origin HEAD:refs/heads/live --force
