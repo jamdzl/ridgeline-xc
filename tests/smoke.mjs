@@ -111,6 +111,9 @@ await page.fill('#name', 'Test Pony'); await page.click('#bCustBack'); await pag
 await page.click('#stable [data-i="0"]'); await page.waitForTimeout(3000);
 const back = await page.evaluate(() => [__game.cfg().name, document.querySelectorAll('#stable .chip:not(.add)').length, document.querySelector('#stable [data-i="1"]').textContent]);
 ok(back[0] === first && back[1] === 2 && back[2] === 'Test Pony', `stable keeps two horses and switches between them (${back.join(', ')})`);
+// conditions are seeded by course, so every rider on a course gets the same weather; Classic stays clear
+const conds = await page.evaluate(() => [condFor({ key: 'classic' }), condFor({ key: 'r1006n' }), condFor({ key: 'r1006n' })].map(c => c.tod + '-' + c.wx));
+ok(conds[0] === 'midday-clear' && conds[1] === conds[2], `conditions are fixed per course (${conds.join(', ')})`);
 ok(errors.length === 0, 'no errors during the run ' + (errors[0] || ''));
 
 await browser.close();

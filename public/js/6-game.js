@@ -49,7 +49,7 @@ function setMode(m){prevMode=mode;mode=m;if(typeof placeBoard==='function')place
   if(m==='menu')refreshMenu()}
 function refreshCourseUI(){[...$('#cMode').children].forEach(b=>b.classList.toggle('on',b.dataset.m===courseSel.mode));
   [...$('#cDiff').children].forEach(b=>b.classList.toggle('on',b.dataset.d===courseSel.diff));show('#randRow',courseSel.mode==='random');$('#cCode').value=courseSel.seed;
-  $('#cInfo').textContent=COURSE.name+' · '+NF+' fences · '+(LEN/1000).toFixed(1)+' km'+(EV()?' · optimum time '+fmtS(OT()):'');
+  $('#cInfo').textContent=COURSE.name+' · '+NF+' fences · '+(LEN/1000).toFixed(1)+' km · '+condText()+(EV()?' · optimum time '+fmtS(OT()):'');
   [...$('#cScore').children].forEach(b=>b.classList.toggle('on',b.dataset.s===(courseSel.scoring||'speed')))}
 let building=false;
 function changeCourse(patch){if(building)return;Object.assign(courseSel,patch);try{localStorage.setItem('xc-course',JSON.stringify(courseSel))}catch(e){}
@@ -124,9 +124,9 @@ function ride(dt,steerIn){
   if(mode==='run')rpRecord(dt);
   st.steer=lerp(st.steer,steerIn,1-Math.exp(-dt*8));
   // stamina
-  const B=breed().st,gal=st.speed>11;st.stam=clamp(st.stam+(gal?-3.2*B.drain:(st.speed>6?1.2:st.speed>2.5?5:9)*B.regen)*dt,0,100);
+  const B=breed().st,gal=st.speed>11;st.stam=clamp(st.stam+(gal?-3.2*B.drain*GOING.d:(st.speed>6?1.2:st.speed>2.5?5:9)*B.regen)*dt,0,100);
   if(st.stam<=0&&!st.blown){st.blown=true;toast('Out of puff!','#ffcf3f')}if(st.blown&&st.stam>30)st.blown=false;
-  let target=gearV(st.gear);if(st.blown&&st.gear===4)target=gearV(3);
+  let target=gearV(st.gear)*GOING.v;if(st.blown&&st.gear===4)target=gearV(3);
   st.inWater=!st.air&&inPond(st.x,st.z);if(st.inWater)target=Math.min(target,4.5+3*B.power);
   // hills: everyone slows climbing; more power = less slowdown
   {const sx=Math.sin(st.yaw)*1.5,sz=Math.cos(st.yaw)*1.5,grade=(H(st.x+sx,st.z+sz)-H(st.x-sx,st.z-sz))/3;if(grade>0)target*=1-clamp(grade*2.5,0,.35)*(1-B.power)}

@@ -17,6 +17,7 @@ public/              the website (what players load)
     5-effects        particles, hoofprints, road apples, audio
     6-game           game state, controls, menus, minimap, riding physics
     7-online         leaderboards, ghosts, crews
+    5a-atmos         time of day, weather, deer, hawk, start box, spectators
     7a-analysis      ride analysis chart on the results screen
     7r-replay        replay (TV cameras, slow motion) and photo mode
     7s-stable        the stable: several horses, each with its own record

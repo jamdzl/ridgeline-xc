@@ -35,7 +35,7 @@ function buildTerrain(){
    if(h>16){const k=sstep(16,40,h)*.7*(n+.3);c.lerp(ROCK,k);dk=Math.max(dk,Math.min(1,k*1.4))}
    col.set([c.r,c.g,c.b],i*3);dirt[i]=dk}
  g.setAttribute('color',new THREE.BufferAttribute(col,3));g.setAttribute('aDirt',new THREE.BufferAttribute(dirt,1));g.computeVertexNormals();
- const mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.95});
+ const mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.95});mat.name='terrain';
  mat.onBeforeCompile=sh=>{sh.uniforms.tG={value:TEX_GRASS};sh.uniforms.tD={value:TEX_DIRT};
    sh.vertexShader='attribute float aDirt;varying float vDirt;varying vec2 vWXZ;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvDirt=aDirt;vWXZ=(modelMatrix*vec4(position,1.)).xz;');
    sh.fragmentShader='uniform sampler2D tG,tD;varying float vDirt;varying vec2 vWXZ;\n'+sh.fragmentShader.replace('#include <map_fragment>',
@@ -111,7 +111,7 @@ function buildTerrain(){
    if(y<200){p.setX(i,x*k);p.setZ(i,z*k)}
    c.copy(rock).lerp(snow,sstep(20,90,y+40*Math.sin(a*9)));c.lerp(HAZE,.45);col.set([c.r,c.g,c.b],i*3)}
  g.setAttribute('color',new THREE.BufferAttribute(col,3));g.computeVertexNormals();
- const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true,fog:false}));m.position.set(-420,150,-1250);scene.add(m)}
+ const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true,fog:false}));m.position.set(-420,150,-1250);m.name='mtn';scene.add(m)}
 
 
 /* ---------- fences ---------- */
@@ -195,7 +195,7 @@ function courseFor(sel){if(sel.mode==='daily'){const d=new Date(),k=d.getFullYea
   if(sel.mode==='random'){const C=genCourse(sel.seed,sel.diff);C.key='r'+sel.seed+sel.diff[0];C.seed=sel.seed;C.name='Course '+sel.seed+' · '+DIFF[sel.diff].label;C.code=sel.seed;return C}
   return CLASSIC}
 function disposeWorld(){world.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material&&o.material.userData&&o.material.userData.own)o.material.dispose()});world.clear()}
-function loadCourse(sel){const t0=performance.now();disposeWorld();setCourse(courseFor(sel));buildTerrain();buildFences();if(window.__qready)applyQuality();
+function loadCourse(sel){const t0=performance.now();disposeWorld();setCourse(courseFor(sel));buildTerrain();buildFences();if(window.__qready)applyQuality();if(typeof applyAtmos==='function')applyAtmos();
   best=null;try{best=JSON.parse(localStorage.getItem(bestKey()))}catch(e){}window.__mapDirty=true;
   console.log('course',COURSE.key,NF,'fences',Math.round(LEN),'m',Math.round(performance.now()-t0),'ms')}
 let courseSel={mode:'classic',seed:1000+(Math.random()*9000|0),diff:'normal'};try{const s=JSON.parse(localStorage.getItem('xc-course'));if(s&&s.mode)courseSel=Object.assign(courseSel,s)}catch(e){}
