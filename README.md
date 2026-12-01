@@ -19,6 +19,7 @@ public/              the website (what players load)
     7-online         leaderboards, ghosts, crews
     7a-analysis      ride analysis chart on the results screen
     7r-replay        replay (TV cameras, slow motion) and photo mode
+    7s-stable        the stable: several horses, each with its own record
     8-main           graphics quality, main loop, start-up
   three.min.js       three.js r158 (MIT), the 3D engine
   fonts/             Alfa Slab One, Barlow, Barlow Condensed (SIL OFL) — served locally, no Google calls

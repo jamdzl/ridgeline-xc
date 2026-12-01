@@ -103,6 +103,14 @@ const posted = await page.textContent('#netMsg');
 ok(/Posted/.test(posted), 'a finished lap posts to the crew leaderboard (' + posted + ')');
 const ghost = await page.evaluate(async () => { const id = JSON.parse(localStorage.getItem('xc-player')).id; try { return !!(await __game.NET.ghost(id, 'classic')); } catch (e) { return false; } });
 ok(ghost, "the posted ghost passes the course check");
+// stable: add a horse, switch back, and the first horse comes back as it was
+await page.evaluate(() => __game.setMode('menu'));
+const first = await page.evaluate(() => __game.cfg().name);
+await page.click('#bNewHorse'); await page.waitForFunction(() => __game.mode === 'custom', null, { timeout: 20000 });
+await page.fill('#name', 'Test Pony'); await page.click('#bCustBack'); await page.waitForTimeout(300);
+await page.click('#stable [data-i="0"]'); await page.waitForTimeout(3000);
+const back = await page.evaluate(() => [__game.cfg().name, document.querySelectorAll('#stable .chip:not(.add)').length, document.querySelector('#stable [data-i="1"]').textContent]);
+ok(back[0] === first && back[1] === 2 && back[2] === 'Test Pony', `stable keeps two horses and switches between them (${back.join(', ')})`);
 ok(errors.length === 0, 'no errors during the run ' + (errors[0] || ''));
 
 await browser.close();

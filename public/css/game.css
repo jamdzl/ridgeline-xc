@@ -133,3 +133,9 @@ kbd{font:700 13px 'Barlow Condensed',sans-serif;background:#e7ebe5;border-radius
 #anaChart .ax{font:500 11px Barlow,sans-serif;fill:#5d6a60}#anaChart .fx{font:700 10px Barlow,sans-serif;fill:#5d6a60}
 #anaTip{visibility:hidden;text-align:center;font-size:13px;font-weight:600;color:var(--ink);min-height:18px;font-variant-numeric:tabular-nums}
 #anaCall p{margin:6px 0 0;font-size:14px;line-height:1.4}#anaCall b{color:var(--forest)}
+
+/* stable */
+.stable{margin:6px 0 2px}.stable .chip{min-height:36px;padding:0 12px 0 8px;background:#fff}.stable .chip.on{border-color:var(--red)}
+.stable .chip i{width:14px;height:14px;border-radius:50%;border:3px solid;box-sizing:border-box;display:inline-block}
+.stable .chip.add{padding:0 12px;background:transparent;border:2px dashed #c9cfc6}
+#menuHorse{font-size:14px;color:#55625a;margin:4px 0}

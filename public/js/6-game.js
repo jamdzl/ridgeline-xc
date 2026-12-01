@@ -55,7 +55,7 @@ let building=false;
 function changeCourse(patch){if(building)return;Object.assign(courseSel,patch);try{localStorage.setItem('xc-course',JSON.stringify(courseSel))}catch(e){}
   building=true;$('#bRide').disabled=true;$('#cInfo').textContent='Building course…';
   setTimeout(()=>{loadCourse(courseSel);resetRide();ownGhost();building=false;$('#bRide').disabled=false;refreshMenu();renderBoard()},40)}
-function refreshMenu(){refreshCourseUI();renderQual();if(NET.kind==='crew'&&crew)NET.refresh(boardKey());else renderBoard();$('#rider').value=cfg.rider||'';$('#menuHorse').textContent='Riding: '+(cfg.name||'Your horse')+' · '+breed().n+' · '+COATS[cfg.coat].n+(cfg.pattern!=='solid'?' '+PATTERNS[cfg.pattern].toLowerCase():'');
+function refreshMenu(){refreshCourseUI();renderQual();if(NET.kind==='crew'&&crew)NET.refresh(boardKey());else renderBoard();$('#rider').value=cfg.rider||'';$('#menuHorse').textContent=stableLine();renderStable();
   $('#menuBest').textContent=best?'Personal best: '+fmtTotal(best.total)+(EV()?'':best.pen?' (incl. '+best.pen+' s penalties)':' clean'):'No best time yet — set one!'}
 function startRide(){audio();resetRide();anaSnapshot();setMode('count');ghost.root.visible=false}
 function pause(){setMode('pause')}function resume(){setMode(st.count>0?'count':'run')}
@@ -71,14 +71,14 @@ $('#bCust').onclick=$('#bCust2').onclick=()=>{resetRide();setMode('custom');buil
 $('#bCustBack').onclick=()=>{save();setMode('menu')};$('#bMenu2').onclick=$('#bQuit').onclick=()=>{resetRide();setMode('menu')};
 $('#bResume').onclick=resume;$('#bRestart').onclick=startRide;$('#bPause').onclick=pause;$('#bCam').onclick=cycleCam;$('#bGhost').onclick=toggleGhost;$('#bSnd').onclick=toggleSnd;
 $('#gears').innerHTML=GEARS.map(g=>'<span>'+g.n+'</span>').join('');
-function save(){try{localStorage.setItem('xc-horse-cfg',JSON.stringify(cfg))}catch(e){}}
+function save(){try{localStorage.setItem('xc-horse-cfg',JSON.stringify(cfg))}catch(e){}if(typeof stableSync==='function')stableSync()}
 let toastT=0,splitT=0;function toast(t,c){if(mode==='run'&&st.rpEv)st.rpEv.push(st.rpT,t,c||'#fff');const e=$('#toast');e.textContent=t;e.style.color=c||'#fff';e.classList.add('show');toastT=1.6}
 function split(t,c){const e=$('#split');e.textContent=t;e.style.color=c;e.classList.add('show');splitT=2}
 // customizer
 function chips(el,obj,key,sw){$(el).innerHTML=Object.entries(obj).map(([k,v])=>'<button class="chip'+(cfg[key]===k?' on':'')+'" data-k="'+k+'">'+(sw?'<i class="sw" style="background:'+sw(k)+'"></i>':'')+(Array.isArray(v)?v[0]:v.n||v)+'</button>').join('');
   $(el).onclick=e=>{const b=e.target.closest('button');if(!b)return;cfg[key]=b.dataset.k;upd()}}
 const BSTAT=[['Top speed',b=>(b.speed-13.8)/2.2],['Acceleration',b=>(b.accel-.85)/.6],['Jumping',b=>(b.jump-.86)/.3],['Agility',b=>(b.turn-.82)/.52],['Stamina',b=>((1.2-b.drain)/.65+(b.regen-.85)/.55)/2],['Power',b=>b.power]];
-function buildCust(){$('#name').value=cfg.name;
+function buildCust(){$('#name').value=cfg.name;renderStable();
   $('#cBreed').innerHTML=Object.entries(BREEDS).map(([k,v])=>'<button class="chip'+(cfg.breed===k?' on':'')+'" data-k="'+k+'">'+v.n+'</button>').join('');
   $('#breedBlurb').textContent=breed().blurb;
   $('#breedStats').innerHTML=BSTAT.map(([n,f])=>'<span>'+n+'</span><span class="bar"><i style="width:'+Math.round(12+88*clamp(f(breed().st),0,1))+'%"></i></span>').join('');
@@ -177,6 +177,7 @@ function ride(dt,steerIn){
 function finish(){const fx=Math.sin(st.yaw)*.3,fz=Math.cos(st.yaw)*.3;st.rec.push(+(st.x+fx).toFixed(2),+(groundAt(st.x,st.z)+st.jy).toFixed(2),+(st.z+fz).toFixed(2),+st.yaw.toFixed(3),+st.speed.toFixed(2),+st.jy.toFixed(2),+st.vy.toFixed(2));st.finished=true;st.splits[NF]=st.time+(EV()?0:st.pen);const sc=score(),total=sc.total;snd('win');
   let isBest=false;if(!best||total<best.total){isBest=true;best={total,time:st.time,pen:st.pen,splits:st.splits.slice(),rec:st.rec,dt:.05};try{localStorage.setItem(bestKey(),JSON.stringify(best))}catch(e){}
     if(!ghostSrc||ghostSrc.own)ownGhost()}
+  stableRide(EV()?st.jf===0:st.pen===0,LEN);
   rpKeep(isBest&&!!ghostSrc&&!!ghostSrc.own);
   postRun({total,time:st.time,pen:EV()?st.jf:st.pen,rec:st.rec,ev:EV()});
   toast(isBest?'New best!':'Finished!',isBest?'#9ef0a8':'#fff');

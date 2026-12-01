@@ -40,7 +40,8 @@
   <div class="card">
     <svg class="rosette" viewBox="0 0 64 64" aria-hidden="true"><g fill="#d7263d"><path d="M22 40 L14 62 L22 57 L27 63 L30 42Z"/><path d="M42 40 L50 62 L42 57 L37 63 L34 42Z"/></g><circle cx="32" cy="27" r="24" fill="#d7263d"/><circle cx="32" cy="27" r="17" fill="#fbfaf5"/><circle cx="32" cy="27" r="12" fill="#123a2a"/></svg>
     <h1>Ridgeline Cross-Country</h1>
-    <p id="menuHorse">Riding: Comet</p>
+    <div class="chips seg stable" id="stable" aria-label="Your stable"></div>
+    <p id="menuHorse">Comet</p>
     <p id="menuBest">No best time yet — set one!</p>
     <div class="course">
       <div class="chips seg" id="cScore"><button class="chip" data-s="speed">Speed</button><button class="chip" data-s="eventing">Eventing</button></div>
@@ -115,7 +116,7 @@
     <div class="grp"><span class="lab">Leg markings <span class="hint">(tap a leg to cycle)</span></span><div class="legs" id="cLegs"></div>
       <div class="chips" style="margin-top:8px" id="cLegP"></div></div>
     <div class="grp"><span class="lab">Mane &amp; tail</span><div class="chips" id="cHair"></div></div>
-    <div class="grp"><span class="lab">Make it unique</span><div class="chips"><button class="chip" id="bShuffle">Reshuffle patches</button><button class="chip" id="bRandom">Random horse</button></div></div>
+    <div class="grp"><span class="lab">Make it unique</span><div class="chips"><button class="chip" id="bShuffle">Reshuffle patches</button><button class="chip" id="bRandom">Random horse</button><button class="chip hide" id="bRetire">Retire</button></div></div>
   </div>
   <footer><button class="btn3" id="bCustBack">Back</button><button class="btn" id="bCustRide">Ride</button></footer>
 </div>
@@ -130,6 +131,7 @@
 <script src="js/7-online.js"></script>
 <script src="js/7a-analysis.js"></script>
 <script src="js/7r-replay.js"></script>
+<script src="js/7s-stable.js"></script>
 <script src="js/8-main.js"></script>
 </body>
 </html>
