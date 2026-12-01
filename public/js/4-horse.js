@@ -154,7 +154,10 @@ function SDF(x,y,z){if(SCULPT)return SDFs(x,y,z);let A=smin(gd(gT,x,y,z),gd(gN,x
 function SDFs(x,y,z){const q=WinvS([x,y,z]),lw=sstep(1.02,.86,q[1]),wn=wNeck(q),hq=sstep(-.42,-.62,q[2])*(1-lw)*sstep(.95,1.15,q[1]);
   const off=(SH.legT-1)*.035*lw+(SH.bulk-1)*.15*(1-lw)*(1-wn*.55)+(SH.hq-1)*.07*hq+((SH.crest||1)-1)*.04*wn*(1-wHead(q));
   return Math.max((hfD(q[0],q[1],q[2])-off)*SH.S,-y)}
-function tagAt(x,y,z){if(SCULPT){const q=WinvS([x,y,z]),v=hfL(q[0],q[1],q[2]);return tg(HPART[v]||'body',v>=11?v-11:v>=7?v-7:-1)}if(z>NOSZ)for(const n of NOS)if(Math.hypot(x-n[0],(y-n[1])*.67,z-n[2])<.03*SH.S)return tg('nostril');
+function tagAt(x,y,z){if(SCULPT){const q=WinvS([x,y,z]),v=hfL(q[0],q[1],q[2]);
+    // anything down at leg height belongs to the nearest leg (a few hoof-sole points sit just outside the labels)
+    if((HPART[v]||'body')==='body'&&q[1]<.3){let L=0,bd=1e9;for(let i=0;i<4;i++){const J=LEGJ0[i][2],d=Math.hypot(q[0]-J[0],q[2]-J[2]);if(d<bd){bd=d;L=i}}return tg(q[1]<.08?'hoof':'leg',L)}
+    return tg(HPART[v]||'body',v>=11?v-11:v>=7?v-7:-1)}if(z>NOSZ)for(const n of NOS)if(Math.hypot(x-n[0],(y-n[1])*.67,z-n[2])<.03*SH.S)return tg('nostril');
   let best=1e9,t=null;for(const p of PR){const d=pd(p,x,y,z);if(d<best){best=d;t=p.tag}}return t}
 // skin weights are decided in the base horse's coordinates (so breeds share one rig layout)
 function skinW(x,y,z,tag){const W=[],add=(b,w)=>{if(w>1e-3)W.push([b,w])},p=tag.part,L=tag.leg;
@@ -162,10 +165,12 @@ function skinW(x,y,z,tag){const W=[],add=(b,w)=>{if(w>1e-3)W.push([b,w])},p=tag.
   else if(p==='head'||p==='muzzle'||p==='nostril'){const w=sstep(KA.headZ[0],KA.headZ[1],z);add(2,w);add(1,1-w)}
   else if(p==='neck'){const t=clamp(((y-KA.nk0[0])*KA.nkD[0]+(z-KA.nk0[1])*KA.nkD[1])/KA.nkL,0,1),wN=sstep(0,.35,t),wH=sstep(.82,1.05,t)*.7;add(0,1-wN);add(1,wN*(1-wH));add(2,wN*wH)}
   else if(p==='tail'){const w=SCULPT?sstep(-.86,-.94,z):sstep(-.76,-.84,z);add(5,w);add(0,1-w)}
-  else if(L>=0){const J=LEGJ0[L],b=6+L*3,wf=sstep(J[2][1]+.025,J[2][1]-.025,y),wk=sstep(J[1][1]+.04,J[1][1]-.04,y)-wf,wh=1-wk-wf,wb=sstep(J[0][1]-.32,J[0][1]-.05,y)*wh;
+  else if(L>=0){const J=LEGJ0[L],b=6+L*3,wf=sstep(J[2][1]+.025,J[2][1]-.025,y),wk=sstep(J[1][1]+.04,J[1][1]-.04,y)-wf,wh=1-wk-wf;let wb=sstep(J[0][1]-.32,J[0][1]-.05,y);
+    // up where the leg joins the barrel, skin off the line of the leg (stifle fold, elbow, girth) stays with the body, so the belly never stretches
+    {const t=clamp((y-J[1][1])/(J[0][1]-J[1][1]),0,1),az=lerp(J[1][2],J[0][2],t);wb=Math.max(wb,sstep(.09,.17,Math.abs(z-az))*sstep(J[0][1]-.45,J[0][1]-.22,y))}wb*=wh;
     add(b+2,wf);add(b+1,wk);add(b,wh-wb);add(0,wb)}
   else{let rest=1;for(let i=0;i<4;i++){const J=LEGJ0[i][0];if(Math.abs(x)>.02&&Math.sign(x)!==Math.sign(J[0]))continue;
-      const w=(1-sstep(.1,.26,Math.abs(z-J[2])))*sstep(1.1,.88,y)*.85*(Math.abs(x)>.02?1:.5);if(w>0){add(6+i*3,w*rest);rest-=w*rest}}add(0,rest)}
+      const w=(1-sstep(.08,.2,Math.abs(z-J[2])))*sstep(1.06,.86,y)*(i<2?.45:.6)*sstep(.1,.17,Math.abs(x));if(w>0){add(6+i*3,w*rest);rest-=w*rest}}add(0,rest)}
   W.sort((a,b)=>b[1]-a[1]);W.length=Math.min(4,W.length);const s=W.reduce((a,b)=>a+b[1],0);return W.map(w=>[w[0],w[1]/s])}
 function buildHorseGeo(){const h=.02,bb=[1e9,1e9,1e9,-1e9,-1e9,-1e9];if(SCULPT){const S=SH.S;bb.splice(0,6,-.4*S*SH.wid,0,-1.02*S*SH.len,.4*S*SH.wid,2.36*S,1.42*S*SH.len*Math.max(1,SH.neckL))}else for(const g of GRP)for(let i=0;i<3;i++){bb[i]=Math.min(bb[i],g.bb[i]);bb[i+3]=Math.max(bb[i+3],g.bb[i+3])}
   const x0=bb[0]-.06,y0=-.02,z0=bb[2]-.06,nx=Math.ceil((bb[3]+.06-x0)/h)+1,ny=Math.ceil((bb[4]+.06-y0)/h)+1,nz=Math.ceil((bb[5]+.06-z0)/h)+1,N=nx*ny*nz,F=new Float32Array(N);
@@ -354,27 +359,32 @@ function tailHair(rig,dt,T){const G_=rig.tail,n=G_.length,seg=-G_[n-1].position.
   let C=rig.tc;if(!C||Math.hypot(C.p[0]-pin.x,C.p[1]-pin.y,C.p[2]-pin.z)>.4+30*dt){C=rig.tc={p:[],v:[]};
     for(let j=0;j<=m;j++){C.p.push(pin.x,pin.y-j*seg,pin.z);C.v.push(0,0,0)}}
   const P=C.p,V=C.v,W=windAt(T),steps=Math.min(10,Math.max(1,Math.ceil(dt/.005))),h=Math.min(dt,.06)/steps;
+  // how fast the dock itself is moving through the air: drives the flutter (never the hair's own jiggle, which would feed itself)
+  const P0=C.pin?C.pin.slice():[pin.x,pin.y,pin.z],idt=1/Math.max(dt,1e-3),PV=C.pin?[(pin.x-C.pin[0])*idt,(pin.y-C.pin[1])*idt,(pin.z-C.pin[2])*idt]:[0,0,0],pv=Math.hypot(PV[0],PV[2]);C.pin=[pin.x,pin.y,pin.z];C.sp=lerp(C.sp||0,Math.min(pv,20),1-Math.exp(-dt*4));
+  const fl=sstep(1,12,C.sp);
   G_[DOCK].getWorldQuaternion(_tq);const dd=_tw.copy(_tDN).applyQuaternion(_tq);   // direction the dock points
-  for(let s=0;s<steps;s++){const px=P[0],py=P[1],pz=P[2];P[0]=pin.x;P[1]=pin.y;P[2]=pin.z;
-    if(s===0){V[0]=(P[0]-px)/h;V[1]=(P[1]-py)/h;V[2]=(P[2]-pz)/h}
+  // the hair's natural shape: carrying on from the dock, curving to hang straight down. Each point is drawn toward
+  // that shape (a fixed target, so the spring can't pump energy in), stiffest near the dock.
+  const R=C.r||(C.r=new Float32Array(3*(m+1)));R[0]=pin.x;R[1]=pin.y;R[2]=pin.z;
+  for(let j=1;j<=m;j++){const w=sstep(0,1,j/m)*.85+.1;let ux=dd.x*(1-w),uy=dd.y*(1-w)-w,uz=dd.z*(1-w);const L=Math.hypot(ux,uy,uz)||1;
+    R[j*3]=R[j*3-3]+ux/L*seg;R[j*3+1]=R[j*3-2]+uy/L*seg;R[j*3+2]=R[j*3-1]+uz/L*seg}
+  for(let s=0;s<steps;s++){const e=(s+1)/steps;P[0]=P0[0]+(pin.x-P0[0])*e;P[1]=P0[1]+(pin.y-P0[1])*e;P[2]=P0[2]+(pin.z-P0[2])*e;   // the dock moves smoothly through the sub-stepsV[0]=PV[0];V[1]=PV[1];V[2]=PV[2];
     const O=P.slice();
-    {let ux=dd.x,uy=dd.y,uz=dd.z;for(let j=1;j<=m;j++){const a=(j-1)*3,i=j*3,kb=lerp(160,8,(j-1)/(m-1));
-      V[i]+=(P[a]+ux*seg-P[i])*kb*h;V[i+1]+=(P[a+1]+uy*seg-P[i+1])*kb*h;V[i+2]+=(P[a+2]+uz*seg-P[i+2])*kb*h;
-      const dx=P[i]-P[a],dy=P[i+1]-P[a+1],dz=P[i+2]-P[a+2],L=Math.hypot(dx,dy,dz)||1;ux=dx/L;uy=dy/L;uz=dz/L}}
-    for(let j=1;j<=m;j++){const f=j/m,kd=lerp(.5,1.05,f),i=j*3,fl=.35+.65*Math.min(1,Math.hypot(V[i],V[i+2])/8);
-      // a little turbulence in the air around the hair, livelier the faster it's moving
-      const tx=W[0]+Math.sin(T*7.3+j*1.7)*1.6*fl,ty=Math.sin(T*5.1+j*2.3)*1.1*fl,tz=W[2]+Math.sin(T*6.1+j*1.1)*1.6*fl;
-      V[i]+=kd*(tx-V[i])*h;V[i+1]+=(-9.8+kd*(ty-V[i+1]))*h;V[i+2]+=kd*(tz-V[i+2])*h;
+    for(let j=1;j<=m;j++){const f=j/m,kd=lerp(.55,1.0,f),i=j*3,ks=lerp(26,2.5,f),pa=i-3;
+      const tx=W[0]+Math.sin(T*6.3+j*1.7)*.7*fl,ty=Math.sin(T*4.7+j*2.3)*.4*fl,tz=W[2]+Math.sin(T*5.6+j*1.1)*.7*fl;
+      V[i]+=(kd*(tx-V[i])+ks*(R[i]-P[i])-9*(V[i]-V[pa]))*h;
+      V[i+1]+=(-9.8+kd*(ty-V[i+1])+ks*(R[i+1]-P[i+1])-9*(V[i+1]-V[pa+1]))*h;
+      V[i+2]+=(kd*(tz-V[i+2])+ks*(R[i+2]-P[i+2])-9*(V[i+2]-V[pa+2]))*h;
       P[i]+=V[i]*h;P[i+1]+=V[i+1]*h;P[i+2]+=V[i+2]*h}
     for(let j=0;j<m;j++){const a=j*3,b=a+3;   // hold each segment's length
       let dx=P[b]-P[a],dy=P[b+1]-P[a+1],dz=P[b+2]-P[a+2];const L=Math.hypot(dx,dy,dz)||1;P[b]=P[a]+dx/L*seg;P[b+1]=P[a+1]+dy/L*seg;P[b+2]=P[a+2]+dz/L*seg}
-    for(let j=1;j<=m;j++){const i=j*3;V[i]=(P[i]-O[i])/h*.998;V[i+1]=(P[i+1]-O[i+1])/h*.998;V[i+2]=(P[i+2]-O[i+2])/h*.998;const sp=Math.hypot(V[i],V[i+1],V[i+2]);if(sp>30){V[i]*=30/sp;V[i+1]*=30/sp;V[i+2]*=30/sp}}}
+    for(let j=1;j<=m;j++){const i=j*3;for(let c=0;c<3;c++)V[i+c]=(P[i+c]-O[i+c])/h;const sp=Math.hypot(V[i],V[i+1],V[i+2]);if(sp>30){V[i]*=30/sp;V[i+1]*=30/sp;V[i+2]*=30/sp}}}
   // turn the chain back into rotations, each in its parent's frame
   for(let j=0;j<m;j++){const g=G_[DOCK+1+j],a=j*3;_tv.set(P[a+3]-P[a],P[a+4]-P[a+1],P[a+5]-P[a+2]).normalize().applyQuaternion(_tq2.copy(_tq).invert());
     g.quaternion.setFromUnitVectors(_tDN,_tv);_tq.multiply(g.quaternion)}}
 // jump poses through the flight: [u, hip, knee, fetlock]
 const JF=[[0,-.75,1.45,.65],[.18,-1.15,2.2,.95],[.55,-1.15,2.25,.95],[.8,-.75,.9,.35],[1,-.42,.12,-.05]],
-  JH=[[0,.8,.18,.4],[.25,.45,-.45,.55],[.5,-.05,-1.15,.7],[.72,-.12,-1.2,.65],[1,-.2,-.4,.2]];
+  JH=[[0,.72,.6,.5],[.3,.62,.5,.5],[.52,.2,-.4,.6],[.75,-.08,-1.1,.65],[1,-.2,-.4,.2]];
 function animHorse(rig,dt,s,onStep){// s:{speed,air,vy,v0,time,rear,stumble,idle,steer}
   const g=gp(s.speed,rig.B&&rig.B.gt==='iceland'?GT_ICE:GT),Bs=(rig.B&&rig.B.st)||{},KN=Bs.knee||1;rig.phase+=g.f*(Bs.stride||1)*dt;const T=s.time;
   const air=rig.airB=lerp(rig.airB||0,s.air?1:0,1-Math.exp(-dt*14)),k=clamp(s.vy/(s.v0||7),-1,1),kk=(k+1)/2;

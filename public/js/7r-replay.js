@@ -98,7 +98,7 @@ $('#rpRate').onclick=()=>{RP.ri=(RP.ri+1)%RP_RATES.length;rpUI()};
 $('#rpCam').onclick=rpCycleCam;$('#rpPhoto').onclick=photoStart;$('#rpDone').onclick=rpStop;
 $('#rpScrub').oninput=e=>rpSeek(e.target.value/1000*RP.dur);
 $('#bReplay').onclick=rpStart;$('#bPhoto').onclick=photoStart;
-$('#phLens').onclick=e=>{const b=e.target.closest('button');if(!b)return;const l=+b.dataset.l;PH.r=clamp(PH.r*l/PH.lens,2.5,150);PH.lens=l;photoUI()};
+$('#phLens').onclick=e=>{const b=e.target.closest('button');if(!b)return;const l=+b.dataset.l;PH.lens=l;photoUI()};   // a real zoom: the camera stays put, only the field of view changes
 $('#phLook').onclick=e=>{const b=e.target.closest('button');if(!b)return;PH.look=+b.dataset.k;photoUI()};
 $('#phCap').onclick=()=>{PH.cap=!PH.cap;photoUI()};$('#phSnap').onclick=photoSnap;$('#phBack').onclick=photoEnd;
 // saving: inside the Claude app the page asks the viewer through its downloads capability; elsewhere a normal download link
