@@ -5,6 +5,8 @@ import { chromium } from 'playwright';
 const URL = process.env.XC_URL || 'http://localhost:8788/';
 const KEY = process.env.CREW_KEY || 'dev-crew-key';
 let failed = 0;
+// poll with evaluate: waitForFunction's polling is blocked by the site's CSP (no eval)
+const waitMode = async (m, ms = 20000) => { for (let t = 0; t < ms; t += 250) { if (await page.evaluate(() => window.__game && __game.mode).catch(() => null) === m) return true; await page.waitForTimeout(250); } return false; };
 const ok = (cond, msg) => { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!cond) failed++; };
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -32,7 +34,7 @@ ok(lap.finished && lap.next === lap.nf, `autopilot finishes the Classic course (
 ok(lap.time > 60 && lap.time < 400, 'lap time is plausible');
 
 // replay: the lap was recorded, plays back from the results screen, and photo mode takes a picture
-await page.waitForFunction(() => __game.mode === 'done', null, { timeout: 10000 }).catch(() => {});
+await waitMode('done', 10000);
 await page.click('#bReplay');
 const rp0 = await page.evaluate(() => ({ mode: __game.mode, dur: __game.RP.dur, x: __game.st.x }));
 await page.evaluate(() => __game.rpSeek(40)); await page.waitForTimeout(600);
@@ -106,7 +108,7 @@ ok(ghost, "the posted ghost passes the course check");
 // stable: add a horse, switch back, and the first horse comes back as it was
 await page.evaluate(() => __game.setMode('menu'));
 const first = await page.evaluate(() => __game.cfg().name);
-await page.click('#bNewHorse'); await page.waitForFunction(() => __game.mode === 'custom', null, { timeout: 20000 });
+await page.click('#bNewHorse'); await waitMode('custom');
 await page.fill('#name', 'Test Pony'); await page.click('#bCustBack'); await page.waitForTimeout(300);
 await page.click('#stable [data-i="0"]'); await page.waitForTimeout(3000);
 const back = await page.evaluate(() => [__game.cfg().name, document.querySelectorAll('#stable .chip:not(.add)').length, document.querySelector('#stable [data-i="1"]').textContent]);
