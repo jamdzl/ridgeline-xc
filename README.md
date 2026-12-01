@@ -33,6 +33,9 @@ The repository deploys as a Cloudflare **Worker with static assets**: `wrangler.
    Bindings live in this file rather than the dashboard, because each deploy applies the file.
 4. **Set the crew key**: the Worker → Settings → Variables and Secrets → Add → type **Secret**, name **`CREW_KEY`**,
    value: a long random phrase. Secrets are kept across deploys.
+   Use the top-level **Variables and Secrets** section, not the one under *Build* (build variables never reach the
+   running site), and choose **Deploy** rather than only saving a version. If the game says
+   "no CREW_KEY secret is set", one of those two is the cause.
 5. **Make your crew**: open the site → Leaderboard → *Join or set up a crew* → *Set up a new crew*.
    The server address is filled in; enter the same crew key and a crew name, then *Check and save*.
    Copy the **invite link** and send it to family and friends — opening it joins them.
