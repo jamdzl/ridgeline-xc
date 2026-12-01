@@ -94,7 +94,10 @@ kbd{font:700 13px 'Barlow Condensed',sans-serif;background:#e7ebe5;border-radius
 #tL{left:18px;bottom:90px}#tR{left:100px;bottom:90px}
 #tU{right:24px;bottom:220px;width:60px;height:60px}#tD{right:24px;bottom:150px;width:60px;height:60px}
 #tJ{right:96px;bottom:110px;width:96px;height:96px;font-size:18px;background:rgba(215,38,61,.55)}
-@media (pointer:coarse){.bl{bottom:214px}#hudBtns{top:170px;bottom:auto;flex-direction:column}}
+@media (pointer:coarse){#jbar{top:calc(50% + 34px);bottom:auto}.bl{bottom:214px}#hudBtns{top:170px;bottom:auto;flex-direction:column}}
+@media (pointer:coarse) and (max-height:520px){#tL{left:16px;bottom:16px}#tR{left:96px;bottom:16px}#tJ{right:16px;bottom:16px;width:88px;height:88px}
+  #tU{right:116px;bottom:76px}#tD{right:116px;bottom:12px}.bl{left:50%;transform:translateX(-50%);bottom:10px}#stamWrap{width:220px}
+  #hudBtns{top:100px;left:max(12px,env(safe-area-inset-left));right:auto;bottom:auto;flex-direction:column}#map{width:96px;height:96px}#jbar{top:auto;bottom:96px}}
 @media (max-width:600px){#map{width:100px;height:100px}.tc{top:66px;left:max(14px,env(safe-area-inset-left));transform:none;text-align:left}#arrow{margin:2px 0 0;width:44px;height:44px}#time{font-size:34px}#gears span{font-size:13px;padding:4px 6px}#hudBtns{top:122px}#toast{font-size:26px}}
 /* customizer */
 #cust{position:fixed;right:0;top:0;bottom:0;width:min(380px,100%);background:var(--paper);box-shadow:-10px 0 40px rgba(0,0,0,.25);display:flex;flex-direction:column}
@@ -110,6 +113,8 @@ kbd{font:700 13px 'Barlow Condensed',sans-serif;background:#e7ebe5;border-radius
 .chip.on{border-color:var(--red);background:#fff}
 .sw{width:18px;height:18px;border-radius:50%;border:1px solid rgba(0,0,0,.25);flex:none}
 #name{width:100%;font:600 16px Barlow;padding:10px 12px;border-radius:10px;border:2px solid #d5dbd2;background:#fff;color:var(--ink)}
+.stats{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:center;font-size:13px;font-weight:600;color:var(--forest);margin-top:6px}
+.stats .bar{height:8px;border-radius:4px;background:#e3e7e0;overflow:hidden}.stats .bar i{display:block;height:100%;background:var(--red);border-radius:4px;transition:width .3s}
 .legs{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .legs button{background:#eef1ec;color:var(--ink);font-weight:600;text-align:left;font-size:14px;padding:4px 12px;line-height:1.2}
 .legs button small{display:block;color:var(--red);font-weight:700}
@@ -193,6 +198,7 @@ kbd{font:700 13px 'Barlow Condensed',sans-serif;background:#e7ebe5;border-radius
 <div id="cust" class="hide">
   <header><h2>Your horse</h2><p class="hint" style="margin:4px 0 0">Drag the scene to look around.</p></header>
   <div class="body">
+    <div class="grp"><span class="lab">Breed</span><div class="chips" id="cBreed"></div><p class="hint" id="breedBlurb"></p><div class="stats" id="breedStats"></div></div>
     <div class="grp"><label for="name">Name</label><input id="name" maxlength="20" autocomplete="off"></div>
     <div class="grp"><span class="lab">Coat colour</span><div class="chips" id="cCoat"></div></div>
     <div class="grp"><span class="lab">Pattern</span><div class="chips" id="cPat"></div></div>
@@ -489,15 +495,12 @@ const FACES={none:'None',star:'Star',snip:'Snip',stripe:'Stripe',blaze:'Blaze',b
 const HAIRS={auto:['Match coat',null],black:['Black','#141110'],flaxen:['Flaxen','#e9d6a0'],silver:['Silver','#dcdcd6'],red:['Red','#8a4220'],white:['White','#f4f1ea']};
 const LEGLV=['Plain','Coronet','Sock','Stocking'],LEGN=['Left fore','Right fore','Left hind','Right hind'];
 const WHITE=new THREE.Color('#f3f0e8'),HOOF_D=new THREE.Color('#3b342d'),HOOF_L=new THREE.Color('#cdb68f');
-const DEF={name:'Comet',coat:'bay',pattern:'solid',face:'blaze',legs:[2,0,2,1],hair:'auto',seed:3};
+const DEF={breed:'thoroughbred',name:'Comet',coat:'bay',pattern:'solid',face:'blaze',legs:[2,0,2,1],hair:'auto',seed:3};
 
 /* ---------- horse: sculpted as a smooth distance field, meshed once (surface nets), skinned to a bone rig ---------- */
 const GRP=[],PR=[];
 function grp(k){const g={k,P:[],bb:[1e9,1e9,1e9,-1e9,-1e9,-1e9]};GRP.push(g);return g}
 function addP(g,p){g.P.push(p);PR.push(p);for(let i=0;i<3;i++){g.bb[i]=Math.min(g.bb[i],p.lo[i]);g.bb[i+3]=Math.max(g.bb[i+3],p.hi[i])}}
-function E(g,tag,c,r){addP(g,{t:0,tag,c,r,lo:[c[0]-r[0],c[1]-r[1],c[2]-r[2]],hi:[c[0]+r[0],c[1]+r[1],c[2]+r[2]]})}
-function C(g,tag,a,b,r1,r2,sx=1){const R=Math.max(r1,r2),ba=[b[0]-a[0],b[1]-a[1],b[2]-a[2]];
-  addP(g,{t:1,tag,a,b,r1,r2,sx,ba,bb2:ba[0]**2+ba[1]**2+ba[2]**2,lo:[0,1,2].map(i=>Math.min(a[i],b[i])-R),hi:[0,1,2].map(i=>Math.max(a[i],b[i])+R)})}
 function pd(p,x,y,z){
   if(p.t===0){const r=p.r,px=(x-p.c[0])/r[0],py=(y-p.c[1])/r[1],pz=(z-p.c[2])/r[2],k0=Math.sqrt(px*px+py*py+pz*pz),
     k1=Math.sqrt((px/r[0])**2+(py/r[1])**2+(pz/r[2])**2);return k1<1e-9?-Math.min(r[0],r[1],r[2]):k0*(k0-1)/k1}
@@ -507,49 +510,98 @@ const smin=(a,b,k)=>{const h=Math.max(k-Math.abs(a-b),0)/k;return Math.min(a,b)-
 function gd(g,x,y,z){const b=g.bb,dx=Math.max(b[0]-x,0,x-b[3]),dy=Math.max(b[1]-y,0,y-b[4]),dz=Math.max(b[2]-z,0,z-b[5]),o=Math.sqrt(dx*dx+dy*dy+dz*dz);
   if(o>.16)return o;let d=1e9;for(const p of g.P)d=smin(d,pd(p,x,y,z),g.k);return d}
 const tg=(part,leg=-1)=>({part,leg});
-// anatomy (metres; z forward, y up, ground at 0, withers ~1.62)
-const gT=grp(.13),gN=grp(.09),gH=grp(.06),gE0=grp(.02),gE1=grp(.02),gTl=grp(.04),gL=[0,1,2,3].map(()=>grp(.045));
-{const b=tg('body');
- E(gT,b,[0,1.28,0],[.3,.36,.62]);E(gT,b,[0,1.25,.47],[.27,.37,.34]);E(gT,b,[0,1.1,.61],[.19,.2,.17]);
- E(gT,b,[0,1.5,.4],[.12,.15,.3]);E(gT,b,[0,1.45,-.12],[.22,.14,.48]);E(gT,b,[0,1.39,-.55],[.3,.29,.35]);
- E(gT,b,[0,1.21,-.7],[.26,.3,.22]);E(gT,b,[0,1.04,-.02],[.26,.21,.5]);
- for(const s of[-1,1])E(gT,b,[s*.13,1.3,.47],[.13,.3,.17]); // shoulders
- const n=tg('neck');C(gN,n,[0,1.3,.55],[0,1.9,.95],.27,.115,.62);C(gN,n,[0,1.58,.44],[0,2.0,.88],.11,.072,.55);
- const h=tg('head'),m=tg('muzzle');
- C(gH,h,[0,1.99,1.0],[0,1.62,1.46],.112,.08,.74);E(gH,h,[0,1.86,1.0],[.1,.125,.12]);E(gH,h,[0,1.965,1.085],[.098,.075,.1]);
- C(gH,h,[0,1.79,1.05],[0,1.555,1.39],.085,.062,.82);
- E(gH,m,[0,1.575,1.47],[.068,.088,.092]);E(gH,m,[0,1.51,1.425],[.05,.042,.068]);
- C(gE0,tg('ear'),[.058,2.05,.99],[.085,2.24,.962],.036,.01,.75);C(gE1,tg('ear'),[-.058,2.05,.99],[-.085,2.24,.962],.036,.01,.75);
- C(gTl,tg('tail'),[0,1.6,-.74],[0,1.47,-.92],.068,.045);
- [0,1,2,3].forEach(i=>{const s=i%2?-1:1,g=gL[i],L=tg('leg',i),hf=tg('hoof',i);
-  if(i<2){const x=s*.17;E(g,L,[x,1.0,.47],[.085,.1,.1]);C(g,L,[x,1.05,.53],[x,.56,.545],.1,.06);E(g,L,[x,.86,.535],[.074,.17,.088]);
-    E(g,L,[x,.53,.55],[.057,.07,.062]);C(g,L,[x,.5,.548],[x,.19,.537],.047,.042);E(g,L,[x,.165,.533],[.052,.058,.062]);
-    C(g,L,[x,.16,.536],[x,.078,.57],.041,.045);C(g,hf,[x,.07,.578],[x,.02,.6],.054,.07)}
-  else{const x=s*.18;E(g,L,[x*.92,1.12,-.55],[.13,.25,.2]);C(g,L,[x,1.02,-.6],[x,.6,-.7],.095,.052);E(g,L,[x,.86,-.655],[.075,.14,.09]);
-    E(g,L,[x,.575,-.708],[.05,.062,.06]);E(g,L,[x,.6,-.748],[.026,.04,.026]);C(g,L,[x,.55,-.708],[x,.19,-.702],.047,.043);
-    E(g,L,[x,.165,-.7],[.052,.058,.062]);C(g,L,[x,.16,-.7],[x,.078,-.672],.041,.045);C(g,hf,[x,.07,-.668],[x,.02,-.648],.053,.067)}})}
-const NOS=[[.043,1.588,1.548],[-.043,1.588,1.548]];
+
+/* ---------- breeds: a shape profile (morphs the base horse) + riding stats ---------- */
+const BREEDS={
+  thoroughbred:{n:'Thoroughbred',blurb:'Tall, leggy racehorse: the fastest flat-out and the best jumper, with a long, ground-eating stride.',
+    sh:{S:1.02,leg:1.09,len:1.03,wid:.9,bulk:.93,legT:.9,hq:.96,neckL:1.06,headL:1.03},
+    st:{speed:15.8,accel:1,jump:1.12,turn:1,drain:.95,regen:1,power:.3,stride:.88,bob:1,knee:1}},
+  quarter:{n:'Quarter Horse',blurb:'Compact sprinter with powerful hindquarters: explosive acceleration and the sharpest turns, but tires sooner at a gallop.',
+    sh:{S:.98,leg:.95,len:.95,wid:1.06,bulk:1.06,legT:1.05,hq:1.22,neckL:.9,headL:.96},
+    st:{speed:15.2,accel:1.4,jump:.97,turn:1.3,drain:1.15,regen:1.05,power:.55,stride:1.05,bob:1,knee:1}},
+  mustang:{n:'Mustang',blurb:'Small, tough and sure-footed: great stamina and quick to recover, nimble on turns.',
+    sh:{S:.92,leg:.97,len:.94,wid:1,bulk:1.02,legT:1.04,hq:1.06,neckL:.96,headL:.99},maneK:1.3,tailK:1.1,
+    st:{speed:14.8,accel:1.15,jump:1,turn:1.15,drain:.72,regen:1.3,power:.5,stride:1.06,bob:1.05,knee:1.05}},
+  arabian:{n:'Arabian',blurb:'Fine-boned desert horse with a dished face and high tail: the most stamina of all, and a springy, bouncy way of going.',
+    sh:{S:.96,leg:1.02,len:.96,wid:.88,bulk:.9,legT:.88,hq:.95,neckL:1.03,headL:.9,dish:1},tailHigh:.5,
+    st:{speed:15,accel:1.05,jump:1.02,turn:1.12,drain:.6,regen:1.35,power:.35,stride:1,bob:1.7,knee:1.15}},
+  friesian:{n:'Friesian',blurb:'Big, powerful and dramatic: feathered hooves, a long flowing mane and high knee action. Keeps its speed uphill, through water and after a bump.',
+    sh:{S:1.03,leg:.98,len:1.02,wid:1.14,bulk:1.14,legT:1.2,hq:1.1,neckL:1.04,headL:1.03,crest:1.35},maneK:1.9,tailK:1.18,feather:1,
+    st:{speed:14.2,accel:.95,jump:.92,turn:.9,drain:1,regen:.95,power:.9,stride:.95,bob:1.1,knee:1.5}}};
+let cfg=Object.assign({},DEF);try{const s=JSON.parse(localStorage.getItem('xc-horse-cfg'));if(s&&COATS[s.coat])cfg=Object.assign({},DEF,s)}catch(e){}
+if(!BREEDS[cfg.breed])cfg.breed='thoroughbred';
+const breed=()=>BREEDS[cfg.breed]||BREEDS.thoroughbred;
+// base horse space -> breed space. region: 'b' body/legs/tail, 'n' neck, 'h' head
+const LEG_Y=1.02,NECK0=[0,1.3,.55],POLL=[0,1.98,.98];let SH=BREEDS.thoroughbred.sh;
+function Wp(p,rg){let x=p[0],y=p[1],z=p[2];
+  if(rg!=='b'){const k=SH.neckL;let q=[NECK0[0]+(x-NECK0[0])*k,NECK0[1]+(y-NECK0[1])*k,NECK0[2]+(z-NECK0[2])*k];
+    if(rg==='h'){const pl=[NECK0[0]+(POLL[0]-NECK0[0])*k,NECK0[1]+(POLL[1]-NECK0[1])*k,NECK0[2]+(POLL[2]-NECK0[2])*k],h=SH.headL;
+      q=[pl[0]+(x-POLL[0])*h,pl[1]+(y-POLL[1])*h,pl[2]+(z-POLL[2])*h]}x=q[0];y=q[1];z=q[2]}
+  const xs=rg==='b'?SH.wid:rg==='n'?Math.sqrt(SH.wid):1,yy=y<=LEG_Y?y*SH.leg:LEG_Y*SH.leg+(y-LEG_Y);
+  return[x*xs*SH.S,yy*SH.S,z*SH.len*SH.S]}
+function Winv(p,rg){let x=p[0]/SH.S,y=p[1]/SH.S,z=p[2]/SH.S/SH.len;const xs=rg==='b'?SH.wid:rg==='n'?Math.sqrt(SH.wid):1;x/=xs;
+  y=y<=LEG_Y*SH.leg?y/SH.leg:y-LEG_Y*SH.leg+LEG_Y;
+  if(rg!=='b'){const k=SH.neckL;if(rg==='h'){const pl=[NECK0[0]+(POLL[0]-NECK0[0])*k,NECK0[1]+(POLL[1]-NECK0[1])*k,NECK0[2]+(POLL[2]-NECK0[2])*k],h=SH.headL;
+      x=POLL[0]+(x-pl[0])/h;y=POLL[1]+(y-pl[1])/h;z=POLL[2]+(z-pl[2])/h}else{x=NECK0[0]+(x-NECK0[0])/k;y=NECK0[1]+(y-NECK0[1])/k;z=NECK0[2]+(z-NECK0[2])/k}}
+  return[x,y,z]}
+const regionOf=part=>part==='head'||part==='muzzle'||part==='ear'||part==='nostril'?'h':part==='neck'?'n':'b';
+// radius scale per role: x (side-to-side), y, z
+function rk(role,rg,yc){const s=SH,S=s.S;let kx=1,ky=1,kz=1;
+  if(rg==='h'){kx=ky=kz=s.headL}else if(rg==='n'){kx=ky=kz=s.bulk*(role==='crest'?(s.crest||1):1);kx*=Math.sqrt(s.wid)}
+  else if(role==='leg'){kx=kz=s.legT;ky=yc<LEG_Y?s.leg:1}
+  else{kx=s.wid*s.bulk;ky=s.bulk;kz=s.bulk*s.len;if(role==='hq'){kx*=s.hq;ky*=s.hq;kz*=s.hq}}
+  return[kx*S,ky*S,kz*S]}
+let gT,gN,gH,gE0,gE1,gTl,gL,NOS,NOSZ,BW,LEGJ,MANE,EYES,FORELOCK,TAILROOT,FEATHER=[];
+function defineAnatomy(B){SH=B.sh;GRP.length=0;PR.length=0;
+  gT=grp(.13);gN=grp(.09);gH=grp(.06);gE0=grp(.02);gE1=grp(.02);gTl=grp(.04);gL=[0,1,2,3].map(()=>grp(.045));
+  const E=(g,tag,c,r,role)=>{const rg=regionOf(tag.part),k=rk(role||tag.part,rg,c[1]),cc=Wp(c,rg),rr=[r[0]*k[0],r[1]*k[1],r[2]*k[2]];
+    addP(g,{t:0,tag,c:cc,r:rr,lo:[cc[0]-rr[0],cc[1]-rr[1],cc[2]-rr[2]],hi:[cc[0]+rr[0],cc[1]+rr[1],cc[2]+rr[2]]})};
+  const C=(g,tag,a,b,r1,r2,sx=1,role)=>{const rg=regionOf(tag.part),k=rk(role||tag.part,rg,(a[1]+b[1])/2),kr=(k[0]+k[2])/2,
+    A=Wp(a,rg),Bb=Wp(b,rg),R1=r1*kr,R2=r2*kr,R=Math.max(R1,R2),ba=[Bb[0]-A[0],Bb[1]-A[1],Bb[2]-A[2]];
+    addP(g,{t:1,tag,a:A,b:Bb,r1:R1,r2:R2,sx:sx*k[0]/kr,ba,bb2:ba[0]**2+ba[1]**2+ba[2]**2,lo:[0,1,2].map(i=>Math.min(A[i],Bb[i])-R),hi:[0,1,2].map(i=>Math.max(A[i],Bb[i])+R)})};
+  const b=tg('body');
+  E(gT,b,[0,1.28,0],[.3,.36,.62]);E(gT,b,[0,1.25,.47],[.27,.37,.34]);E(gT,b,[0,1.1,.61],[.19,.2,.17]);
+  E(gT,b,[0,1.5,.4],[.12,.15,.3]);E(gT,b,[0,1.45,-.12],[.22,.14,.48]);E(gT,b,[0,1.39,-.55],[.3,.29,.35],'hq');
+  E(gT,b,[0,1.21,-.7],[.26,.3,.22],'hq');E(gT,b,[0,1.04,-.02],[.26,.21,.5]);
+  for(const s of[-1,1])E(gT,b,[s*.13,1.3,.47],[.13,.3,.17]); // shoulders
+  const n=tg('neck');C(gN,n,[0,1.3,.55],[0,1.9,.95],.27,.115,.62);C(gN,n,[0,1.58,.44],[0,2.0,.88],.11,.072,.55,'crest');
+  const h=tg('head'),m=tg('muzzle'),dish=(SH.dish||0)*1.6;
+  C(gH,h,[0,1.99,1.0],[0,1.62,1.46],.112,.08-.016*dish,.74);E(gH,h,[0,1.86,1.0],[.1,.125,.12]);E(gH,h,[0,1.965,1.085],[.098+.012*dish,.075+.014*dish,.1+.012*dish]);
+  C(gH,h,[0,1.79,1.05],[0,1.555,1.39],.085,.062-.008*dish,.82);
+  E(gH,m,[0,1.575,1.47],[.068*(1-.1*dish),.088*(1-.12*dish),.092*(1-.1*dish)]);E(gH,m,[0,1.51,1.425],[.05,.042,.068*(1-.1*dish)]);
+  C(gE0,tg('ear'),[.058,2.05,.99],[.085,2.24,.962],.036,.01,.75);C(gE1,tg('ear'),[-.058,2.05,.99],[-.085,2.24,.962],.036,.01,.75);
+  C(gTl,tg('tail'),[0,1.6,-.74],[0,1.47,-.92],.068,.045);
+  [0,1,2,3].forEach(i=>{const s=i%2?-1:1,g=gL[i],L=tg('leg',i),hf=tg('hoof',i);
+   if(i<2){const x=s*.17;E(g,L,[x,1.0,.47],[.085,.1,.1]);C(g,L,[x,1.05,.53],[x,.56,.545],.1,.06);E(g,L,[x,.86,.535],[.074,.17,.088]);
+     E(g,L,[x,.53,.55],[.057,.07,.062]);C(g,L,[x,.5,.548],[x,.19,.537],.047,.042);E(g,L,[x,.165,.533],[.052,.058,.062]);
+     C(g,L,[x,.16,.536],[x,.078,.57],.041,.045);C(g,hf,[x,.07,.578],[x,.02,.6],.054,.07)}
+   else{const x=s*.18;E(g,L,[x*.92,1.12,-.55],[.13,.25,.2],'hq');C(g,L,[x,1.02,-.6],[x,.6,-.7],.095,.052);E(g,L,[x,.86,-.655],[.075,.14,.09],'hq');
+     E(g,L,[x,.575,-.708],[.05,.062,.06]);E(g,L,[x,.6,-.748],[.026,.04,.026]);C(g,L,[x,.55,-.708],[x,.19,-.702],.047,.043);
+     E(g,L,[x,.165,-.7],[.052,.058,.062]);C(g,L,[x,.16,-.7],[x,.078,-.672],.041,.045);C(g,hf,[x,.07,-.668],[x,.02,-.648],.053,.067)}});
+  NOS=[[.043,1.588,1.548],[-.043,1.588,1.548]].map(p=>Wp(p,'h'));NOSZ=NOS[0][2]-.25*SH.S;
+  const BW0={body:[0,1.2,0],neck:[0,1.42,.6],head:[0,1.98,.98],ear0:[.06,2.06,.99],ear1:[-.06,2.06,.99],tail:[0,1.6,-.74]};
+  BW={body:Wp(BW0.body,'b'),neck:Wp(BW0.neck,'n'),head:Wp(BW0.head,'h'),ear0:Wp(BW0.ear0,'h'),ear1:Wp(BW0.ear1,'h'),tail:Wp(BW0.tail,'b')};
+  LEGJ=LEGJ0.map(J=>J.map(p=>Wp(p,'b')))}
+const LEGJ0=[0,1,2,3].map(i=>{const s=i%2?-1:1;return i<2?[[s*.17,1.12,.52],[s*.17,.53,.55],[s*.17,.165,.535]]:[[s*.18,1.22,-.56],[s*.18,.57,-.708],[s*.18,.165,-.7]]});
 function SDF(x,y,z){let A=smin(gd(gT,x,y,z),gd(gN,x,y,z),.12);
   let h=gd(gH,x,y,z);h=smin(h,gd(gE0,x,y,z),.035);h=smin(h,gd(gE1,x,y,z),.035);A=smin(A,h,.08);A=smin(A,gd(gTl,x,y,z),.05);
   const L=smin(smin(A,gd(gL[0],x,y,z),.1),gd(gL[2],x,y,z),.12),R=smin(smin(A,gd(gL[1],x,y,z),.1),gd(gL[3],x,y,z),.12);
-  let d=Math.max(Math.min(L,R),-y);
-  return d}
-function tagAt(x,y,z){if(z>1.3)for(const n of NOS)if(Math.hypot(x-n[0],(y-n[1])*.67,z-n[2])<.03)return tg('nostril');
+  return Math.max(Math.min(L,R),-y)}
+function tagAt(x,y,z){if(z>NOSZ)for(const n of NOS)if(Math.hypot(x-n[0],(y-n[1])*.67,z-n[2])<.03*SH.S)return tg('nostril');
   let best=1e9,t=null;for(const p of PR){const d=pd(p,x,y,z);if(d<best){best=d;t=p.tag}}return t}
-// bones (rest positions in horse space)
-const BW={body:[0,1.2,0],neck:[0,1.42,.6],head:[0,1.98,.98],ear0:[.06,2.06,.99],ear1:[-.06,2.06,.99],tail:[0,1.6,-.74]};
-const LEGJ=[0,1,2,3].map(i=>{const s=i%2?-1:1;return i<2?[[s*.17,1.12,.52],[s*.17,.53,.55],[s*.17,.165,.535]]:[[s*.18,1.22,-.56],[s*.18,.57,-.708],[s*.18,.165,-.7]]});
+// skin weights are decided in the base horse's coordinates (so breeds share one rig layout)
 function skinW(x,y,z,tag){const W=[],add=(b,w)=>{if(w>1e-3)W.push([b,w])},p=tag.part,L=tag.leg;
   if(p==='ear'){const w=sstep(2.05,2.11,y);add(x>0?3:4,w);add(2,1-w)}
   else if(p==='head'||p==='muzzle'||p==='nostril'){const w=sstep(.9,1.02,z);add(2,w);add(1,1-w)}
   else if(p==='neck'){const t=clamp(((y-1.3)*.6+(z-.55)*.4)/(.36+.164),0,1),wN=sstep(0,.35,t),wH=sstep(.82,1.05,t)*.7;add(0,1-wN);add(1,wN*(1-wH));add(2,wN*wH)}
   else if(p==='tail'){const w=sstep(-.76,-.84,z);add(5,w);add(0,1-w)}
-  else if(L>=0){const J=LEGJ[L],b=6+L*3,wf=sstep(J[2][1]+.025,J[2][1]-.025,y),wk=sstep(J[1][1]+.04,J[1][1]-.04,y)-wf,wh=1-wk-wf,wb=sstep(J[0][1]-.32,J[0][1]-.05,y)*wh;
+  else if(L>=0){const J=LEGJ0[L],b=6+L*3,wf=sstep(J[2][1]+.025,J[2][1]-.025,y),wk=sstep(J[1][1]+.04,J[1][1]-.04,y)-wf,wh=1-wk-wf,wb=sstep(J[0][1]-.32,J[0][1]-.05,y)*wh;
     add(b+2,wf);add(b+1,wk);add(b,wh-wb);add(0,wb)}
-  else{let rest=1;for(let i=0;i<4;i++){const J=LEGJ[i][0];if(Math.abs(x)>.02&&Math.sign(x)!==Math.sign(J[0]))continue;
+  else{let rest=1;for(let i=0;i<4;i++){const J=LEGJ0[i][0];if(Math.abs(x)>.02&&Math.sign(x)!==Math.sign(J[0]))continue;
       const w=(1-sstep(.1,.26,Math.abs(z-J[2])))*sstep(1.1,.88,y)*.85*(Math.abs(x)>.02?1:.5);if(w>0){add(6+i*3,w*rest);rest-=w*rest}}add(0,rest)}
   W.sort((a,b)=>b[1]-a[1]);W.length=Math.min(4,W.length);const s=W.reduce((a,b)=>a+b[1],0);return W.map(w=>[w[0],w[1]/s])}
-function buildHorseGeo(){const h=.02,x0=-.42,y0=-.02,z0=-1.06,nx=43,ny=120,nz=142,N=nx*ny*nz,F=new Float32Array(N);
+function buildHorseGeo(){const h=.02,bb=[1e9,1e9,1e9,-1e9,-1e9,-1e9];for(const g of GRP)for(let i=0;i<3;i++){bb[i]=Math.min(bb[i],g.bb[i]);bb[i+3]=Math.max(bb[i+3],g.bb[i+3])}
+  const x0=bb[0]-.06,y0=-.02,z0=bb[2]-.06,nx=Math.ceil((bb[3]+.06-x0)/h)+1,ny=Math.ceil((bb[4]+.06-y0)/h)+1,nz=Math.ceil((bb[5]+.06-z0)/h)+1,N=nx*ny*nz,F=new Float32Array(N);
   let i=0;for(let k=0;k<nz;k++)for(let j=0;j<ny;j++)for(let a=0;a<nx;a++)F[i++]=SDF(x0+a*h,y0+j*h,z0+k*h);
   const I=(a,j,k)=>a+nx*(j+ny*k),vid=new Int32Array(N).fill(-1),P=[];
   const CO=[[0,0,0],[1,0,0],[0,1,0],[1,1,0],[0,0,1],[1,0,1],[0,1,1],[1,1,1]],ED=[[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]],v=new Float32Array(8);
@@ -575,21 +627,25 @@ function buildHorseGeo(){const h=.02,x0=-.42,y0=-.02,z0=-1.06,nx=43,ny=120,nz=14
     const fx=uy*wz-uz*wy,fy=uz*wx-ux*wz,fz=ux*wy-uy*wx;if(fx*(nor[A]+nor[B]+nor[Cc])+fy*(nor[A+1]+nor[B+1]+nor[Cc+1])+fz*(nor[A+2]+nor[B+2]+nor[Cc+2])<0){const s=idx[t+1];idx[t+1]=idx[t+2];idx[t+2]=s}}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('normal',new THREE.BufferAttribute(nor,3));
   g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx),1));g.setAttribute('color',new THREE.BufferAttribute(new Float32Array(nv*3),3));
-  const si=new Uint16Array(nv*4),sw=new Float32Array(nv*4),parts=[],legs=new Int8Array(nv);
-  for(let q=0;q<nv;q++){const x=pos[q*3],y=pos[q*3+1],z=pos[q*3+2],t=tagAt(x,y,z);parts.push(t.part);legs[q]=t.leg;
-    skinW(x,y,z,t).forEach(([b,w],k)=>{si[q*4+k]=b;sw[q*4+k]=w})}
+  const si=new Uint16Array(nv*4),sw=new Float32Array(nv*4),parts=[],legs=new Int8Array(nv),base=new Float32Array(nv*3);
+  for(let q=0;q<nv;q++){const x=pos[q*3],y=pos[q*3+1],z=pos[q*3+2],t=tagAt(x,y,z),bp=Winv([x,y,z],regionOf(t.part));parts.push(t.part);legs[q]=t.leg;base.set(bp,q*3);
+    skinW(bp[0],bp[1],bp[2],t).forEach(([b,w],k)=>{si[q*4+k]=b;sw[q*4+k]=w})}
   g.setAttribute('skinIndex',new THREE.BufferAttribute(si,4));g.setAttribute('skinWeight',new THREE.BufferAttribute(sw,4));
-  g.userData={parts,legs};g.computeBoundingSphere();return g}
-const _t0=performance.now();const HGEO=buildHorseGeo();console.log('horse mesh',HGEO.attributes.position.count,'verts',Math.round(performance.now()-_t0),'ms');
-// surface probes for placing hair and eyes
-function probe(x,y,z,dx,dy,dz){for(let s=0;s<.5;s+=.004)if(SDF(x+dx*s,y+dy*s,z+dz*s)<0)return[x+dx*s,y+dy*s,z+dz*s];return[x,y,z]}
-const MANE=[];{const D=new V3(0,-1,0);for(let i=0;i<110;i++){const s=i/109,z=lerp(.38,.98,s)+(hash3(i,9,1)-.5)*.012,c=probe(0,lerp(1.62,2.06,s)+.25,z,0,-1,0);
-  const L=lerp(.17,.23,Math.sin(s*Math.PI))*(.85+.3*hash3(i,3,7)),side=probe(.3,c[1]-L*.85,z+.03,-1,0,0);
-  const d=new V3(side[0]+.012-c[0],side[1]-c[1],side[2]-c[2]),len=d.length()+.03;d.normalize();
-  const tz=new V3(0,.6,.8).normalize(),wa=tz.clone().addScaledVector(d,-tz.dot(d)).normalize(),dn=d.clone().negate(),na=new V3().crossVectors(wa,dn).normalize();if(na.x<0){na.negate();wa.negate()}
-  const q=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(wa,dn,na));
-  MANE.push({p:[c[0]+.004,c[1]+.012,c[2]],len,q,w:.8+.4*hash3(i,4,4)})}}
-const EYES=[1,-1].map(s=>{const p=probe(s*.25,1.935,1.105,-s,0,0);return[p[0]-s*.006,p[1],p[2]]});
+  g.userData={parts,legs,base};g.computeBoundingSphere();return g}
+// surface probes for placing hair and eyes (base coordinates in, breed coordinates out)
+function probe(x,y,z,dx,dy,dz){for(let s=0;s<.6;s+=.004)if(SDF(x+dx*s,y+dy*s,z+dz*s)<0)return[x+dx*s,y+dy*s,z+dz*s];return[x,y,z]}
+function placeHair(B){MANE=[];const mk=B.maneK||1;
+  for(let i=0;i<110;i++){const s=i/109,bz=lerp(.38,.98,s)+(hash3(i,9,1)-.5)*.012,top=Wp([0,lerp(1.62,2.06,s)+.25,bz],s>.93?'h':'n'),c=probe(top[0],top[1],top[2],0,-1,0);
+    const L=lerp(.17,.23,Math.sin(s*Math.PI))*(.85+.3*hash3(i,3,7))*mk*SH.S,side=probe(.4,c[1]-Math.min(L,.3)*.85,c[2]+.03,-1,0,0);
+    const d=new V3(side[0]+.012-c[0],Math.min(side[1]-c[1],-.05)-(L>.3?L-.3:0),side[2]-c[2]),len=d.length()+.03;d.normalize();
+    const tz=new V3(0,.6,.8).normalize(),wa=tz.clone().addScaledVector(d,-tz.dot(d)).normalize(),dn=d.clone().negate(),na=new V3().crossVectors(wa,dn).normalize();if(na.x<0){na.negate();wa.negate()}
+    MANE.push({p:[c[0]+.004,c[1]+.012,c[2]],len,q:new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(wa,dn,na)),w:.8+.4*hash3(i,4,4),head:s>.93})}
+  EYES=[1,-1].map(s=>{const e=Wp([s*.25,1.935,1.105],'h'),p=probe(e[0],e[1],e[2],-s,0,0);return[p[0]-s*.006,p[1],p[2]]});
+  FORELOCK=Wp([0,2.05,1.0],'h');TAILROOT=Wp([0,1.47,-.92],'b')}
+let HGEO;
+function shapeHorse(){const t0=performance.now();defineAnatomy(breed());if(HGEO)HGEO.dispose();HGEO=buildHorseGeo();placeHair(breed());
+  console.log('horse mesh',cfg.breed,HGEO.attributes.position.count,'verts',Math.round(performance.now()-t0),'ms')}
+shapeHorse();
 const strandGeo=new THREE.ConeGeometry(.04,1,6).rotateX(Math.PI).translate(0,-.5,0),hairGeo=new THREE.CylinderGeometry(.03,.012,1,6,1).translate(0,-.5,0);
 const bladeGeo=(()=>{const R=8,P=[],I=[];for(let r=0;r<=R;r++){const t=r/R,w=.5*Math.pow(1-t,.65)+.04;const z=.018+.05*Math.sin(t*2.6);P.push(-w,-t,z,w,-t,z)}
   for(let r=0;r<R;r++){const a=r*2;I.push(a,a+1,a+2,a+1,a+3,a+2)}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setIndex(I);g.computeVertexNormals();return g})();
@@ -598,28 +654,31 @@ function makeBones(){const mk=(w,par)=>{const b=new THREE.Bone();b.userData.w=w;
   const body=mk(BW.body),neck=mk(BW.neck,body),head=mk(BW.head,neck),e0=mk(BW.ear0,head),e1=mk(BW.ear1,head),tail=mk(BW.tail,body);
   const bones=[body,neck,head,e0,e1,tail],legs=LEGJ.map((J,i)=>{const hip=mk(J[0],body),knee=mk(J[1],hip),fet=mk(J[2],knee);bones.push(hip,knee,fet);return{hip,knee,fet,front:i<2,lastP:0}});
   return{body,neck,head,ears:[e0,e1],tail,bones,legs}}
-function buildHorse(ghost){
+function buildHorse(ghost){const B=breed(),S=SH.S;
   const mat=ghost?new THREE.MeshStandardMaterial({color:'#bfe6ff',transparent:true,opacity:.32,depthWrite:false,roughness:.5,emissive:'#3b8fd1',emissiveIntensity:.25})
     :new THREE.MeshStandardMaterial({vertexColors:true,roughness:.5,metalness:0});
   const hairM=ghost?mat:new THREE.MeshStandardMaterial({color:'#141110',roughness:.6,side:THREE.DoubleSide});
   const dark=ghost?mat:new THREE.MeshStandardMaterial({color:'#0a0807',roughness:.12,metalness:.1});
   const R=makeBones(),mesh=new THREE.SkinnedMesh(HGEO,mat);mesh.add(R.body);mesh.castShadow=!ghost;mesh.receiveShadow=!ghost;mesh.frustumCulled=false;
   const at=(bone,obj,w)=>{const b=bone.userData.w;obj.position.set(w[0]-b[0],w[1]-b[1],w[2]-b[2]);obj.castShadow=!ghost;bone.add(obj);return obj};
-  for(const e of EYES){const m=new THREE.Mesh(new THREE.SphereGeometry(.026,16,12),dark);m.scale.set(.75,1,1.1);at(R.head,m,e)}
-  for(const m of MANE){const s=new THREE.Mesh(bladeGeo,hairM);s.scale.set(m.w*.075,m.len,1);s.quaternion.copy(m.q);s.rotateX((hash3(m.p[2]*999|0,1,1)-.5)*.12);at(m.p[2]>.93?R.head:R.neck,s,m.p)}
-  for(let i=0;i<4;i++){const s=new THREE.Mesh(strandGeo,hairM);s.scale.set(.5,.15+i*.012,.8);s.rotation.set(-.9+i*.05,0,(i-1.5)*.12);at(R.head,s,[(i-1.5)*.02,2.05,1.0])}
+  for(const e of EYES){const m=new THREE.Mesh(new THREE.SphereGeometry(.026*SH.headL*S*(SH.dish?1.15:1),16,12),dark);m.scale.set(.75,1,1.1);at(R.head,m,e)}
+  for(const m of MANE){const s=new THREE.Mesh(bladeGeo,hairM);s.scale.set(m.w*.075*S,m.len,1);s.quaternion.copy(m.q);s.rotateX((hash3(m.p[2]*999|0,1,1)-.5)*.12);at(m.head?R.head:R.neck,s,m.p)}
+  for(let i=0;i<4;i++){const s=new THREE.Mesh(strandGeo,hairM);s.scale.set(.5*S,(.15+i*.012)*S*(B.maneK>1.5?1.6:1),.8*S);s.rotation.set(-.9+i*.05,0,(i-1.5)*.12);at(R.head,s,[FORELOCK[0]+(i-1.5)*.02,FORELOCK[1],FORELOCK[2]])}
   // tail: chain of groups hanging from the dock, each carrying a fan of strands
-  const tail=[R.tail];let par=new THREE.Group();at(R.tail,par,[0,1.47,-.92]);tail.push(par);
-  const TR=[.042,.058,.072,.082,.088,.088,.082,.068,.045];
-  for(let k=0;k<8;k++){if(k){const g=new THREE.Group();g.position.y=-.12;par.add(g);par=g;tail.push(g)}
-    const sl=new THREE.Mesh(new THREE.CylinderGeometry(TR[k],TR[k+1],.125,14,1,true).translate(0,-.06,0),hairM);sl.scale.z=.65;sl.castShadow=!ghost;par.add(sl);
+  const tail=[R.tail];let par=new THREE.Group();at(R.tail,par,TAILROOT);tail.push(par);
+  const TR=[.042,.058,.072,.082,.088,.088,.082,.068,.045].map(r=>r*S*(B.feather?1.15:1)),seg=.12*S*(B.tailK||1);
+  for(let k=0;k<8;k++){if(k){const g=new THREE.Group();g.position.y=-seg;par.add(g);par=g;tail.push(g)}
+    const sl=new THREE.Mesh(new THREE.CylinderGeometry(TR[k],TR[k+1],seg+.005,14,1,true).translate(0,-seg/2,0),hairM);sl.scale.z=.65;sl.castShadow=!ghost;par.add(sl);
     if(k>2)for(let j=0;j<10;j++){const a=j/10*TAU+k*1.3,rr=TR[k]*(.55+.4*hash3(j,k,3)),s=new THREE.Mesh(hairGeo,hairM);s.position.set(Math.cos(a)*rr,0,Math.sin(a)*rr*.65);
-      s.scale.set(.45,k===7?.12+.1*hash3(j,k,1):.26,.45);s.rotation.set(Math.sin(a)*.05,0,Math.cos(a)*.06);s.castShadow=false;par.add(s)}}
+      s.scale.set(.45,(k===7?.12+.1*hash3(j,k,1):.26)*S*(B.tailK||1),.45);s.rotation.set(Math.sin(a)*.05,0,Math.cos(a)*.06);s.castShadow=false;par.add(s)}}
+  // Friesian feathering: long hair falling over the hooves
+  if(B.feather)R.legs.forEach((L,li)=>{for(let j=0;j<22;j++){const a=j/22*TAU,s=new THREE.Mesh(bladeGeo,hairM),r=.05*S*SH.legT;
+    s.position.set(Math.sin(a)*r,.05*S,Math.cos(a)*r+(li<2?.005:0));s.rotation.set(Math.cos(a)*.14,a,-Math.sin(a)*.14,'YXZ');s.scale.set(.07*S,(.12+.035*hash3(j,li,7))*S,.6);s.castShadow=!ghost;L.fet.add(s)}});
   mesh.updateMatrixWorld(true);mesh.bind(new THREE.Skeleton(R.bones));
   const root=new THREE.Group();root.add(mesh);
-  return{root,mesh,body:R.body,by:R.body.position.y,neck:R.neck,head:R.head,ears:R.ears,legs:R.legs,tail,hairM,phase:0,ghost}}
+  return{root,mesh,body:R.body,by:R.body.position.y,neck:R.neck,head:R.head,ears:R.ears,legs:R.legs,tail,hairM,phase:0,ghost,B}}
 
-// face markings live on the skull axis
+// face markings live on the skull axis (base coordinates)
 const FP=new V3(0,1.99,1.0),FM=new V3(0,1.61,1.46),FA=new V3().subVectors(FM,FP),FL=FA.length();FA.normalize();const FF=new V3(0,-FA.z,FA.y);if(FF.y<0)FF.multiplyScalar(-1);
 function faceWhite(p,face,s){if(face==='none')return false;
   const v=new V3().subVectors(p,FP),t=v.dot(FA)/FL,front=v.dot(FF),x=Math.abs(p.x)+(noise3(p.x*30+s,p.y*30,p.z*30)-.5)*.02;
@@ -651,8 +710,8 @@ function horseColor(p,part,leg,cfg,out,hair){const C=COATS[cfg.coat]||COATS.bay,
   if(leg>=0){const lv=cfg.legs[leg],lim=[0,.12,.32,leg<2?.6:.66][lv]+(noise3(p.x*25+s,p.y*6,p.z*25)-.5)*.07;if(lv&&p.y<lim)out.copy(WHITE)}
   if((part==='head'||part==='muzzle')&&faceWhite(p,cfg.face,s)){out.copy(WHITE);if(part==='muzzle')out.lerp(PINK,.35)}
   return out}
-function paintHorse(rig,cfg){if(rig.ghost)return;const pos=HGEO.attributes.position,col=HGEO.attributes.color,U=HGEO.userData,c=new THREE.Color(),p=new V3(),hair=hairColor(cfg);
-  for(let i=0;i<pos.count;i++){p.fromBufferAttribute(pos,i);horseColor(p,U.parts[i],U.legs[i],cfg,c,hair);col.setXYZ(i,c.r,c.g,c.b)}col.needsUpdate=true;rig.hairM.color.copy(hair)}
+function paintHorse(rig,cfg){if(rig.ghost)return;const col=HGEO.attributes.color,U=HGEO.userData,c=new THREE.Color(),p=new V3(),hair=hairColor(cfg);
+  for(let i=0;i<col.count;i++){p.fromArray(U.base,i*3);horseColor(p,U.parts[i],U.legs[i],cfg,c,hair);col.setXYZ(i,c.r,c.g,c.b)}col.needsUpdate=true;rig.hairM.color.copy(hair)}
 
 // gait table
 const GT=[{v:0,f:0,duty:.62,A:0,K:0,off:[.25,.75,0,.5],bob:0},{v:1.8,f:.95,duty:.62,A:.3,K:.7,off:[.25,.75,0,.5],bob:.012},
@@ -661,19 +720,19 @@ const GT0=Object.assign({},GT[0],{gal:0});
 function gp(v){if(v<=0)return GT0;for(let i=1;i<GT.length;i++)if(v<=GT[i].v||i===GT.length-1){const a=GT[i-1],b=GT[i],t=clamp((v-a.v)/(b.v-a.v),0,1);
   return{f:lerp(a.f,b.f,t),duty:lerp(a.duty,b.duty,t),A:lerp(a.A,b.A,t),K:lerp(a.K,b.K,t),bob:lerp(a.bob,b.bob,t),off:a.off.map((o,k)=>lerp(o,b.off[k],t)),gal:sstep(8,15,v),v}}}
 function animHorse(rig,dt,s,onStep){// s:{speed,air,vy,v0,time,rear,stumble,idle,steer}
-  const g=gp(s.speed);rig.phase+=g.f*dt;const T=s.time;
+  const g=gp(s.speed),Bs=(rig.B&&rig.B.st)||{},KN=Bs.knee||1;rig.phase+=g.f*(Bs.stride||1)*dt;const T=s.time;
   const air=rig.airB=lerp(rig.airB||0,s.air?1:0,1-Math.exp(-dt*14)),k=clamp(s.vy/(s.v0||7),-1,1),kk=(k+1)/2;
   const rr=s.rear>0?sstep(0,.25,Math.min(s.rear,1.1-s.rear)):0,mv=sstep(.5,3,s.speed);
   rig.legs.forEach((L,i)=>{const p=frac(rig.phase+g.off[i]);let th,kn,fe;
     if(p<g.duty){const q=p/g.duty;th=g.A*(-1+2*q);kn=.03;fe=-.2*Math.sin(Math.PI*q)*sstep(1,12,s.speed)}
-    else{const q=(p-g.duty)/(1-g.duty),e=q*q*(3-2*q);th=g.A*(1-2*e);kn=Math.sin(Math.PI*q)*g.K;fe=Math.sin(Math.PI*Math.min(1,q*1.25))*.9*mv}
+    else{const q=(p-g.duty)/(1-g.duty),e=q*q*(3-2*q);th=g.A*(1-2*e);kn=Math.sin(Math.PI*q)*g.K*(L.front?KN:1+(KN-1)*.5);fe=Math.sin(Math.PI*Math.min(1,q*1.25))*.9*mv}
     if(onStep&&s.speed>.3&&!s.air&&L.lastP>p)onStep(i,g);L.lastP=p;
     let jth,jkn,jfe;if(L.front){jth=lerp(-.45,-1.05,kk);jkn=lerp(.35,2.0,kk);jfe=lerp(.1,.8,kk)}else{jth=lerp(.55,.05,kk);jkn=lerp(-.15,-.85,kk);jfe=lerp(.25,.55,kk)}
     if(rr>0){if(L.front){jth=-1;jkn=1.9;jfe=.7}else{jth=-.35;jkn=-.45;jfe=.1}}
     const b=Math.max(air,rr);
     L.hip.rotation.x=lerp(th,jth,b);L.knee.rotation.x=lerp(L.front?kn:-kn*.8,jkn,b);L.fet.rotation.x=lerp(fe,jfe,b)});
   const ph=rig.phase*TAU;
-  let pitch=Math.sin(ph)*.045*g.gal-air*k*.2,bob=Math.abs(Math.sin(ph*(g.gal>.5?1:2)))*g.bob;
+  let pitch=Math.sin(ph)*.045*g.gal-air*k*.2,bob=Math.abs(Math.sin(ph*(g.gal>.5?1:2)))*g.bob*(Bs.bob||1);
   if(rr>0){pitch-=rr*.5;bob+=rr*.3}
   if(s.stumble>0)pitch+=Math.sin(s.stumble*12)*.06*s.stumble;
   rig.body.rotation.x=pitch;rig.body.position.y=rig.by+bob-(s.speed>0?.02:0);
@@ -682,14 +741,19 @@ function animHorse(rig,dt,s,onStep){// s:{speed,air,vy,v0,time,rear,stumble,idle
   rig.neck.rotation.x=nk;rig.head.rotation.x=-nk*.45+(s.idle?Math.sin(T*.9+1)*.05:0)+.05*g.gal;
   rig.neck.rotation.y=s.idle?Math.sin(T*.23)*.12:-(s.steer||0)*.08;
   rig.tail[0].rotation.x=sstep(0,13,s.speed)*.75+air*.25+(s.lift||0)*.9;
-  for(let i=1;i<rig.tail.length;i++){const t=rig.tail[i];t.rotation.x=(i===1?.42+(s.lift||0)*.5:.025-(i<4?(s.lift||0)*.06:0))+sstep(2,14,s.speed)*(i===1?.4:.09)+.04*Math.sin(T*3+i)*mv;
+  for(let i=1;i<rig.tail.length;i++){const t=rig.tail[i];t.rotation.x=(i===1?.42+((rig.B&&rig.B.tailHigh)||0)+(s.lift||0)*.5:.025-(i<4?(s.lift||0)*.06:0))+sstep(2,14,s.speed)*(i===1?.4:.09)+.04*Math.sin(T*3+i)*mv;
     t.rotation.z=Math.sin(T*(s.idle?2:3.4)-i*.45)*(s.idle?.035+.06*Math.max(0,Math.sin(T*.4)):.03)}
   rig.ears.forEach((e,i)=>{e.rotation.x=(s.idle?Math.max(0,Math.sin(T*1.3+i*2))**8*-.5:.15*g.gal);e.rotation.z=(i?1:-1)*.08})}
 
-let cfg=Object.assign({},DEF);try{const s=JSON.parse(localStorage.getItem('xc-horse-cfg'));if(s&&COATS[s.coat])cfg=Object.assign({},DEF,s)}catch(e){}
 
-const horse=buildHorse(false);paintHorse(horse,cfg);scene.add(horse.root);
-const ghost=buildHorse(true);ghost.root.visible=false;scene.add(ghost.root);
+let horse=buildHorse(false);paintHorse(horse,cfg);scene.add(horse.root);
+let ghost=buildHorse(true);ghost.root.visible=false;scene.add(ghost.root);
+function disposeRig(r){r.root.traverse(o=>{if(o.geometry&&o.geometry!==HGEO&&o.geometry!==bladeGeo&&o.geometry!==hairGeo&&o.geometry!==strandGeo)o.geometry.dispose();if(o.material&&o.material.dispose)o.material.dispose()});scene.remove(r.root)}
+// rebuild both rigs in a new breed's shape (about a second); keep pose/position
+function rebuildHorse(){const p=horse.root.position.clone(),r=horse.root.rotation.y,gv=ghost.root.visible,tag=ghostTag;
+  disposeRig(horse);ghost.root.remove(tag);disposeRig(ghost);shapeHorse();
+  horse=buildHorse(false);paintHorse(horse,cfg);horse.root.position.copy(p);horse.root.rotation.y=r;scene.add(horse.root);
+  ghost=buildHorse(true);ghost.root.visible=gv;ghost.root.add(tag);scene.add(ghost.root)}
 
 /* ---------- particles ---------- */
 const PN=400,pgeo=new THREE.BufferGeometry(),ppos=new Float32Array(PN*3),pcol=new Float32Array(PN*3),pv=[];
@@ -778,7 +842,9 @@ resetRide();
 const keys={};let steerTouch=0;
 function gearUp(){if(mode==='run')st.gear=Math.min(4,st.gear+1)}
 function gearDn(){if(mode==='run')st.gear=Math.max(0,st.gear-1)}
-function jump(){if(mode!=='run'||st.air||st.rear>0||st.speed<1.2)return;const hmax=.45+1.05*Math.min(1,st.speed/14);
+const jumpH=v=>(.45+1.05*Math.min(1,v/14))*breed().st.jump;
+const gearV=i=>{const B=breed().st;return i===4?B.speed:i===3?8.5*B.speed/15:GEARS[i].v};
+function jump(){if(mode!=='run'||st.air||st.rear>0||st.speed<1.2)return;const hmax=jumpH(st.speed);
   st.v0=Math.sqrt(2*G*hmax);st.vy=st.v0;st.air=true;snd('takeoff',.8)}
 addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(document.activeElement&&document.activeElement.tagName==='INPUT')return;
   if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();
@@ -818,7 +884,7 @@ let building=false;
 function changeCourse(patch){if(building)return;Object.assign(courseSel,patch);try{localStorage.setItem('xc-course',JSON.stringify(courseSel))}catch(e){}
   building=true;$('#bRide').disabled=true;$('#cInfo').textContent='Building course…';
   setTimeout(()=>{loadCourse(courseSel);resetRide();ownGhost();building=false;$('#bRide').disabled=false;refreshMenu();renderBoard()},40)}
-function refreshMenu(){refreshCourseUI();renderQual();if(NET.kind==='crew'&&crew)NET.refresh(COURSE.key);else renderBoard();$('#rider').value=cfg.rider||'';$('#menuHorse').textContent='Riding: '+(cfg.name||'Your horse')+' · '+COATS[cfg.coat].n+(cfg.pattern!=='solid'?' '+PATTERNS[cfg.pattern].toLowerCase():'');
+function refreshMenu(){refreshCourseUI();renderQual();if(NET.kind==='crew'&&crew)NET.refresh(COURSE.key);else renderBoard();$('#rider').value=cfg.rider||'';$('#menuHorse').textContent='Riding: '+(cfg.name||'Your horse')+' · '+breed().n+' · '+COATS[cfg.coat].n+(cfg.pattern!=='solid'?' '+PATTERNS[cfg.pattern].toLowerCase():'');
   $('#menuBest').textContent=best?'Personal best: '+fmt(best.total)+(best.pen?' (incl. '+best.pen+' s penalties)':' clean'):'No best time yet — set one!'}
 function startRide(){audio();resetRide();setMode('count');ghost.root.visible=false}
 function pause(){setMode('pause')}function resume(){setMode(st.count>0?'count':'run')}
@@ -838,19 +904,26 @@ function split(t,c){const e=$('#split');e.textContent=t;e.style.color=c;e.classL
 // customizer
 function chips(el,obj,key,sw){$(el).innerHTML=Object.entries(obj).map(([k,v])=>'<button class="chip'+(cfg[key]===k?' on':'')+'" data-k="'+k+'">'+(sw?'<i class="sw" style="background:'+sw(k)+'"></i>':'')+(Array.isArray(v)?v[0]:v.n||v)+'</button>').join('');
   $(el).onclick=e=>{const b=e.target.closest('button');if(!b)return;cfg[key]=b.dataset.k;upd()}}
+const BSTAT=[['Top speed',b=>(b.speed-13.8)/2.2],['Acceleration',b=>(b.accel-.85)/.6],['Jumping',b=>(b.jump-.86)/.3],['Agility',b=>(b.turn-.82)/.52],['Stamina',b=>((1.2-b.drain)/.65+(b.regen-.85)/.55)/2],['Power',b=>b.power]];
 function buildCust(){$('#name').value=cfg.name;
+  $('#cBreed').innerHTML=Object.entries(BREEDS).map(([k,v])=>'<button class="chip'+(cfg.breed===k?' on':'')+'" data-k="'+k+'">'+v.n+'</button>').join('');
+  $('#breedBlurb').textContent=breed().blurb;
+  $('#breedStats').innerHTML=BSTAT.map(([n,f])=>'<span>'+n+'</span><span class="bar"><i style="width:'+Math.round(12+88*clamp(f(breed().st),0,1))+'%"></i></span>').join('');
   chips('#cCoat',COATS,'coat',k=>COATS[k].sw);chips('#cPat',PATTERNS,'pattern');chips('#cFace',FACES,'face');
   chips('#cHair',HAIRS,'hair',k=>HAIRS[k][1]||'linear-gradient(135deg,'+COATS[cfg.coat].hair+' 50%,'+COATS[cfg.coat].sw+' 50%)');
   $('#cLegs').innerHTML=LEGN.map((n,i)=>'<button data-i="'+i+'">'+n+'<small>'+LEGLV[cfg.legs[i]]+'</small></button>').join('');
   $('#cLegP').innerHTML=[['None',[0,0,0,0]],['Front socks',[2,2,0,0]],['Hind socks',[0,0,2,2]],['Four socks',[2,2,2,2]],['Four stockings',[3,3,3,3]]].map(([n,v])=>'<button class="chip" data-v="'+v+'">'+n+'</button>').join('')}
 function upd(){paintHorse(horse,cfg);buildCust();save()}
+let shaping=false;
+$('#cBreed').onclick=e=>{const b=e.target.closest('button');if(!b||shaping||b.dataset.k===cfg.breed)return;cfg.breed=b.dataset.k;save();shaping=true;
+  $('#breedBlurb').textContent='Shaping your '+breed().n+'…';setTimeout(()=>{rebuildHorse();shaping=false;buildCust();refreshMenu()},30)};
 $('#cLegs').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i;cfg.legs=cfg.legs.slice();cfg.legs[i]=(cfg.legs[i]+1)%4;upd()};
 $('#cLegP').onclick=e=>{const b=e.target.closest('button');if(!b)return;cfg.legs=b.dataset.v.split(',').map(Number);upd()};
 $('#name').oninput=e=>{cfg.name=e.target.value.slice(0,20);save()};
 $('#bShuffle').onclick=()=>{cfg.seed=Math.floor(Math.random()*999);upd()};
-$('#bRandom').onclick=()=>{const pick=o=>{const k=Object.keys(o);return k[Math.floor(Math.random()*k.length)]};
+$('#bRandom').onclick=()=>{const pick=o=>{const k=Object.keys(o);return k[Math.floor(Math.random()*k.length)]};const nb=pick(BREEDS),changed=nb!==cfg.breed;cfg.breed=nb;
   cfg.coat=pick(COATS);cfg.pattern=Math.random()<.45?'solid':pick(PATTERNS);cfg.face=pick(FACES);cfg.legs=[0,0,0,0].map(()=>Math.random()<.5?0:1+Math.floor(Math.random()*3));
-  cfg.hair=Math.random()<.7?'auto':pick(HAIRS);cfg.seed=Math.floor(Math.random()*999);upd()};
+  cfg.hair=Math.random()<.7?'auto':pick(HAIRS);cfg.seed=Math.floor(Math.random()*999);if(changed){save();setTimeout(()=>{rebuildHorse();buildCust();refreshMenu()},30)}else upd()};
 // orbit drag
 let orbitA=0,drag=null;canvas.addEventListener('pointerdown',e=>{if(mode==='custom'||mode==='menu')drag=e.clientX});
 addEventListener('pointermove',e=>{if(drag!==null){orbitA-=(e.clientX-drag)*.008;drag=e.clientX}});addEventListener('pointerup',()=>drag=null);
@@ -876,19 +949,21 @@ function ride(dt,steerIn){
   if(!st.finished)st.time+=dt;
   st.steer=lerp(st.steer,steerIn,1-Math.exp(-dt*8));
   // stamina
-  const gal=st.speed>11;st.stam=clamp(st.stam+(gal?-3.2:st.speed>6?1.2:st.speed>2.5?5:9)*dt,0,100);
+  const B=breed().st,gal=st.speed>11;st.stam=clamp(st.stam+(gal?-3.2*B.drain:(st.speed>6?1.2:st.speed>2.5?5:9)*B.regen)*dt,0,100);
   if(st.stam<=0&&!st.blown){st.blown=true;toast('Out of puff!','#ffcf3f')}if(st.blown&&st.stam>30)st.blown=false;
-  let target=GEARS[st.gear].v;if(st.blown&&st.gear===4)target=GEARS[3].v;
-  st.inWater=!st.air&&inPond(st.x,st.z);if(st.inWater)target=Math.min(target,4.5);
+  let target=gearV(st.gear);if(st.blown&&st.gear===4)target=gearV(3);
+  st.inWater=!st.air&&inPond(st.x,st.z);if(st.inWater)target=Math.min(target,4.5+3*B.power);
+  // hills: everyone slows climbing; more power = less slowdown
+  {const sx=Math.sin(st.yaw)*1.5,sz=Math.cos(st.yaw)*1.5,grade=(H(st.x+sx,st.z+sz)-H(st.x-sx,st.z-sz))/3;if(grade>0)target*=1-clamp(grade*2.5,0,.35)*(1-B.power)}
   if(st.rear>0){st.rear-=dt;target=0;st.speed=0}
   // nature calls: every so often the tail lifts and a few road apples drop behind
   if(!st.finished){st.nextPoop-=dt;if(st.nextPoop<=0&&st.poop<=0&&!st.air&&st.rear<=0&&st.speed<10.5){st.poop=2.4;st.poopN=0;st.nextPoop=45+Math.random()*60;st.apples++;toast('Road apples!','#e6cf98')}}
   if(st.poop>0){st.poop-=dt;const e=2.4-st.poop,fx=Math.sin(st.yaw),fz=Math.cos(st.yaw);
     if(st.poopN<7&&e>.55+st.poopN*.16){st.poopN++;horse.tail[1].getWorldPosition(_ap);_ap.x-=fx*.08;_ap.z-=fz*.08;_ap.y-=.06;dropApple(_ap,fx*st.speed*.85,fz*st.speed*.85)}}
   if(st.stumble>0)st.stumble-=dt;
-  if(!st.air)st.speed+=clamp(target-st.speed,-9*dt,(st.speed<8?4.5:2.8)*dt);
+  if(!st.air)st.speed+=clamp(target-st.speed,-9*dt,(st.speed<8?4.5:2.8)*B.accel*dt);
   // steering
-  const rate=st.speed<.4?1.3:lerp(1.75,.95,st.speed/15);st.yaw+=st.steer*rate*dt*(st.air?.3:1);
+  const rate=(st.speed<.4?1.3:lerp(1.75,.95,st.speed/15))*B.turn;st.yaw+=st.steer*rate*dt*(st.air?.3:1);
   st.px=st.x;st.pz=st.z;st.x+=Math.sin(st.yaw)*st.speed*dt;st.z+=Math.cos(st.yaw)*st.speed*dt;
   // trees
   const bx=Math.floor(st.x/TB),bz=Math.floor(st.z/TB);for(let a=-1;a<2;a++)for(let b=-1;b<2;b++){const L=tgrid.get((bx+a)+','+(bz+b));if(L)for(const t of L){
@@ -903,7 +978,7 @@ function ride(dt,steerIn){
     if(inW&&c.a<-1.3&&c.b>=-1.3&&!st.air&&st.rear<=0&&!(st.time-(st.landT||-9)<.7)){st.rear=1.1;st.pen+=5;st.speed=0;st.gear=Math.min(st.gear,2);toast('Refusal +5 s','#ff8a8a');snd('bad');snd('snort');
       st.x=f.c.x-f.t.x*5;st.z=f.c.z-f.t.z*5;st.yaw=Math.atan2(f.t.x,f.t.z)}
     else if(c.a<0&&c.b>=0){
-      if(inW){const clean=st.jy>=f.h-.12;if(clean){toast('Clear!','#9ef0a8');snd('go',.5)}else{st.pen+=3;st.speed*=.5;st.stumble=.7;toast('Clipped it +3 s','#ffcf3f');snd('knock',1.1)}
+      if(inW){const clean=st.jy>=f.h-.12;if(clean){toast('Clear!','#9ef0a8');snd('go',.5)}else{st.pen+=3;st.speed*=.45+.4*B.power;st.stumble=.7*(1-.5*B.power);toast('Clipped it +3 s','#ffcf3f');snd('knock',1.1)}
         st.splits[st.next]=st.time+st.pen;const bs=best&&best.splits&&best.splits[st.next];if(bs!=null){const d=st.time+st.pen-bs;split((d<0?'−':'+')+Math.abs(d).toFixed(2)+' vs best',d<0?'#9ef0a8':'#ff9c9c')}
         st.next++}
       else if(c.lat<30){toast('Missed fence '+f.label+' — circle back','#ffcf3f');snd('bad')}}}
@@ -913,7 +988,7 @@ function ride(dt,steerIn){
   // record ghost
   while(!st.finished&&st.time>=st.rec.length/7*.05)st.rec.push(+st.x.toFixed(2),+(H(st.x,st.z)+st.jy).toFixed(2),+st.z.toFixed(2),+st.yaw.toFixed(3),+st.speed.toFixed(2),+st.jy.toFixed(2),+st.vy.toFixed(2));
   if(st.finished){st.gear=Math.min(st.gear,1)}}
-function finish(){st.rec.push(+st.x.toFixed(2),+(H(st.x,st.z)+st.jy).toFixed(2),+st.z.toFixed(2),+st.yaw.toFixed(3),+st.speed.toFixed(2),+st.jy.toFixed(2),+st.vy.toFixed(2));st.finished=true;st.splits[NF]=st.time+st.pen;const total=st.time+st.pen;snd('win');
+function finish(){const fx=Math.sin(st.yaw)*.3,fz=Math.cos(st.yaw)*.3;st.rec.push(+(st.x+fx).toFixed(2),+(H(st.x,st.z)+st.jy).toFixed(2),+(st.z+fz).toFixed(2),+st.yaw.toFixed(3),+st.speed.toFixed(2),+st.jy.toFixed(2),+st.vy.toFixed(2));st.finished=true;st.splits[NF]=st.time+st.pen;const total=st.time+st.pen;snd('win');
   let isBest=false;if(!best||total<best.total){isBest=true;best={total,time:st.time,pen:st.pen,splits:st.splits.slice(),rec:st.rec,dt:.05};try{localStorage.setItem(bestKey(),JSON.stringify(best))}catch(e){}
     if(!ghostSrc||ghostSrc.own)ownGhost()}
   postRun({total,time:st.time,pen:st.pen,rec:st.rec});
@@ -942,9 +1017,9 @@ function decGhost(str){const bin=atob(str),out=[],prev=[0,0,0,0,0,0];let i=0;con
   while(i<bin.length){for(let k=0;k<6;k++)prev[k]+=get();const x=prev[0]/10,z=prev[1]/10,jy=prev[4]/100;out.push(x,H(x,z)+jy,z,prev[2]/1000,prev[3]/10,jy,prev[5]/10)}return out}
 // shared data is untrusted: a ghost only counts if it actually rides this course
 function validRun(rec,dt,time,total){const n=rec.length/7;if(n<10||!(time>0)||!(total>=time-.01))return false;
-  if(Math.abs((n-1)*dt-time)>1.2)return false;if(time<LEN/15.5)return false;let next=0;
-  for(let i=1;i<n;i++){const a=(i-1)*7,b=i*7,d=Math.hypot(rec[b]-rec[a],rec[b+2]-rec[a+2]);if(d>15.8*dt+.6||rec[b+4]>15.2)return false;
-    const f=FENCES[next]||START,c=crossed(f,rec[a],rec[a+2],rec[b],rec[b+2]);if(c.a<0&&c.b>=0&&c.lat<f.W/2+1)next++}
+  if(Math.abs((n-1)*dt-time)>1.2)return false;if(time<LEN/16.4)return false;let next=0;
+  for(let i=1;i<n;i++){const a=(i-1)*7,b=i*7,d=Math.hypot(rec[b]-rec[a],rec[b+2]-rec[a+2]);if(d>16.5*dt+.6||rec[b+4]>16.2)return false;
+    const f=FENCES[next]||START,c=crossed(f,rec[a],rec[a+2],rec[b],rec[b+2]),fin=next>=NF;if(c.a<0&&c.b>=(fin?-.3:0)&&c.lat<f.W/2+1)next++}
   return next>NF}
 const DBNET={kind:'claude',db:null,uid:null,canWrite:null,rows:[],me:null,status:'off',busy:false,
   async start(){if(!window.claude||!claude.use)return;this.status='loading';renderBoard();
@@ -953,13 +1028,13 @@ const DBNET={kind:'claude',db:null,uid:null,canWrite:null,rows:[],me:null,status
       const u=await claude.use('user');if(u){this.uid=await u.id();try{this.canWrite=await u.can('data.write')}catch(e){}}
       db.collection('lb').onSnapshot(s=>{clearTimeout(tm);this.status='ok';this.rows=s.docs.map(d=>({id:d.id,...(d.data()||{})}));this.me=this.rows.find(r=>r.id===this.uid)||null;renderBoard()},
         e=>{clearTimeout(tm);this.status='off';renderBoard()})}catch(e){clearTimeout(tm);this.status='off';renderBoard()}},
-  board(key){return this.rows.filter(r=>r.best&&r.best[key]&&typeof r.best[key].total==='number').map(r=>({uid:r.id,name:String(r.name||'Rider').slice(0,20),horse:String((r.horse&&r.horse.name)||'').slice(0,20),...r.best[key],mine:r.id===this.uid}))
+  board(key){return this.rows.filter(r=>r.best&&r.best[key]&&typeof r.best[key].total==='number').map(r=>({uid:r.id,name:String(r.name||'Rider').slice(0,20),horse:String((r.horse&&r.horse.name)||'').slice(0,20)+(r.horse&&r.horse.breed?' · '+String(r.horse.breed).slice(0,14):''),...r.best[key],mine:r.id===this.uid}))
     .sort((a,b)=>a.total-b.total)},
   async ghost(uid,key){const d=await this.db.doc('lb/'+uid+'/ghosts/'+key).get();if(!d.exists)return null;const g=d.data();if(typeof g.g!=='string')return null;
     const rec=decGhost(g.g),dt=.1;return validRun(rec,dt,g.time,g.total)?{rec,dt,time:g.time,total:g.total}:null},
   async submit(key,run){if(!this.db||!this.uid||this.busy)return'off';this.busy=true;
     try{const prof=this.me?JSON.parse(JSON.stringify(this.me)):{};delete prof.id;prof.v=1;prof.name=(cfg.rider||'Rider').slice(0,20);
-      prof.horse={name:(cfg.name||'').slice(0,20),coat:cfg.coat,pattern:cfg.pattern,face:cfg.face};prof.best=prof.best||{};
+      prof.horse={name:(cfg.name||'').slice(0,20),breed:breed().n,coat:cfg.coat,pattern:cfg.pattern,face:cfg.face};prof.best=prof.best||{};
       const prev=prof.best[key];if(prev&&prev.total<=run.total){this.busy=false;return'slower'}
       prof.best[key]={total:+run.total.toFixed(2),time:+run.time.toFixed(2),pen:run.pen,at:new Date().toISOString().slice(0,10)};
       const keys=Object.keys(prof.best);if(keys.length>400)keys.sort((a,b)=>(prof.best[a].at>prof.best[b].at?1:-1)).slice(0,keys.length-400).forEach(k=>delete prof.best[k]);
@@ -978,12 +1053,12 @@ const CREWNET={kind:'crew',status:'off',uid:null,canWrite:true,cache:{},busy:fal
   async start(){if(!crew)return;this.uid=player().id;this.status='loading';renderBoard();await this.refresh(COURSE.key)},
   async refresh(key){if(!crew)return;try{const j=await this.call({a:'board',course:key});this.cache[key]=Array.isArray(j.rows)?j.rows:[];this.status='ok'}
     catch(e){this.status=e.status===403?'badkey':'slow'}renderBoard()},
-  board(key){return(this.cache[key]||[]).filter(r=>r&&typeof r.total==='number').map(r=>({uid:String(r.id),name:String(r.name||'Rider').slice(0,20),horse:String(r.horse||'').slice(0,20),
+  board(key){return(this.cache[key]||[]).filter(r=>r&&typeof r.total==='number').map(r=>({uid:String(r.id),name:String(r.name||'Rider').slice(0,20),horse:String(r.horse||'').slice(0,20)+(r.breed?' · '+String(r.breed).slice(0,14):''),
     total:r.total,time:r.time,pen:r.pen,mine:r.id===this.uid})).sort((a,b)=>a.total-b.total)},
   async ghost(uid,key){const g=await this.call({a:'ghost',course:key,id:uid});if(typeof g.g!=='string')return null;const rec=decGhost(g.g);
     return validRun(rec,.1,g.time,g.total)?{rec,dt:.1,time:g.time,total:g.total}:null},
   async submit(key,run){if(this.busy)return'error';this.busy=true;
-    try{const p=player();const j=await this.call({a:'submit',course:key,id:p.id,token:p.token,name:(cfg.rider||'Rider').slice(0,20),horse:(cfg.name||'').slice(0,20),
+    try{const p=player();const j=await this.call({a:'submit',course:key,id:p.id,token:p.token,name:(cfg.rider||'Rider').slice(0,20),horse:(cfg.name||'').slice(0,20),breed:breed().n,
         total:+run.total.toFixed(2),time:+run.time.toFixed(2),pen:run.pen,g:encGhost(run.rec,.05)},true);
       this.busy=false;await this.refresh(key);return j.slower?'slower':'ok'}
     catch(e){this.busy=false;return e.status===403?'noaccess':'error'}}};
@@ -1126,7 +1201,7 @@ function frame(now){requestAnimationFrame(frame);const rdt=(now-last)/1000,dt=Ma
     // jump timing bar: shows where to take off for a clean jump at current speed
     {const f=FENCES[st.next],jb=$('#jbar');let on=false;
      if(f&&!st.air&&st.rear<=0&&st.speed>1){const sd=(st.x-f.c.x)*f.t.x+(st.z-f.c.z)*f.t.z,lat=Math.abs((st.x-f.c.x)*f.n.x+(st.z-f.c.z)*f.n.z);
-       if(sd<-1&&sd>-16&&lat<f.W/2+1){on=true;const hm=.45+1.05*Math.min(1,st.speed/14),v0=Math.sqrt(2*G*hm),need=f.h-.12,D=v0*v0-2*G*need,R=16,X=d=>(1-d/R)*100;
+       if(sd<-1&&sd>-16&&lat<f.W/2+1){on=true;const hm=jumpH(st.speed),v0=Math.sqrt(2*G*hm),need=f.h-.12,D=v0*v0-2*G*need,R=16,X=d=>(1-d/R)*100;
          $('#jcur').style.left=X(-sd)+'%';const z=$('#jzone');
          if(D<0){z.className='bad';jb.querySelector('span').textContent='Too slow to clear — speed up!'}
          else{const d2=st.speed*(v0+Math.sqrt(D))/G,d1=st.speed*(v0-Math.sqrt(D))/G;z.className='';z.style.left=X(Math.min(R,d2))+'%';z.style.width=Math.max(2,X(d1)-X(Math.min(R,d2)))+'%';
@@ -1138,7 +1213,7 @@ function frame(now){requestAnimationFrame(frame);const rdt=(now-last)/1000,dt=Ma
   if(mode!=='count')$('#count').textContent='';
   renderer.render(scene,camera)}
 setMode('menu');requestAnimationFrame(frame);
-window.__game={NET,encGhost,decGhost,validRun,get ghostSrc(){return ghostSrc},raceFriend,get START(){return START},genCourse,changeCourse,get COURSE(){return COURSE},get NF(){return NF},poopNow:()=>{st.nextPoop=0},audioTest:()=>{audio();hoof('dirt',1,true);hoof('grass',1,false);hoof('water',1,true);breath(1,true);breath(1,false);snort();bird();for(const t of['thud','knock','takeoff','splash','win','go','beep','bad','snort'])snd(t);audioTick(.016,10,true,true);return AC.state+' '+AC.sampleRate},HGEO,orbit:v=>{orbitA=v},ride,FENCES,horse,st,setMode,startRide,jump,gearUp,keys,get mode(){return mode},cfg:()=>cfg,upd:()=>upd(),setCfg:o=>{Object.assign(cfg,o);paintHorse(horse,cfg)}};
+window.__game={get horseRig(){return horse},rebuildHorse,NET,encGhost,decGhost,validRun,get ghostSrc(){return ghostSrc},raceFriend,get START(){return START},genCourse,changeCourse,get COURSE(){return COURSE},get NF(){return NF},poopNow:()=>{st.nextPoop=0},audioTest:()=>{audio();hoof('dirt',1,true);hoof('grass',1,false);hoof('water',1,true);breath(1,true);breath(1,false);snort();bird();for(const t of['thud','knock','takeoff','splash','win','go','beep','bad','snort'])snd(t);audioTick(.016,10,true,true);return AC.state+' '+AC.sampleRate},HGEO,orbit:v=>{orbitA=v},ride,FENCES,horse,st,setMode,startRide,jump,gearUp,keys,get mode(){return mode},cfg:()=>cfg,upd:()=>upd(),setCfg:o=>{Object.assign(cfg,o);paintHorse(horse,cfg)}};
 }
 </script>
 </body>

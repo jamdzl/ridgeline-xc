@@ -52,7 +52,7 @@ async function handle(req, env) {
       const prev = b[q.id];
       if (prev && prev.total <= q.total) return J({ ok: true, slower: true });
       const r2 = v => Math.round(v * 100) / 100;
-      b[q.id] = { id: q.id, name: clean(q.name) || 'Rider', horse: clean(q.horse), total: r2(q.total), time: r2(q.time), pen: q.pen, at: new Date().toISOString().slice(0, 10) };
+      b[q.id] = { id: q.id, name: clean(q.name) || 'Rider', horse: clean(q.horse), breed: clean(q.breed).slice(0, 14), total: r2(q.total), time: r2(q.time), pen: q.pen, at: new Date().toISOString().slice(0, 10) };
       const ids = Object.keys(b);
       if (ids.length > 200) ids.sort((x, y) => b[x].total - b[y].total).slice(200).forEach(k => delete b[k]);
       await env.XC.put('g:' + q.course + ':' + q.id, JSON.stringify({ g: q.g, time: r2(q.time), total: r2(q.total), pen: q.pen, dt: 0.1 }));
