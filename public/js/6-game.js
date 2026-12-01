@@ -57,7 +57,7 @@ function changeCourse(patch){if(building)return;Object.assign(courseSel,patch);t
   setTimeout(()=>{loadCourse(courseSel);resetRide();ownGhost();building=false;$('#bRide').disabled=false;refreshMenu();renderBoard()},40)}
 function refreshMenu(){refreshCourseUI();renderQual();if(NET.kind==='crew'&&crew)NET.refresh(boardKey());else renderBoard();$('#rider').value=cfg.rider||'';$('#menuHorse').textContent=stableLine();renderStable();
   $('#menuBest').textContent=best?'Personal best: '+fmtTotal(best.total)+(EV()?'':best.pen?' (incl. '+best.pen+' s penalties)':' clean'):'No best time yet — set one!'}
-function startRide(){audio();resetRide();renderGears();lastHud='';anaSnapshot();setMode('count');ghost.root.visible=false}
+function startRide(){audio();resetRide();SWEAT=0;renderGears();lastHud='';anaSnapshot();setMode('count');ghost.root.visible=false}
 function pause(){setMode('pause')}function resume(){setMode(st.count>0?'count':'run')}
 $('#bRide').onclick=startRide;
 $('#cScore').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.s===(courseSel.scoring||'speed'))return;courseSel.scoring=b.dataset.s;

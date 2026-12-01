@@ -23,6 +23,8 @@ if(HOSTED&&isSecureContext&&'serviceWorker' in navigator)try{navigator.serviceWo
 let last=performance.now(),T=0;const look=new V3(),want=new V3(),tmp=new V3();
 function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}addEventListener('resize',resize);resize();
 let lastHud='';
+// ground height under a point given in the horse's own frame (x across, z forward), relative to the horse's origin
+function groundFn(x,z,yaw,y0){const sy=Math.sin(yaw),cy=Math.cos(yaw);return(lx,lz)=>groundAt(x+sy*lz+cy*lx,z+cy*lz-sy*lx)-y0}
 function frame(now){requestAnimationFrame(frame);const rdt=(now-last)/1000,dt=Math.min(.05,rdt);last=now;T+=dt;U_TIME.value=T;qualityTick(rdt);
   const pad=pollPad();
   const steerIn=clamp((keys.a||keys.arrowleft?1:0)-(keys.d||keys.arrowright?1:0)+steerTouch+pad,-1,1);
@@ -38,16 +40,19 @@ function frame(now){requestAnimationFrame(frame);const rdt=(now-last)/1000,dt=Ma
   if(mode==='done')st.speed=Math.max(0,st.speed-dt*3);
   const pivot=st.speed<1.2&&!st.air&&st.rear<=0&&(mode==='run'||mode==='count'||mode==='replay')?Math.abs(st.omega||0)*1.5:0,aspd=Math.max(st.speed,pivot);
   const quiet=mode==='done'||(st.finished&&mode==='run');
-  if(!frozen){animHorse(horse,adt,{lift:st.poop>0?sstep(0,.45,2.4-st.poop)*sstep(0,.5,st.poop):0,speed:aspd,air:st.air,vy:st.vy,v0:st.v0,time:T,rear:st.rear,stumble:st.stumble,steer:st.steer,idle:aspd<.3},
+  if(!frozen){animHorse(horse,adt,{lift:st.poop>0?sstep(0,.45,2.4-st.poop)*sstep(0,.5,st.poop):0,speed:aspd,air:st.air,vy:st.vy,v0:st.v0,time:T,rear:st.rear,stumble:st.stumble,steer:st.steer,idle:aspd<.3,slope:-Math.atan2(hf-hb,2.2),gnd:groundFn(st.x,st.z,st.yaw,gy+st.jy)},
      (i,g)=>{const v=g.v>11?1:g.v>6?.8:g.v>3?.55:.35,surf=st.inWater?'water':trackDist(st.x,st.z)<3.8&&COND.wx!=='snow'?'dirt':'grass';if(quiet)return;hoof(surf,v*(i<2?1:.85)*(pivot>st.speed?.6:1),i<2);
         {const tired=1-st.stam/100;if(g.v>6&&i===0)breath(.75+g.gal*.75+tired*.6,true);else if(g.v>6&&i===2)breath(.6+g.gal*.6+tired*.4,false);
          else if(g.v<=6&&i===0&&st.stam<70&&st.speed>.5)breath(.25+tired*.6,true)}
         const hp=horse.legs[i].fet.getWorldPosition(_hv);if(!st.inWater&&mode!=='replay')hoofPrint(hp.x+fw.x*.03,hp.z+fw.z*.03,st.yaw,surf==='dirt'?.62:.3);
         if(st.inWater)splash(hp.x,hp.z,g.v,false);else if(g.v>2.5)kick(hp.x,gy+.02,hp.z,g.v,surf,fw.x,fw.z)});
-    horse.body.rotation.x+=-Math.atan2(hf-hb,2.2)}
+  }
+  // sweat builds as stamina is spent and dries off slowly
+  if(mode==='run'||mode==='replay'){const tg=clamp((1-st.stam/100)*1.4,0,1);SWEAT+=(tg-SWEAT)*Math.min(1,adt*(tg>SWEAT?.35:.03))}else if(mode==='menu'||mode==='custom')SWEAT=Math.max(0,SWEAT-dt*.3);
+  if(horse.sweatU)horse.sweatU.value=SWEAT;
   // ghost
   if(riding&&showGhost&&ghostSrc&&mode!=='count'&&!((mode==='replay'||mode==='photo'&&PH.from==='replay')&&RP.last&&RP.last.selfGhost)){const g=ghostAt(st.time);ghost.root.visible=!!g;if(g){ghost.root.position.set(g.x,g.y,g.z);ghost.roll=lerp(ghost.roll||0,-clamp(Math.atan2(g.speed*g.omega,9.8)*.8,-.3,.3),1-Math.exp(-adt*6));ghost.root.rotation.set(0,g.yaw,ghost.roll,'YXZ');
-    if(!frozen)animHorse(ghost,adt,{speed:g.speed,air:g.jy>0,vy:g.vy,v0:7,time:T,rear:0,stumble:0,steer:0})}}else ghost.root.visible=false;
+    if(!frozen)animHorse(ghost,adt,{speed:g.speed,air:g.jy>0,vy:g.vy,v0:7,time:T,rear:0,stumble:0,steer:0,gnd:g.jy>0?null:groundFn(g.x,g.z,g.yaw,g.y)})}}else ghost.root.visible=false;
   if(!frozen){stepParticles(adt);stepApples(adt)}
   lifeTick(adt,riding);
   audioTick(dt,st.speed,st.speed<.3&&(mode==='run'||mode==='menu'||mode==='custom'),mode==='run'||mode==='replay'&&!frozen);

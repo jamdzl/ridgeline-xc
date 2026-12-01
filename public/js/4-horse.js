@@ -55,7 +55,7 @@ const BREEDS={
     st:{speed:14.2,accel:.95,jump:.92,turn:.9,drain:1,regen:.95,power:.9,stride:.95,bob:1.1,knee:1.5}}};
 let cfg=Object.assign({},DEF);try{const s=JSON.parse(localStorage.getItem('xc-horse-cfg'));if(s&&COATS[s.coat])cfg=Object.assign({},DEF,s)}catch(e){}
 if(!BREEDS[cfg.breed])cfg.breed='thoroughbred';
-const breed=()=>BREEDS[cfg.breed]||BREEDS.thoroughbred;
+const breed=()=>BREEDS[cfg.breed]||BREEDS.thoroughbred;let SWEAT=0;
 // base horse space -> breed space. region: 'b' body/legs/tail, 'n' neck, 'h' head
 const LEG_Y=1.02,NECK0=[0,1.3,.55],POLL=[0,1.98,.98];let SH=BREEDS.thoroughbred.sh;
 function Wp(p,rg){let x=p[0],y=p[1],z=p[2];
@@ -156,7 +156,19 @@ function buildHorseGeo(){const h=.02,bb=[1e9,1e9,1e9,-1e9,-1e9,-1e9];for(const g
   for(let q=0;q<nv;q++){const x=pos[q*3],y=pos[q*3+1],z=pos[q*3+2],t=tagAt(x,y,z),bp=Winv([x,y,z],regionOf(t.part));parts.push(t.part);legs[q]=t.leg;base.set(bp,q*3);
     skinW(bp[0],bp[1],bp[2],t).forEach(([b,w],k)=>{si[q*4+k]=b;sw[q*4+k]=w})}
   g.setAttribute('skinIndex',new THREE.BufferAttribute(si,4));g.setAttribute('skinWeight',new THREE.BufferAttribute(sw,4));
-  g.userData={parts,legs,base};g.computeBoundingSphere();return g}
+  // muscle shading: occlusion from the shape itself (step out along the normal; nearby surface = a crease)
+  const ao=new Float32Array(nv),sweat=new Float32Array(nv),S=SH.S,AD=[.03,.07,.13,.22].map(d=>d*S),AW=[1,.75,.5,.3];
+  for(let q=0;q<nv;q++){const x=pos[q*3],y=pos[q*3+1],z=pos[q*3+2],nx=nor[q*3],ny=nor[q*3+1],nz=nor[q*3+2];let o=0;
+    for(let k=0;k<4;k++){const d=AD[k];o+=AW[k]*Math.max(0,d-SDF(x+nx*d,y+ny*d,z+nz*d))/d}
+    ao[q]=clamp(1-o*.42,0,1);
+    // where sweat shows first: neck sides, chest, girth, between the hind legs
+    const bx=base[q*3],by=base[q*3+1],bz=base[q*3+2],part=parts[q],L=legs[q],inner=nx*Math.sign(bx||1)<-.15;let m=0;
+    if(part==='neck')m=.9*(1-sstep(.5,.9,ny));
+    else if(part==='body')m=Math.max(.8*sstep(.28,.46,bz)*sstep(1.45,1.28,by),.65*Math.exp(-(((bz-.28)/.2)**2))*sstep(1.28,1.08,by),.9*sstep(-.36,-.5,bz)*sstep(.17,.07,Math.abs(bx))*sstep(1.34,1.18,by),.3*sstep(1.16,.98,by),.12*(1-sstep(.2,.8,ny)));
+    else if(L>=2&&by>.72&&inner)m=.85;else if(L>=0&&L<2&&by>.85&&inner)m=.6;
+    sweat[q]=m*(.55+.7*noise3(bx*13,by*13,bz*13))}
+  g.setAttribute('aSweat',new THREE.BufferAttribute(sweat,1));
+  g.userData={parts,legs,base,ao};g.computeBoundingSphere();return g}
 // surface probes for placing hair and eyes (base coordinates in, breed coordinates out)
 function probe(x,y,z,dx,dy,dz){for(let s=0;s<.6;s+=.004)if(SDF(x+dx*s,y+dy*s,z+dz*s)<0)return[x+dx*s,y+dy*s,z+dz*s];return[x,y,z]}
 function placeHair(B){MANE=[];const mk=B.maneK||1;
@@ -177,11 +189,20 @@ const bladeGeo=(()=>{const R=8,P=[],I=[];for(let r=0;r<=R;r++){const t=r/R,w=.5*
 
 function makeBones(){const mk=(w,par)=>{const b=new THREE.Bone();b.userData.w=w;const pw=par?par.userData.w:[0,0,0];b.position.set(w[0]-pw[0],w[1]-pw[1],w[2]-pw[2]);if(par)par.add(b);return b};
   const body=mk(BW.body),neck=mk(BW.neck,body),head=mk(BW.head,neck),e0=mk(BW.ear0,head),e1=mk(BW.ear1,head),tail=mk(BW.tail,body);
-  const bones=[body,neck,head,e0,e1,tail],legs=LEGJ.map((J,i)=>{const hip=mk(J[0],body),knee=mk(J[1],hip),fet=mk(J[2],knee);bones.push(hip,knee,fet);return{hip,knee,fet,front:i<2,lastP:0}});
+  const bones=[body,neck,head,e0,e1,tail],legs=LEGJ.map((J,i)=>{const hip=mk(J[0],body),knee=mk(J[1],hip),fet=mk(J[2],knee);bones.push(hip,knee,fet);
+    // rest geometry for the leg solver, in the (y,z) plane: ang(v) is the rotation.x that turns 'straight down' into v
+    const ang=(y,z)=>Math.atan2(-z,-y),hz=Wp([0,.02,i<2?.59:-.66],'b')[2],d3y=-J[2][1],d3z=hz-J[2][2];
+    return{hip,knee,fet,front:i<2,lastP:0,J,hz,l1:Math.hypot(knee.position.y,knee.position.z),l2:Math.hypot(fet.position.y,fet.position.z),l3:Math.hypot(d3y,d3z),
+      p1:ang(knee.position.y,knee.position.z),p2:ang(fet.position.y,fet.position.z),p3:ang(d3y,d3z)}});
   return{body,neck,head,ears:[e0,e1],tail,bones,legs}}
 function buildHorse(ghost){const B=breed(),S=SH.S;
   const mat=ghost?new THREE.MeshStandardMaterial({color:'#bfe6ff',transparent:true,opacity:.32,depthWrite:false,roughness:.5,emissive:'#3b8fd1',emissiveIntensity:.25})
     :new THREE.MeshStandardMaterial({vertexColors:true,roughness:.5,metalness:0});
+  // sweat: where the coat darkens and turns glossy as the horse tires (aSweat marks neck, chest, girth, between the hind legs)
+  const sweatU={value:0};if(!ghost){mat.onBeforeCompile=sh=>{sh.uniforms.uSweat=sweatU;
+    sh.vertexShader='attribute float aSweat;varying float vSweat;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvSweat=aSweat;');
+    sh.fragmentShader='uniform float uSweat;varying float vSweat;\n'+sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nfloat wet=smoothstep(.15,.55,vSweat*uSweat*1.3);diffuseColor.rgb*=1.-.38*wet;')
+      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.17,wet);')};mat.customProgramCacheKey=()=>'horse-sweat'}
   const hairM=ghost?mat:new THREE.MeshStandardMaterial({color:'#141110',roughness:.6,side:THREE.DoubleSide});
   const dark=ghost?mat:new THREE.MeshStandardMaterial({color:'#0a0807',roughness:.12,metalness:.1});
   const R=makeBones(),mesh=new THREE.SkinnedMesh(HGEO,mat);mesh.add(R.body);mesh.castShadow=!ghost;mesh.receiveShadow=!ghost;mesh.frustumCulled=false;
@@ -201,7 +222,7 @@ function buildHorse(ghost){const B=breed(),S=SH.S;
     s.position.set(Math.sin(a)*r,.05*S,Math.cos(a)*r+(li<2?.005:0));s.rotation.set(Math.cos(a)*.14,a,-Math.sin(a)*.14,'YXZ');s.scale.set(.07*S,(.12+.035*hash3(j,li,7))*S,.6);s.castShadow=!ghost;L.fet.add(s)}});
   mesh.updateMatrixWorld(true);mesh.bind(new THREE.Skeleton(R.bones));
   const root=new THREE.Group();root.add(mesh);
-  return{root,mesh,body:R.body,by:R.body.position.y,neck:R.neck,head:R.head,ears:R.ears,legs:R.legs,tail,hairM,phase:0,ghost,B}}
+  return{root,mesh,body:R.body,by:R.body.position.y,neck:R.neck,head:R.head,ears:R.ears,legs:R.legs,tail,hairM,phase:0,ghost,B,S,sweatU}}
 
 // face markings live on the skull axis (base coordinates)
 const FP=new V3(0,1.99,1.0),FM=new V3(0,1.61,1.46),FA=new V3().subVectors(FM,FP),FL=FA.length();FA.normalize();const FF=new V3(0,-FA.z,FA.y);if(FF.y<0)FF.multiplyScalar(-1);
@@ -236,7 +257,7 @@ function horseColor(p,part,leg,cfg,out,hair){const C=COATS[cfg.coat]||COATS.bay,
   if((part==='head'||part==='muzzle')&&faceWhite(p,cfg.face,s)){out.copy(WHITE);if(part==='muzzle')out.lerp(PINK,.35)}
   return out}
 function paintHorse(rig,cfg){if(rig.ghost)return;const col=HGEO.attributes.color,U=HGEO.userData,c=new THREE.Color(),p=new V3(),hair=hairColor(cfg);
-  for(let i=0;i<col.count;i++){p.fromArray(U.base,i*3);horseColor(p,U.parts[i],U.legs[i],cfg,c,hair);col.setXYZ(i,c.r,c.g,c.b)}col.needsUpdate=true;rig.hairM.color.copy(hair)}
+  for(let i=0;i<col.count;i++){p.fromArray(U.base,i*3);horseColor(p,U.parts[i],U.legs[i],cfg,c,hair);const o=U.ao?.5+.5*Math.pow(U.ao[i],1.3):1;col.setXYZ(i,c.r*o,c.g*o,c.b*o)}col.needsUpdate=true;rig.hairM.color.copy(hair)}
 
 // gait table
 const GT=[{v:0,f:0,duty:.62,A:0,K:0,off:[.25,.75,0,.5],bob:0},{v:1.8,f:.95,duty:.62,A:.3,K:.7,off:[.25,.75,0,.5],bob:.012},
@@ -251,20 +272,33 @@ function animHorse(rig,dt,s,onStep){// s:{speed,air,vy,v0,time,rear,stumble,idle
   const g=gp(s.speed,rig.B&&rig.B.gt==='iceland'?GT_ICE:GT),Bs=(rig.B&&rig.B.st)||{},KN=Bs.knee||1;rig.phase+=g.f*(Bs.stride||1)*dt;const T=s.time;
   const air=rig.airB=lerp(rig.airB||0,s.air?1:0,1-Math.exp(-dt*14)),k=clamp(s.vy/(s.v0||7),-1,1),kk=(k+1)/2;
   const rr=s.rear>0?sstep(0,.25,Math.min(s.rear,1.1-s.rear)):0,mv=sstep(.5,3,s.speed);
-  rig.legs.forEach((L,i)=>{const p=frac(rig.phase+g.off[i]);let th,kn,fe;
-    if(p<g.duty){const q=p/g.duty;th=g.A*(-1+2*q);kn=.03;fe=-.2*Math.sin(Math.PI*q)*sstep(1,12,s.speed)}
-    else{const q=(p-g.duty)/(1-g.duty),e=q*q*(3-2*q);th=g.A*(1-2*e);kn=Math.sin(Math.PI*q)*g.K*(L.front?KN:1+(KN-1)*.5);fe=Math.sin(Math.PI*Math.min(1,q*1.25))*.9*mv}
-    if(onStep&&s.speed>.3&&!s.air&&L.lastP>p)onStep(i,g);L.lastP=p;
-    let jth,jkn,jfe;if(L.front){jth=lerp(-.45,-1.05,kk);jkn=lerp(.35,2.0,kk);jfe=lerp(.1,.8,kk)}else{jth=lerp(.55,.05,kk);jkn=lerp(-.15,-.85,kk);jfe=lerp(.25,.55,kk)}
-    if(rr>0){if(L.front){jth=-1;jkn=1.9;jfe=.7}else{jth=-.35;jkn=-.45;jfe=.1}}
-    const b=Math.max(air,rr);
-    L.hip.rotation.x=lerp(th,jth,b);L.knee.rotation.x=lerp(L.front?kn:-kn*.8,jkn,b);L.fet.rotation.x=lerp(fe,jfe,b)});
   const ph=rig.phase*TAU;
-  let pitch=Math.sin(ph)*.045*g.gal-air*k*.2,bob=Math.abs(Math.sin(ph*(g.gal>.5?1:2)))*g.bob*(Bs.bob||1);
+  let pitch=Math.sin(ph)*.045*g.gal-air*k*.2+(s.slope||0),bob=Math.abs(Math.sin(ph*(g.gal>.5?1:2)))*g.bob*(Bs.bob||1);
   if(rr>0){pitch-=rr*.5;bob+=rr*.3}
   if(s.stumble>0)pitch+=Math.sin(s.stumble*12)*.06*s.stumble;
   rig.body.rotation.x=pitch;rig.body.position.y=rig.by+bob-(s.speed>0?.02:0);
   rig.body.rotation.z=0;
+  // legs: each hoof follows a footfall path and a two-bone solver bends the leg to reach it. In stance the hoof
+  // moves back exactly as fast as the horse moves forward, so it stays planted, and it sits on the ground under it.
+  const fs=g.f*(Bs.stride||1),SS=rig.S||1,Ls=fs>0?Math.min(s.speed*g.duty/fs,1.2*SS):0,cp=Math.cos(pitch),sp=Math.sin(pitch),
+    byy=rig.body.position.y,bzz=rig.body.position.z,lf=sstep(.3,4,s.speed);
+  rig.legs.forEach((L,i)=>{const p=frac(rig.phase+g.off[i]),st=p<g.duty,q=st?p/g.duty:(p-g.duty)/(1-g.duty);
+    if(onStep&&s.speed>.3&&!s.air&&L.lastP>p)onStep(i,g);L.lastP=p;
+    let fz,lift=0,a3;
+    if(st){fz=L.hz+Ls*(.5-q);const load=Math.sin(Math.PI*q);a3=L.p3-load*.38*sstep(3,15,s.speed)}           // fetlock sinks under load
+    else{const e=q*q*(3-2*q),reach=L.front?Math.sin(Math.PI*q)**2*.12*Ls:0;fz=L.hz+Ls*(e-.5)+reach;
+      lift=Math.sin(Math.PI*Math.min(1,q*1.12))**1.3*(L.front?.17*KN:.14)*SS*lf*(1+.5*g.gal);
+      a3=L.p3+Math.sin(Math.PI*Math.min(1,q*1.15))*(L.front?1.35:1.05)*lf}                                       // hoof flips up in the swing
+    const fy=(s.gnd?s.gnd(L.J[0][0],fz):0)+lift;
+    // fetlock target in the root frame, then into the hip's frame (through the body's bob and pitch)
+    const Ty=fy+L.l3*Math.cos(a3),Tz=fz+L.l3*Math.sin(a3),qy=Ty-byy,qz=Tz-bzz,ly=qy*cp+qz*sp-L.hip.position.y,lz=-qy*sp+qz*cp-L.hip.position.z;
+    const sg=L.front?1:-1,l1=L.l1,l2=L.l2,D=clamp(Math.hypot(ly,lz),Math.abs(l1-l2)+.01,(l1+l2)*.999),tau=Math.atan2(-lz,-ly);
+    const al=Math.acos(clamp((l1*l1+D*D-l2*l2)/(2*l1*D),-1,1)),be=Math.PI-Math.acos(clamp((l1*l1+l2*l2-D*D)/(2*l1*l2),-1,1));
+    const t1=tau-sg*al,bk=sg*be,th=t1-L.p1,kn=bk+L.p1-L.p2,fe=(a3-pitch)-L.p3-t1-bk+L.p2;
+    let jth,jkn,jfe;if(L.front){jth=lerp(-.45,-1.05,kk);jkn=lerp(.35,2.0,kk);jfe=lerp(.1,.8,kk)}else{jth=lerp(.55,.05,kk);jkn=lerp(-.15,-.85,kk);jfe=lerp(.25,.55,kk)}
+    if(rr>0){if(L.front){jth=-1;jkn=1.9;jfe=.7}else{jth=-.35;jkn=-.45;jfe=.1}}
+    const bl=Math.max(air,rr);
+    L.hip.rotation.x=lerp(th,jth,bl);L.knee.rotation.x=lerp(kn,jkn,bl);L.fet.rotation.x=lerp(fe,jfe,bl)});
   const nk=.1*g.gal+Math.sin(ph+1)*(.06*g.gal+.025*mv)+air*k*.12+(s.idle?Math.sin(T*.6)*.05+.04:0)-rr*.3;
   rig.neck.rotation.x=nk;rig.head.rotation.x=-nk*.45+(s.idle?Math.sin(T*.9+1)*.05:0)+.05*g.gal;
   rig.neck.rotation.y=lerp(rig.neck.rotation.y,s.idle?Math.sin(T*.23)*.12:(s.steer||0)*.16*(.4+.6*Math.min(1,s.speed/8)),1-Math.exp(-dt*6));
