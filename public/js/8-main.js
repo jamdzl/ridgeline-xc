@@ -42,7 +42,7 @@ function frame(now){requestAnimationFrame(frame);const rdt=(now-last)/1000,dt=Ma
   if(mode==='done')st.speed=Math.max(0,st.speed-dt*3);
   const pivot=st.speed<1.2&&!st.air&&st.rear<=0&&(mode==='run'||mode==='count'||mode==='replay')?Math.abs(st.omega||0)*1.5:0,aspd=Math.max(st.speed,pivot);
   const quiet=mode==='done'||(st.finished&&mode==='run');
-  if(!frozen){animHorse(horse,adt,{lift:st.poop>0?sstep(0,.45,2.4-st.poop)*sstep(0,.5,st.poop):0,speed:aspd,air:st.air,vy:st.vy,v0:st.v0,time:T,rear:st.rear,stumble:st.stumble,steer:st.steer,idle:aspd<.3,slope:-Math.atan2(hf-hb,2.2),gnd:groundFn(st.x,st.z,st.yaw,gy+st.jy),look:lookAngle(),tired:Math.max(1-st.stam/100,SWEAT*.8)},
+  if(!frozen){animHorse(horse,adt,{lift:st.poop>0?sstep(0,.45,2.4-st.poop)*sstep(0,.5,st.poop):0,speed:aspd,air:st.air,vy:st.vy,v0:st.v0,time:T,rear:st.rear,stumble:st.stumble,steer:st.steer,idle:aspd<.3,slope:-Math.atan2(hf-hb,2.2),gnd:groundFn(st.x,st.z,st.yaw,gy+st.jy),omega:st.omega,look:lookAngle(),tired:Math.max(1-st.stam/100,SWEAT*.8)},
      (i,g)=>{const v=g.v>11?1:g.v>6?.8:g.v>3?.55:.35,surf=st.inWater?'water':trackDist(st.x,st.z)<3.8&&COND.wx!=='snow'?'dirt':'grass';if(quiet)return;hoof(surf,v*(i<2?1:.85)*(pivot>st.speed?.6:1),i<2);
         {const tired=1-st.stam/100;if(g.v>6&&i===0)breath(.75+g.gal*.75+tired*.6,true);else if(g.v>6&&i===2)breath(.6+g.gal*.6+tired*.4,false);
          else if(g.v<=6&&i===0&&st.stam<70&&st.speed>.5)breath(.25+tired*.6,true)}
@@ -99,5 +99,9 @@ function frame(now){requestAnimationFrame(frame);const rdt=(now-last)/1000,dt=Ma
   if(splitT>0){splitT-=dt;if(splitT<=0)$('#split').classList.remove('show')}
   if(mode!=='count')$('#count').textContent='';
   renderer.render(scene,camera)}
+// build stamp: written by CI when a tested build is promoted (version.json), or embedded in the single-file copies
+const BUILD_EMBED=null;
+function showBuild(v){$('#build').textContent=v&&v.build?'Build '+v.build+' · '+v.sha+(v.date?' · '+v.date:'')+(v.where?' · '+v.where:''):'Preview build'}
+if(BUILD_EMBED)showBuild(BUILD_EMBED);else fetch('version.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(showBuild).catch(()=>showBuild(null));
 setMode('menu');requestAnimationFrame(frame);
 window.__game={RP,PH,rpStart,rpStop,rpSeek,photoStart,photoEnd,photoSnap,SAMP,groundAt,jumpH,HGEO_count:()=>HGEO.attributes.position.count,get horseRig(){return horse},rebuildHorse,NET,encGhost,decGhost,validRun,get ghostSrc(){return ghostSrc},raceFriend,get START(){return START},genCourse,changeCourse,get COURSE(){return COURSE},get NF(){return NF},poopNow:()=>{st.nextPoop=0},audioTest:()=>{audio();hoof('dirt',1,true);hoof('grass',1,false);hoof('water',1,true);breath(1,true);breath(1,false);snort();bird();for(const t of['thud','knock','takeoff','splash','win','go','beep','bad','snort'])snd(t);audioTick(.016,10,true,true);return AC.state+' '+AC.sampleRate},HGEO,orbit:v=>{orbitA=v},ride,FENCES,horse,st,setMode,startRide,jump,gearUp,keys,get mode(){return mode},cfg:()=>cfg,upd:()=>upd(),setCfg:o=>{Object.assign(cfg,o);paintHorse(horse,cfg)}};

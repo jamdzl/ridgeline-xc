@@ -141,3 +141,5 @@ kbd{font:700 13px 'Barlow Condensed',sans-serif;background:#e7ebe5;border-radius
 #menuHorse{font-size:14px;color:#55625a;margin:4px 0}
 
 .res{max-width:340px}.res b small{display:block;font:500 12px/1.2 Barlow,sans-serif;color:#5d6a60;letter-spacing:0}
+
+.build{margin:10px 0 -12px;font-size:11px;color:#8a948c;text-align:right;letter-spacing:.02em;font-variant-numeric:tabular-nums;-webkit-user-select:text;user-select:text}

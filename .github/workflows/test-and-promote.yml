@@ -39,5 +39,10 @@ jobs:
       - name: Server log (on failure)
         if: failure()
         run: cat server.log
-      - name: Promote to live
-        run: git push origin HEAD:refs/heads/live --force
+      - name: Stamp the build number and promote to live
+        run: |
+          n=$(git rev-list --count HEAD); sha=$(git rev-parse --short HEAD)
+          printf '{"build":%s,"sha":"%s","date":"%s"}\n' "$n" "$sha" "$(git log -1 --format=%cs)" > public/version.json
+          git add -f public/version.json
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Build $n ($sha)"
+          git push origin HEAD:refs/heads/live --force

@@ -23,6 +23,14 @@ else:
     s = s.replace('<script src="three.min.js"></script>', '<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>')
     s = s.replace(head_local, '<link rel="preconnect" href="https://fonts.googleapis.com">\n<link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Barlow:wght@400;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">')
     name = 'claude-artifact.html'
+import subprocess, json, datetime
+try:
+    git = lambda *a: subprocess.check_output(['git', '-C', root] + list(a), text=True).strip()
+    stamp = {'build': int(git('rev-list', '--count', 'HEAD')), 'sha': git('rev-parse', '--short', 'HEAD'), 'date': git('log', '-1', '--format=%cs'),
+             'where': 'offline file' if name == 'ridgeline-xc.html' else 'Claude'}
+    s = s.replace('const BUILD_EMBED=null;', 'const BUILD_EMBED=' + json.dumps(stamp) + ';')
+except Exception as e:
+    print('no build stamp:', e)
 os.makedirs(os.path.join(root, 'dist'), exist_ok=True)
 open(os.path.join(root, 'dist', name), 'w', encoding='utf-8').write(s)
 print('wrote dist/' + name, len(s), 'bytes')
