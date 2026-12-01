@@ -28,7 +28,9 @@ jobs:
       - name: Install test tools
         run: |
           npm ci
-          npx playwright install --with-deps chromium
+          # use the Chrome already on the runner; only download a browser if it's missing
+          if command -v google-chrome >/dev/null; then echo "CHROME_PATH=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          else sudo apt-get update && npx playwright install --with-deps chromium; fi
       - name: Smoke test (local server + autopilot lap + results store)
         run: |
           node tools/dev-server.mjs > server.log 2>&1 &
