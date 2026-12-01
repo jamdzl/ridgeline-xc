@@ -24,7 +24,9 @@ async function handle(req, env) {
       if (t.length > 300000) return J({ error: 'too big' }, 413);
       try { q = JSON.parse(t); } catch { return J({ error: 'bad request' }, 400); }
     }
-    if (!env.CREW_KEY || q.crew !== env.CREW_KEY) return J({ error: 'wrong crew key' }, 403);
+    if (!env.CREW_KEY || !String(env.CREW_KEY).trim()) return J({ error: 'no crew key set on the server' }, 503);
+    if (!env.XC) return J({ error: 'leaderboard storage not connected' }, 503);
+    if (String(q.crew || '').trim() !== String(env.CREW_KEY).trim()) return J({ error: 'wrong crew key' }, 403);
     if (q.a === 'ping') return J({ ok: true });
     if (!okId(q.course)) return J({ error: 'bad course' }, 400);
 

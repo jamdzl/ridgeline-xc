@@ -997,6 +997,11 @@ function parseInvite(v){v=String(v||'').trim();const m=v.match(/#join=(.+)$/);if
   const o=dec64(v.slice(4));const url=o.u||SAME_API;if(!o.k||!url||!(/^https:\/\//.test(url)||url===SAME_API))return null;return{url,key:String(o.k),name:String(o.n||'Crew').slice(0,24)}}
 let joinedMsg='';if(location.hash.startsWith('#join=')){try{const c=parseInvite(location.hash);if(c){crew=c;localStorage.setItem('xc-crew',JSON.stringify(c));NET=CREWNET;joinedMsg='Joined '+c.name+'.'}}catch(e){}
   history.replaceState(null,'',location.pathname+location.search)}
+function crewErr(e){const msg=String(e&&e.message||'');
+  if(e&&e.status===403)return "The server is up but didn't accept that crew key. Check it matches the CREW_KEY secret in Cloudflare exactly.";
+  if(/no crew key/.test(msg))return 'The server is running, but no CREW_KEY secret is set on it yet. Add it in Cloudflare (Settings → Variables and Secrets, type Secret).';
+  if(/storage not connected/.test(msg))return "The server is running, but its leaderboard storage isn't connected.";
+  return "Couldn't reach that server."}
 function joinCrew(c){crew=c;try{localStorage.setItem('xc-crew',JSON.stringify(c))}catch(e){}NET=CREWNET;CREWNET.cache={};CREWNET.start();setupCrewUI()}
 function setupCrewUI(){const local=!window.claude;show('#crewRow',local);if(!local)return;$('#joinLbl').textContent=HOSTED?'Join with an invite link (or, if you run this site, its crew key)':'Join with an invite link or code';
   $('#crewName').textContent=crew?'Crew: '+(crew.name||'My crew'):'Not in a crew — times stay on this device.';
@@ -1042,12 +1047,12 @@ $('#bCopy').onclick=async()=>{try{await navigator.clipboard.writeText(inviteText
 $('#bLeave').onclick=()=>{crew=null;try{localStorage.removeItem('xc-crew')}catch(e){}NET=DBNET;NET.status='off';setupCrewUI();renderBoard()};
 $('#bJoin').onclick=async()=>{const m=$('#crewMsg');let c=null;try{c=parseInvite($('#joinCode').value)}catch(e){}
   if(!c&&HOSTED){const k=$('#joinCode').value.trim();if(k.length>=8){m.textContent='Checking…';const prev=crew;crew={url:SAME_API,key:k,name:$('#cName').value.trim().slice(0,24)||'My crew'};
-      try{await CREWNET.call({a:'ping'});joinCrew(crew);m.textContent='Crew ready. Send friends the invite link above.';return}catch(e){crew=prev;m.textContent=e.status===403?"That isn't this site's crew key or an invite link.":"Couldn't reach the results server.";return}}}
+      try{await CREWNET.call({a:'ping'});joinCrew(crew);m.textContent='Crew ready. Send friends the invite link above.';return}catch(e){crew=prev;m.textContent=e.status===403?"That isn't this site's crew key or an invite link.":crewErr(e);return}}}
   if(!c){m.textContent=HOSTED?'Paste an invite link, or this site\'s crew key (at least 8 characters).':"That doesn't look like an invite link or code.";return}joinCrew(c);m.textContent='Joined '+c.name+'.'};
 $('#bMake').onclick=async()=>{const m=$('#crewMsg'),url=$('#cUrl').value.trim(),key=$('#cKey').value.trim(),name=$('#cName').value.trim().slice(0,24)||'My crew';
   if(!/^https:\/\//.test(url)&&url!==SAME_API&&!/^http:\/\/(localhost|127\.0\.0\.1)/.test(url)){m.textContent='The URL should start with https://';return}if(key.length<8){m.textContent='Use a crew key of at least 8 characters.';return}
   m.textContent='Checking the server…';const prev=crew;crew={url,key,name};try{await CREWNET.call({a:'ping'});joinCrew(crew);m.textContent='Crew ready. Send friends the invite '+(HOSTED&&crew.url===SAME_API?'link':'code')+' above.'}
-  catch(e){crew=prev;m.textContent=e.status===403?"The server is up but didn't accept that crew key.":"Couldn't reach that server."}};
+  catch(e){crew=prev;m.textContent=crewErr(e)}};
 ownGhost();NET.start();setupCrewUI();if(joinedMsg){$('#crewMsg').textContent=joinedMsg;show('#crewPanel',true)}
 
 /* ---------- graphics quality: Auto steps down until the frame rate is smooth ---------- */
