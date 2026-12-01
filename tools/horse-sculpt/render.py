@@ -23,3 +23,13 @@ def look(pos,tgt,lens):
 views={'side':((4.8,0,1.1),(0,0,.95),35),'front34':((2.6,-3.2,1.5),(0,-.2,1.05),35),'rear34':((-2.4,3.2,1.4),(0,.2,1.0),35),'head':((1.3,-2.0,1.85),(0,-1.2,1.75),50),'legs':((2.2,-1.0,.5),(0,-.1,.45),35)}
 for k,(pos,tgt,lens) in views.items():
     look(pos,tgt,lens);sc.render.filepath=f'/home/claude/horsebuild/{tag}_{k}.png';bpy.ops.render.render(write_still=True)
+# orthographic side silhouette, scaled to overlay the reference photo (1024x713, ground at y=635px, 319 px per metre)
+import os
+if os.environ.get('ORTHO'):
+    for o in list(sc.objects):
+        if o.name.startswith('Plane'):bpy.data.objects.remove(o)
+    sc.render.film_transparent=True;cam.data.type='ORTHO';cam.data.ortho_scale=1024/319
+    sc.render.resolution_x=1024;sc.render.resolution_y=713
+    cz=.01;cy=(635-356.5)/319
+    cam.location=(6,-cz,cy);cam.rotation_euler=(math.radians(90),0,math.radians(90))
+    sc.render.filepath=f'/home/claude/horsebuild/{tag}_ortho.png';bpy.ops.render.render(write_still=True)

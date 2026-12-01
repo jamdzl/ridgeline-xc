@@ -2,7 +2,8 @@
 
 A higher-fidelity horse built outside the game, to replace the in-browser SDF horse.
 
-- `anatomy2.py` — current shape: trunk/neck/head lofted from side and top silhouette profiles,
+- `anatomy3.py` — current shape (proportions checked against a side-on reference photo with `ORTHO=1` + `overlay.py`)
+- `anatomy2.py` — previous pass: trunk/neck/head lofted from side and top silhouette profiles,
   legs lofted along their height, then bones, tendons and muscle masses added with per-part blends.
   Coordinates and joint positions match the game's rig.
 - `anatomy.py` — primitive helpers (oriented ellipsoids, tapered capsules, smooth union) and pass 1.
