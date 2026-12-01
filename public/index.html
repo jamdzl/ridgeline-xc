@@ -29,7 +29,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #ffcf3f;outline-offse
 .btn3{background:#e7ebe5;color:var(--forest)}
 /* cards */
 .overlay{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:linear-gradient(180deg,rgba(10,30,20,.05),rgba(10,30,20,.45))}
-.card{background:var(--paper);border-radius:18px;padding:28px clamp(18px,4vw,36px);width:min(520px,100%);box-shadow:0 20px 60px rgba(0,0,0,.35);text-align:center;border-top:10px solid var(--forest)}
+.card{background:var(--paper);border-radius:18px;padding:28px clamp(18px,4vw,36px);width:min(620px,100%);box-shadow:0 20px 60px rgba(0,0,0,.35);text-align:center;border-top:10px solid var(--forest)}
 .card h1{font:400 clamp(32px,6vw,48px)/1.02 'Alfa Slab One',serif;color:var(--forest);margin:4px 0 6px;text-wrap:balance}
 .card h2{font:400 32px/1.05 'Alfa Slab One',serif;color:var(--forest);margin:0 0 8px}
 .card p{margin:6px 0;color:var(--mute)}
@@ -47,7 +47,10 @@ kbd{font:700 13px 'Barlow Condensed',sans-serif;background:#e7ebe5;border-radius
 #lbWrap{margin-top:10px;text-align:left}.lbhead{font-weight:700;color:var(--forest);margin-bottom:4px}
 .lbrow{display:grid;grid-template-columns:24px minmax(0,1.2fr) minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:4px 6px;border-radius:8px;font-size:14px}
 .lbrow:nth-child(odd){background:rgba(255,255,255,.6)}.lbrow.me{outline:2px solid var(--red)}.lbrow .rk{font-weight:700;color:var(--forest);text-align:right}
-.lbrow .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lbrow .hs{color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lbrow .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lbrow .hs{color:var(--mute);line-height:1.2;overflow:hidden}.lbrow .hs b,.lbrow .hs small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lbrow .hs b{font-weight:600;color:var(--ink)}.lbrow .hs small{font-size:12px}
+#lbMenu summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:8px}#lbMenu summary::-webkit-details-marker{display:none}
+#lbMenu summary::after{content:'Show';font:600 13px Barlow,sans-serif;color:var(--red)}#lbMenu[open] summary::after{content:'Hide'}
+#lbDone{text-align:left;margin-top:14px}#lbDone .lbhead{margin-bottom:6px}
 .lbrow .tm{font:700 16px 'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums;text-align:right}.lbrow .chip{min-height:34px;padding:0 10px}
 #rider,#rider2{width:150px;font:600 16px Barlow,sans-serif;padding:8px;border-radius:8px;border:2px solid #d5dbd2;color:var(--ink);background:#fff}
 #netMsg{text-align:center;margin-top:12px}
@@ -159,7 +162,7 @@ kbd{font:700 13px 'Barlow Condensed',sans-serif;background:#e7ebe5;border-radius
         <div class="coderow"><label for="cCode">Course code</label><input id="cCode" inputmode="numeric" maxlength="6" autocomplete="off"><button class="chip" id="bLoad">Load</button><button class="chip" id="bNew">New course</button></div>
       </div>
       <p id="cInfo"></p>
-      <div id="lbWrap"><div class="lbhead">Leaderboard</div><div id="lb"></div><p id="lbNote" class="hint"></p>
+      <div id="lbWrap"><details id="lbMenu"><summary class="lbhead" id="lbSum">Leaderboard</summary><div id="lbSlotMenu"><div id="lbBox"><div id="lb"></div><p id="lbNote" class="hint"></p></div></div></details>
         <div class="crewrow hide" id="crewRow"><span id="crewName"></span><button class="chip" id="bCrew">Join or set up a crew</button></div>
         <div id="crewPanel" class="hide">
           <div id="crewHave" class="hide"><label for="crewCode" id="crewHaveLbl">Invite code — send this to friends</label><div class="coderow"><input id="crewCode" readonly><button class="chip" id="bCopy">Copy</button><button class="chip" id="bLeave">Leave crew</button></div></div>
@@ -191,6 +194,7 @@ kbd{font:700 13px 'Barlow Condensed',sans-serif;background:#e7ebe5;border-radius
   <h2 id="doneTitle">Finished!</h2><p id="doneSub"></p>
   <div class="res"><span>Course time</span><b id="rTime"></b><span>Penalties</span><b id="rPen"></b><span>Road apples dropped</span><b id="rApples"></b><span class="tot">Final</span><b class="tot" id="rTot"></b><span>Personal best</span><b id="rBest"></b></div>
   <p id="netMsg" class="hint"></p>
+  <div id="lbDone"><div class="lbhead">Leaderboard</div><div id="lbSlotDone"></div></div>
   <div class="coderow hide" id="postRow"><label for="rider2">Rider name</label><input id="rider2" maxlength="20" autocomplete="off"><button class="chip" id="bPost">Post my time</button></div>
   <div class="row"><button class="btn" id="bAgain">Ride again</button><button class="btn2" id="bCust2">Customize</button><button class="btn3" id="bMenu2">Menu</button></div>
 </div></div>
@@ -873,7 +877,7 @@ let padPrev={};function pollPad(){const gp=navigator.getGamepads?[...navigator.g
 /* ---------- UI ---------- */
 const show=(id,on)=>$(id).classList.toggle('hide',!on);
 const fmt=t=>{const m=Math.floor(t/60),s=t-m*60;return m+':'+(s<10?'0':'')+s.toFixed(2)};
-function setMode(m){prevMode=mode;mode=m;
+function setMode(m){prevMode=mode;mode=m;if(typeof placeBoard==='function')placeBoard();
   show('#menu',m==='menu');show('#cust',m==='custom');show('#pause',m==='pause');show('#done',m==='done');
   const ride=m==='run'||m==='count'||m==='pause'||m==='done';show('#hud',ride&&m!=='done');show('#touch',(m==='run'||m==='count')&&!!$('#touch').dataset.on);
   if(m==='menu')refreshMenu()}
@@ -1093,16 +1097,19 @@ async function raceFriend(uid,name){if(NET.status!=='ok')return;$('#lbNote').tex
   try{const g=await NET.ghost(uid,COURSE.key);if(!g){$('#lbNote').textContent="That ghost didn't check out on this course, so it was skipped.";return}
     ghostSrc={rec:g.rec,dt:g.dt,name:name+"'s ghost",uid};setGhostLabel();showGhost=true;$('#bGhost').style.opacity=1;renderBoard()}
   catch(e){$('#lbNote').textContent="Couldn't load that ghost right now."}}
+function placeBoard(){const box=$('#lbBox'),slot=$(mode==='done'?'#lbSlotDone':'#lbSlotMenu');if(box&&slot&&box.parentNode!==slot)slot.appendChild(box);show('#lbDone',NET.status!=='off'||!!window.claude)}
+function boardSummary(){const el=$('#lbSum');if(!el)return;let t='Leaderboard';if(NET.status==='ok'){const b=NET.board(COURSE.key),i=b.findIndex(r=>r.mine);
+    t+=b.length?(i>=0?" · you're #"+(i+1)+' of '+b.length:' · '+b.length+' rider'+(b.length>1?'s':'')):' · no times yet'}el.textContent=t}
 function renderBoard(){const el=$('#lb');if(!el)return;const note=$('#lbNote');
   if(NET.status==='off'){el.innerHTML='';note.textContent=window.claude?'The shared leaderboard needs you signed in to Claude with access to this game.':'Join a crew to share times and race friends\' ghosts.';return}
   if(NET.status==='badkey'){el.innerHTML='';note.textContent="The crew's results server didn't accept this crew key.";return}
   if(NET.status==='loading'||NET.status==='slow'){el.innerHTML='';note.textContent=NET.status==='slow'?"The leaderboard can't be reached right now.":'Loading leaderboard…';return}
-  const rows=NET.board(COURSE.key).slice(0,10);el.innerHTML='';
+  boardSummary();const rows=NET.board(COURSE.key).slice(0,10);el.innerHTML='';
   if(!rows.length){note.textContent='No times posted for this course yet — be the first.'}
   else note.textContent=ghostSrc?'Racing: '+ghostSrc.name:'Pick a ghost to race.';
   rows.forEach((r,i)=>{const tr=document.createElement('div');tr.className='lbrow'+(r.mine?' me':'');
     const c=(t,cls)=>{const s=document.createElement('span');s.textContent=t;if(cls)s.className=cls;tr.appendChild(s);return s};
-    c(i+1,'rk');c(r.name+(r.mine?' (you)':''),'nm');c(r.horse,'hs');c(fmt(r.total),'tm');
+    c(i+1,'rk');c(r.name+(r.mine?' (you)':''),'nm');{const hs=c('','hs'),parts=String(r.horse).split(' · '),nb=document.createElement('b'),sm=document.createElement('small');nb.textContent=parts[0]||'';sm.textContent=parts[1]||'';hs.append(nb,sm)}c(fmt(r.total),'tm');
     const b=document.createElement('button');b.className='chip';const on=r.mine?!!(ghostSrc&&ghostSrc.own):!!(ghostSrc&&ghostSrc.uid===r.uid);b.textContent=on?'Racing':'Race';
     b.onclick=()=>{if(r.mine&&best){ownGhost();renderBoard()}else raceFriend(r.uid,r.name)};tr.appendChild(b);el.appendChild(tr)})}
 
