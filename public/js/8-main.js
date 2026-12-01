@@ -20,7 +20,9 @@ window.__qready=true;applyQuality();
 if(HOSTED&&isSecureContext&&'serviceWorker' in navigator)try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 
 /* ---------- loop ---------- */
-let last=performance.now(),T=0;const look=new V3(),want=new V3(),tmp=new V3();
+let last=performance.now(),T=0;const look=new V3(),want=new V3(),tmp=new V3(),camBase=new V3();
+// the chase camera rides the horse's motion: a lift with each beat of the gait, a nod at the canter, a dip on landing
+const CAMF={y:0,v:0,air:false,off:0,still:matchMedia('(prefers-reduced-motion: reduce)').matches};
 function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}addEventListener('resize',resize);resize();
 let lastHud='';
 // ground height under a point given in the horse's own frame (x across, z forward), relative to the horse's origin
@@ -65,8 +67,11 @@ function frame(now){requestAnimationFrame(frame);const rdt=(now-last)/1000,dt=Ma
   else if(riding){const C=[[6.6,2.5,58],[10.5,3.8,55],[3.9,1.95,64]][camMode];
     want.copy(hp).addScaledVector(fw,-(C[0]+st.speed*.13));want.y=hp.y+C[1]+st.jy*-.2;
     tmp.copy(hp).addScaledVector(fw,6);tmp.y=hp.y+1.4;
-    const k=camSnap?1:1-Math.exp(-dt*5);camera.position.lerp(want,k);look.lerp(tmp,camSnap?1:1-Math.exp(-dt*8));
-    const mg=H(camera.position.x,camera.position.z)+.8;if(camera.position.y<mg)camera.position.y=mg;
+    const k=camSnap?1:1-Math.exp(-dt*5);if(camSnap)camBase.copy(want);else camBase.lerp(want,k);look.lerp(tmp,camSnap?1:1-Math.exp(-dt*8));
+    const mg=H(camBase.x,camBase.z)+.8;if(camBase.y<mg)camBase.y=mg;
+    if(CAMF.air&&!st.air)CAMF.v-=Math.min(1,(st.v0||6)/8)*1.5;CAMF.air=st.air;
+    CAMF.v+=(-140*CAMF.y-15*CAMF.v)*dt;CAMF.y+=CAMF.v*dt;if(camSnap){CAMF.y=CAMF.v=0}
+    const amp=CAMF.still?0:[1,.8,1.4][camMode];CAMF.off=((horse.camBob||0)*1.15+CAMF.y)*amp;camera.position.copy(camBase);camera.position.y+=CAMF.off;
     camera.fov=lerp(camera.fov,C[2]+st.speed*1.0,1-Math.exp(-dt*3));camera.updateProjectionMatrix();camSnap=false}
   else{const portrait=innerWidth<700,r=mode==='custom'?(portrait?10:5.4):8.5,a=orbitA+(drag===null?T*.12:0)+(mode==='custom'?.95:2.6);
     const off=mode==='custom'&&innerWidth>700?-.9:0;
@@ -75,7 +80,7 @@ function frame(now){requestAnimationFrame(frame);const rdt=(now-last)/1000,dt=Ma
     if(off){tmp.subVectors(look,camera.position).normalize();const side=new V3(tmp.z,0,-tmp.x);look.addScaledVector(side,off)}
     camera.fov=mode==='custom'?45:55;camera.updateProjectionMatrix();camSnap=true}
   if(window.__camOv){const o=window.__camOv,h=horse.root.position;camera.position.set(h.x+o[0],h.y+o[1],h.z+o[2]);look.set(h.x+o[3],h.y+o[4],h.z+o[5]);camera.fov=o[6]||30;camera.updateProjectionMatrix()}
-  camera.lookAt(look);if(chase&&!window.__camOv)camera.rotateZ(-(st.roll||0)*.3);
+  if(chase&&!window.__camOv){look.y+=CAMF.off*.45;camera.lookAt(look);look.y-=CAMF.off*.45;camera.rotateZ(-(st.roll||0)*.3);if(!CAMF.still)camera.rotateX((horse.camPitch||0)*.22*[1,.8,1.4][camMode])}else camera.lookAt(look);
   sun.position.copy(hp).addScaledVector(SUN_DIR,90);sun.target.position.copy(hp);sun.target.updateMatrixWorld();
   // HUD
   if(mode==='run'||mode==='count'||mode==='pause'){$('#time').textContent=fmt(st.time);

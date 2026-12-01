@@ -6,7 +6,7 @@ const G=20;let mode='menu',prevMode='menu',camMode=0,showGhost=true,camSnap=true
 const st={};
 function resetRide(){const u=1-8/LEN,p=curve.getPointAt(u),t=curve.getTangentAt(u);
   Object.assign(st,{x:p.x,z:p.z,px:p.x,pz:p.z,yaw:Math.atan2(t.x,t.z),speed:0,gear:0,vy:0,jy:0,air:false,v0:7,stam:100,next:0,time:0,pen:0,jf:0,
-    rear:0,stumble:0,steer:0,inWater:false,poop:0,poopN:0,nextPoop:20+Math.random()*40,apples:0,blown:false,splits:[],rec:[],recT:0,rp:[],rpEv:[],rpT:0,rpN:0,count:3.2,finished:false,missWarn:-1});
+    rear:0,stumble:0,steer:0,omega:0,inWater:false,poop:0,poopN:0,nextPoop:20+Math.random()*40,apples:0,blown:false,splits:[],rec:[],recT:0,rp:[],rpEv:[],rpT:0,rpN:0,count:3.2,finished:false,missWarn:-1});
   horse.root.position.set(st.x,H(st.x,st.z),st.z);horse.root.rotation.set(0,st.yaw,0);camSnap=true;if(typeof APPLES!=='undefined')for(const a of APPLES){a.live=false;a.m.visible=false}}
 resetRide();
 const keys={};let steerTouch=0;
@@ -122,7 +122,7 @@ function ride(dt,steerIn){
     $('#count').textContent=st.count>0?after:'Go!';if(after!==before)snd(after>0?'beep':'go');if(st.count<=0){setMode('run');st.gear=Math.max(st.gear,2)}return}
   if(!st.finished)st.time+=dt;
   if(mode==='run')rpRecord(dt);
-  st.steer=lerp(st.steer,steerIn,1-Math.exp(-dt*8));
+  st.steer=lerp(st.steer,steerIn,1-Math.exp(-dt*4.5));
   // stamina
   const B=breed().st,gal=st.speed>11;st.stam=clamp(st.stam+(gal?-3.2*B.drain*GOING.d:(st.speed>6?1.2:st.speed>2.5?5:9)*B.regen)*dt,0,100);
   if(st.stam<=0&&!st.blown){st.blown=true;toast('Out of puff!','#ffcf3f')}if(st.blown&&st.stam>30)st.blown=false;
@@ -138,7 +138,9 @@ function ride(dt,steerIn){
   if(st.stumble>0)st.stumble-=dt;
   if(!st.air)st.speed+=clamp(target-st.speed,-9*dt,(st.speed<8?4.5:2.8)*B.accel*dt);
   // steering
-  const rate=(st.speed<.4?1.3:lerp(1.75,.95,st.speed/15))*B.turn;st.omega=st.steer*rate*(st.air?.3:1);st.yaw+=st.omega*dt;
+  const rate=(st.speed<.4?1.3:lerp(1.75,.95,st.speed/15))*B.turn;// a horse carries momentum: the turn builds and unwinds over a moment, more slowly the faster it's going
+  {const want=st.steer*rate*(st.air?.3:1),resp=st.air?1.5:lerp(5.5,2.6,clamp(st.speed/15,0,1));st.omega=lerp(st.omega||0,want,1-Math.exp(-dt*resp))}
+  st.yaw+=st.omega*dt;
   const g0=groundAt(st.x,st.z);
   st.px=st.x;st.pz=st.z;st.x+=Math.sin(st.yaw)*st.speed*dt;st.z+=Math.cos(st.yaw)*st.speed*dt;
   // trees

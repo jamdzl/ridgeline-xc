@@ -78,10 +78,17 @@ function Winv(p,rg){let x=p[0]/SH.S,y=p[1]/SH.S,z=p[2]/SH.S/SH.len;const xs=rg==
       x=POLL[0]+(x-pl[0])/h;y=POLL[1]+(y-pl[1])/h;z=POLL[2]+(z-pl[2])/h}else{x=NECK0[0]+(x-NECK0[0])/k;y=NECK0[1]+(y-NECK0[1])/k;z=NECK0[2]+(z-NECK0[2])/k}}
   return[x,y,z]}
 // a smooth version of the region warps (neck and head pivot on NECK0/POLL), so a single field can be reshaped per breed without seams
-const wNeck=q=>sstep(-.05,.1,(q[1]-1.6)+(q[2]-.05)*.9),wHead=q=>sstep(.94,1.0,q[2]);
-function WpS(q){const b=Wp(q,'b'),wn=wNeck(q);if(wn<=0)return b;const n=Wp(q,'n'),wh=wHead(q),h=wh>0?Wp(q,'h'):n;
-  return[0,1,2].map(i=>b[i]+(n[i]+(h[i]-n[i])*wh-b[i])*wn)}
-function WinvS(p){let q=Winv(p,'b');for(let it=0;it<4;it++){const w=WpS(q),e0=w[0]-p[0],e1=w[1]-p[1],e2=w[2]-p[2];if(Math.abs(e0)+Math.abs(e1)+Math.abs(e2)<2e-5)break;
+// the neck lengthens along its own axis without thickening, and the body-to-neck blend runs over a wide band so
+// breeds whose body and neck scale differently still flow into each other with no ring at the base of the neck
+const wNeck=q=>sstep(-.22,.26,(q[1]-1.6)+(q[2]-.05)*.9),wHead=q=>sstep(.94,1.0,q[2]),NAX=[0,.806,.591];
+function neckMap(q){const k=SH.neckL,r=[q[0]-NECK0[0],q[1]-NECK0[1],q[2]-NECK0[2]],al=r[1]*NAX[1]+r[2]*NAX[2];
+  return[q[0],q[1]+NAX[1]*al*(k-1),q[2]+NAX[2]*al*(k-1)]}
+function WpS(q){const wn=wNeck(q);let m=q;
+  if(wn>0){const n=neckMap(q),wh=wHead(q);let t=n;if(wh>0){const pl=neckMap(POLL),h=SH.headL,hh=[pl[0]+(q[0]-POLL[0])*h,pl[1]+(q[1]-POLL[1])*h,pl[2]+(q[2]-POLL[2])*h];t=n.map((v,i)=>v+(hh[i]-v)*wh)}
+    m=q.map((v,i)=>v+(t[i]-v)*wn)}
+  const xn=SH.wid+(Math.sqrt(SH.wid)-SH.wid)*sstep(.1,.5,(q[1]-1.6)+(q[2]-.05)*.9),xs=xn+(1-xn)*wHead(q),y=m[1],yy=y<=LEG_Y?y*SH.leg:LEG_Y*SH.leg+(y-LEG_Y);
+  return[m[0]*xs*SH.S,yy*SH.S,m[2]*SH.len*SH.S]}
+function WinvS(p){let q=Winv(p,'b');for(let it=0;it<8;it++){const w=WpS(q),e0=w[0]-p[0],e1=w[1]-p[1],e2=w[2]-p[2];if(Math.abs(e0)+Math.abs(e1)+Math.abs(e2)<2e-5)break;
     q=[q[0]-e0/(SH.S*SH.wid),q[1]-e1/(SH.S*(q[1]<LEG_Y?SH.leg:1)),q[2]-e2/(SH.S*SH.len)]}return q}
 const W_=(p,rg)=>SCULPT?WpS(p):Wp(p,rg);
 // the baked field: run-length decoded once at load
@@ -145,7 +152,7 @@ function SDF(x,y,z){if(SCULPT)return SDFs(x,y,z);let A=smin(gd(gT,x,y,z),gd(gN,x
   return Math.max(Math.min(L,R),-y)}
 // breed build on top of the sculpt: finer or sturdier legs, heavier body, rounder quarters, a fuller crest
 function SDFs(x,y,z){const q=WinvS([x,y,z]),lw=sstep(1.02,.86,q[1]),wn=wNeck(q),hq=sstep(-.42,-.62,q[2])*(1-lw)*sstep(.95,1.15,q[1]);
-  const off=(SH.legT-1)*.035*lw+(SH.bulk-1)*.15*(1-lw)*(1-wn)+(SH.hq-1)*.07*hq+((SH.crest||1)-1)*.04*wn*(1-wHead(q));
+  const off=(SH.legT-1)*.035*lw+(SH.bulk-1)*.15*(1-lw)*(1-wn*.55)+(SH.hq-1)*.07*hq+((SH.crest||1)-1)*.04*wn*(1-wHead(q));
   return Math.max((hfD(q[0],q[1],q[2])-off)*SH.S,-y)}
 function tagAt(x,y,z){if(SCULPT){const q=WinvS([x,y,z]),v=hfL(q[0],q[1],q[2]);return tg(HPART[v]||'body',v>=11?v-11:v>=7?v-7:-1)}if(z>NOSZ)for(const n of NOS)if(Math.hypot(x-n[0],(y-n[1])*.67,z-n[2])<.03*SH.S)return tg('nostril');
   let best=1e9,t=null;for(const p of PR){const d=pd(p,x,y,z);if(d<best){best=d;t=p.tag}}return t}
@@ -343,7 +350,7 @@ function animHorse(rig,dt,s,onStep){// s:{speed,air,vy,v0,time,rear,stumble,idle
   let pitch=Math.sin(ph)*.045*g.gal-air*k*.2+(s.slope||0),bob=Math.abs(Math.sin(ph*(g.gal>.5?1:2)))*g.bob*(Bs.bob||1);
   if(rr>0){pitch-=rr*.5;bob+=rr*.3}
   if(s.stumble>0)pitch+=Math.sin(s.stumble*12)*.06*s.stumble;
-  rig.body.rotation.x=pitch;rig.body.position.y=rig.by+bob-(s.speed>0?.02:0);
+  rig.body.rotation.x=pitch;rig.body.position.y=rig.by+bob-(s.speed>0?.02:0);rig.camBob=s.air?0:bob;rig.camPitch=s.air?0:Math.sin(ph)*.045*g.gal;
   // standing a while: rest a hind hoof on its toe and let that hip drop
   const still=s.idle&&s.speed<.05&&!s.air&&rr<=0;rig.idleT=still?(rig.idleT||0)+dt:0;if(!still)rig.restLeg=null;else if(rig.restLeg==null)rig.restLeg=Math.random()<.5?2:3;
   const rw=still?sstep(3,4.2,rig.idleT):0,rl=rig.restLeg;
