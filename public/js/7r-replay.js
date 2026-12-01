@@ -102,7 +102,10 @@ $('#bReplay').onclick=rpStart;$('#bPhoto').onclick=photoStart;
 $('#phLens').onclick=e=>{const b=e.target.closest('button');if(!b)return;const l=+b.dataset.l;PH.r=clamp(PH.r*l/PH.lens,2.5,150);PH.lens=l;photoUI()};
 $('#phLook').onclick=e=>{const b=e.target.closest('button');if(!b)return;PH.look=+b.dataset.k;photoUI()};
 $('#phCap').onclick=()=>{PH.cap=!PH.cap;photoUI()};$('#phSnap').onclick=photoSnap;$('#phBack').onclick=photoEnd;
-$('#bShotSave').onclick=()=>{const a=document.createElement('a');a.href=shotURL;a.download=shotName();document.body.appendChild(a);a.click();a.remove()};
+// saving: inside the Claude app the page asks the viewer through its downloads capability; elsewhere a normal download link
+let DL=null;if(window.claude&&claude.use)claude.use('downloads').then(d=>{DL=d}).catch(()=>{});
+$('#bShotSave').onclick=()=>{if(DL){DL.save({filename:shotName(),data:shotBlob}).catch(e=>{if(e&&e.code!=='declined')$('#shot .hint').textContent="Couldn't save here — right-click or long-press the picture to save it."});return}
+  const a=document.createElement('a');a.href=shotURL;a.download=shotName();document.body.appendChild(a);a.click();a.remove()};
 $('#bShotShare').onclick=()=>navigator.share({files:[new File([shotBlob],shotName(),{type:'image/jpeg'})],title:'Ridgeline Cross-Country'}).catch(()=>{});
 $('#bShotClose').onclick=()=>show('#shot',false);
 addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(document.activeElement&&document.activeElement.tagName==='INPUT')return;
