@@ -1041,9 +1041,9 @@ $('#bCrew').onclick=()=>{$('#crewPanel').classList.toggle('hide');$('#crewMsg').
 $('#bCopy').onclick=async()=>{try{await navigator.clipboard.writeText(inviteText());$('#crewMsg').textContent='Invite code copied.'}catch(e){$('#crewCode').select();$('#crewMsg').textContent='Select the code and copy it.'}};
 $('#bLeave').onclick=()=>{crew=null;try{localStorage.removeItem('xc-crew')}catch(e){}NET=DBNET;NET.status='off';setupCrewUI();renderBoard()};
 $('#bJoin').onclick=async()=>{const m=$('#crewMsg');let c=null;try{c=parseInvite($('#joinCode').value)}catch(e){}
-  if(!c&&HOSTED){const k=$('#joinCode').value.trim();if(k.length>=8&&!/\s/.test(k)){m.textContent='Checking…';const prev=crew;crew={url:SAME_API,key:k,name:$('#cName').value.trim().slice(0,24)||'My crew'};
+  if(!c&&HOSTED){const k=$('#joinCode').value.trim();if(k.length>=8){m.textContent='Checking…';const prev=crew;crew={url:SAME_API,key:k,name:$('#cName').value.trim().slice(0,24)||'My crew'};
       try{await CREWNET.call({a:'ping'});joinCrew(crew);m.textContent='Crew ready. Send friends the invite link above.';return}catch(e){crew=prev;m.textContent=e.status===403?"That isn't this site's crew key or an invite link.":"Couldn't reach the results server.";return}}}
-  if(!c){m.textContent="That doesn't look like an invite link or code.";return}joinCrew(c);m.textContent='Joined '+c.name+'.'};
+  if(!c){m.textContent=HOSTED?'Paste an invite link, or this site\'s crew key (at least 8 characters).':"That doesn't look like an invite link or code.";return}joinCrew(c);m.textContent='Joined '+c.name+'.'};
 $('#bMake').onclick=async()=>{const m=$('#crewMsg'),url=$('#cUrl').value.trim(),key=$('#cKey').value.trim(),name=$('#cName').value.trim().slice(0,24)||'My crew';
   if(!/^https:\/\//.test(url)&&url!==SAME_API&&!/^http:\/\/(localhost|127\.0\.0\.1)/.test(url)){m.textContent='The URL should start with https://';return}if(key.length<8){m.textContent='Use a crew key of at least 8 characters.';return}
   m.textContent='Checking the server…';const prev=crew;crew={url,key,name};try{await CREWNET.call({a:'ping'});joinCrew(crew);m.textContent='Crew ready. Send friends the invite '+(HOSTED&&crew.url===SAME_API?'link':'code')+' above.'}
