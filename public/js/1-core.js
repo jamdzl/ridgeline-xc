@@ -39,3 +39,10 @@ Object.assign(sun.shadow.camera,{left:-40,right:40,top:40,bottom:-40,near:1,far:
 sun.shadow.bias=-.0004;sun.shadow.normalBias=.04;
 scene.add(sun,sun.target);
 
+
+/* ---------- snow cover: whitens upward-facing surfaces when SNOWU.value > 0 ---------- */
+const SNOWU={value:0};
+function snowify(mat,amt=1,extra='1.'){const prev=mat.onBeforeCompile;mat.onBeforeCompile=(sh,r)=>{if(prev)prev.call(mat,sh,r);sh.uniforms.uSnow=SNOWU;
+  sh.vertexShader='varying vec3 vSWN;\n'+sh.vertexShader.replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\n{vec3 wn=objectNormal;\n#ifdef USE_INSTANCING\nwn=mat3(instanceMatrix)*wn;\n#endif\nvSWN=normalize(mat3(modelMatrix)*wn);}');
+  sh.fragmentShader='uniform float uSnow;varying vec3 vSWN;\n'+sh.fragmentShader.replace('#include <alphamap_fragment>','{float sk=clamp(uSnow*'+amt.toFixed(2)+'*smoothstep(.2,.7,vSWN.y)*('+extra+'),0.,1.);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.9,.93,.97),sk);}\n#include <alphamap_fragment>')};
+  const key=(mat.customProgramCacheKey&&mat.customProgramCacheKey())||'';mat.customProgramCacheKey=()=>key+'|snow'+amt+extra;return mat}

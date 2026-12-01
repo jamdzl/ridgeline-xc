@@ -25,7 +25,7 @@ function spawn(k,x,y,z,vx,vy,vz,life,s0,s1,a,col){const p=pv[pi],i=pi;pi=(pi+1)%
 const R=()=>Math.random()-.5;
 // a hoof strike: dust (more on the dirt track and the faster you go), and a few clods or turf bits
 function kick(x,y,z,v,surf,fx,fz){const q=pQ(),dirt=surf==='dirt',f=sstep(2,14,v);
-  const nd=Math.round((dirt?3:1.2)*f*q*2.2+Math.random()*f*q*1.5),dust=dirt?'#a8916f':'#a39f7c',clod=dirt?'#6e5538':'#5b6a35';
+  const nd=Math.round((typeof COND!=='undefined'&&COND.wx==='snow'?2.6:dirt?3:1.2)*f*q*2.2+Math.random()*f*q*1.5),sn=typeof COND!=='undefined'&&COND.wx==='snow',dust=sn?'#f4f7fa':dirt?'#a8916f':'#a39f7c',clod=sn?(dirt?'#b9b3aa':'#eef2f5'):dirt?'#6e5538':'#5b6a35';
   for(let i=0;i<nd;i++)spawn(1,x+R()*.3,y+.05,z+R()*.3,-fx*v*.12+R()*1.2,.4+Math.random()*.9*f,-fz*v*.12+R()*1.2,1.4+Math.random()*1.6,.25,1.1+f*1.4,(dirt?.32:.16)*(.6+.4*f),dust);
   const nc=Math.round((1+f*3)*Math.min(q,1)*(Math.random()<.7?1:0));
   for(let i=0;i<nc;i++)spawn(0,x+R()*.2,y+.05,z+R()*.2,-fx*v*.25+R()*1.6,1.2+Math.random()*2.4*f,-fz*v*.25+R()*1.6,.5+Math.random()*.4,.05+Math.random()*.04,.05,.95,clod)}

@@ -39,7 +39,7 @@ function frame(now){requestAnimationFrame(frame);const rdt=(now-last)/1000,dt=Ma
   const pivot=st.speed<1.2&&!st.air&&st.rear<=0&&(mode==='run'||mode==='count'||mode==='replay')?Math.abs(st.omega||0)*1.5:0,aspd=Math.max(st.speed,pivot);
   const quiet=mode==='done'||(st.finished&&mode==='run');
   if(!frozen){animHorse(horse,adt,{lift:st.poop>0?sstep(0,.45,2.4-st.poop)*sstep(0,.5,st.poop):0,speed:aspd,air:st.air,vy:st.vy,v0:st.v0,time:T,rear:st.rear,stumble:st.stumble,steer:st.steer,idle:aspd<.3},
-     (i,g)=>{const v=g.v>11?1:g.v>6?.8:g.v>3?.55:.35,surf=st.inWater?'water':trackDist(st.x,st.z)<3.8?'dirt':'grass';if(quiet)return;hoof(surf,v*(i<2?1:.85)*(pivot>st.speed?.6:1),i<2);
+     (i,g)=>{const v=g.v>11?1:g.v>6?.8:g.v>3?.55:.35,surf=st.inWater?'water':trackDist(st.x,st.z)<3.8&&COND.wx!=='snow'?'dirt':'grass';if(quiet)return;hoof(surf,v*(i<2?1:.85)*(pivot>st.speed?.6:1),i<2);
         {const tired=1-st.stam/100;if(g.v>6&&i===0)breath(.75+g.gal*.75+tired*.6,true);else if(g.v>6&&i===2)breath(.6+g.gal*.6+tired*.4,false);
          else if(g.v<=6&&i===0&&st.stam<70&&st.speed>.5)breath(.25+tired*.6,true)}
         const hp=horse.legs[i].fet.getWorldPosition(_hv);if(!st.inWater&&mode!=='replay')hoofPrint(hp.x+fw.x*.03,hp.z+fw.z*.03,st.yaw,surf==='dirt'?.62:.3);

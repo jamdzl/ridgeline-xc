@@ -139,3 +139,5 @@ kbd{font:700 13px 'Barlow Condensed',sans-serif;background:#e7ebe5;border-radius
 .stable .chip i{width:14px;height:14px;border-radius:50%;border:3px solid;box-sizing:border-box;display:inline-block}
 .stable .chip.add{padding:0 12px;background:transparent;border:2px dashed #c9cfc6}
 #menuHorse{font-size:14px;color:#55625a;margin:4px 0}
+
+.res{max-width:340px}.res b small{display:block;font:500 12px/1.2 Barlow,sans-serif;color:#5d6a60;letter-spacing:0}

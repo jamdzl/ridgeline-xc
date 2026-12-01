@@ -41,6 +41,7 @@ function buildTerrain(){
    sh.fragmentShader='uniform sampler2D tG,tD;varying float vDirt;varying vec2 vWXZ;\n'+sh.fragmentShader.replace('#include <map_fragment>',
     `vec3 g1=texture2D(tG,vWXZ*.42).rgb,g2=texture2D(tG,vWXZ*.067+.31).rgb,d1=texture2D(tD,vWXZ*.55).rgb,d2=texture2D(tD,vWXZ*.11+.17).rgb;
      vec3 gd=mix(g1,g2,.45)*2.05,dd=mix(d1,d2,.35)*2.0;diffuseColor.rgb*=mix(gd,dd,smoothstep(.15,.75,vDirt));`)};
+ snowify(mat,1,'(1.-.55*smoothstep(.2,.8,vDirt))');
  const m=new THREE.Mesh(g,mat);m.receiveShadow=true;world.add(m)}
 // water
 {const w=new THREE.Mesh(new THREE.CircleGeometry(POND_R*1.25,48),new THREE.MeshStandardMaterial({color:'#3f7e94',roughness:.15,metalness:.1,transparent:true,opacity:.85}));
@@ -55,8 +56,8 @@ function buildTerrain(){
    list.forEach((t,i)=>{fn(o,t);o.updateMatrix();m.setMatrixAt(i,o.matrix);c.setHSL(.27+rnd()*.06,.35+rnd()*.15,.2+rnd()*.08);m.setColorAt&&mat.userData.tint&&m.setColorAt(i,c)});
    m.castShadow=true;m.receiveShadow=true;world.add(m)};
  const bark=new THREE.MeshStandardMaterial({color:'#5b4331',roughness:1});
- const pineM=new THREE.MeshStandardMaterial({color:'#ffffff',roughness:.9,flatShading:true});pineM.userData.tint=1;
- const oakM=new THREE.MeshStandardMaterial({color:'#ffffff',roughness:.9,flatShading:true});oakM.userData.tint=1;
+ const pineM=new THREE.MeshStandardMaterial({color:'#ffffff',roughness:.9,flatShading:true});pineM.userData.tint=1;snowify(pineM,.8);
+ const oakM=new THREE.MeshStandardMaterial({color:'#ffffff',roughness:.9,flatShading:true});oakM.userData.tint=1;snowify(oakM,.7);
  mk(new THREE.CylinderGeometry(.18,.3,3,6).translate(0,1.5,0),bark,pines,(o,t)=>{o.position.set(t.x,t.y,t.z);o.scale.setScalar(t.s);o.rotation.set(0,t.rot,0)});
  mk(new THREE.ConeGeometry(2.3,5,7).translate(0,4.4,0),pineM,pines,(o,t)=>{o.position.set(t.x,t.y,t.z);o.scale.setScalar(t.s)});
  mk(new THREE.ConeGeometry(1.7,4,7).translate(0,7,0),pineM,pines,(o,t)=>{o.position.set(t.x,t.y,t.z);o.scale.setScalar(t.s)});
@@ -88,9 +89,9 @@ function buildTerrain(){
     for(let j=0;j<30&&k<n;j++){const x=cx+(rnd()-.5)*8,z=cz+(rnd()-.5)*8;if(trackDist(x,z)<5)continue;
       o.position.set(x,H(x,z),z);o.rotation.set((rnd()-.5)*.3,rnd()*TAU,(rnd()-.5)*.3);const sc=.7+rnd()*.7;o.scale.set(sc,sc*(.8+rnd()*.5),sc);o.updateMatrix();
       fm.setMatrixAt(k,o.matrix);sm.setMatrixAt(k,o.matrix);c.set(col).offsetHSL(0,0,(rnd()-.5)*.08);fm.setColorAt(k,c);k++}}
-  fm.count=sm.count=k;world.add(fm,sm)}
+  fm.count=sm.count=k;fm.userData.snowHide=sm.userData.snowHide=1;world.add(fm,sm)}
  // pebbles and stones along the track edges
- {const n=2600,geo=new THREE.DodecahedronGeometry(1,0),m=new THREE.InstancedMesh(geo,new THREE.MeshStandardMaterial({color:'#fff',roughness:.9,flatShading:true}),n),o=new THREE.Object3D(),c=new THREE.Color();let k=0;
+ {const n=2600,geo=new THREE.DodecahedronGeometry(1,0),m=new THREE.InstancedMesh(geo,snowify(new THREE.MeshStandardMaterial({color:'#fff',roughness:.9,flatShading:true}),.8),n),o=new THREE.Object3D(),c=new THREE.Color();let k=0;
   for(let i=0;i<n*3&&k<n;i++){const s=SAMP[rnd()*SAMP.length|0],a=rnd()*TAU,r=rnd()<.7?2.4+rnd()*3:rnd()*2.4,x=s[0]+Math.cos(a)*r,z=s[1]+Math.sin(a)*r;
     if(Math.hypot(x-pondC.x,z-pondC.z)<POND_R*1.1)continue;const sz=r<2.4?.02+rnd()*.03:.04+Math.pow(rnd(),3)*.22;
     o.position.set(x,H(x,z)-sz*.3,z);o.rotation.set(rnd()*3,rnd()*3,rnd()*3);o.scale.set(sz*(1+rnd()*.6),sz*.55,sz*(1+rnd()*.4));o.updateMatrix();m.setMatrixAt(k,o.matrix);
@@ -116,10 +117,10 @@ function buildTerrain(){
 
 /* ---------- fences ---------- */
 const FENCES=[],SOLIDS=[];
-const bankTopM=(()=>{const t=TEX_GRASS.clone();t.repeat.set(3,3);t.needsUpdate=true;return new THREE.MeshStandardMaterial({color:'#b9e07a',map:t,roughness:1})})();
+const bankTopM=(()=>{const t=TEX_GRASS.clone();t.repeat.set(3,3);t.needsUpdate=true;return snowify(new THREE.MeshStandardMaterial({color:'#b9e07a',map:t,roughness:1}))})();
 function groundAt(x,z){let g=H(x,z);for(const s of SOLIDS){const dx=x-s.c.x,dz=z-s.c.z,lt=dx*s.t.x+dz*s.t.z,ln=dx*s.n.x+dz*s.n.z;if(Math.abs(lt)<=s.hl&&Math.abs(ln)<=s.hw&&s.top>g)g=s.top}return g}
-const wood=new THREE.MeshStandardMaterial({color:'#8a6440',roughness:.9}),wood2=new THREE.MeshStandardMaterial({color:'#b08a5c',roughness:.85});
-const barkM=new THREE.MeshStandardMaterial({color:'#6a4b30',roughness:1}),hedgeM=new THREE.MeshStandardMaterial({color:'#2f5a2a',roughness:1,flatShading:true});
+const wood=snowify(new THREE.MeshStandardMaterial({color:'#8a6440',roughness:.9}),.9),wood2=snowify(new THREE.MeshStandardMaterial({color:'#b08a5c',roughness:.85}),.9);
+const barkM=new THREE.MeshStandardMaterial({color:'#6a4b30',roughness:1}),hedgeM=snowify(new THREE.MeshStandardMaterial({color:'#2f5a2a',roughness:1,flatShading:true}),.8);
 const stoneM=new THREE.MeshStandardMaterial({color:'#8d8a82',roughness:1,flatShading:true}),capM=new THREE.MeshStandardMaterial({color:'#6d6a64',roughness:1});
 const redF=new THREE.MeshStandardMaterial({color:'#d7263d',side:THREE.DoubleSide}),whiteF=new THREE.MeshStandardMaterial({color:'#f5f5f0',side:THREE.DoubleSide}),poleM=new THREE.MeshStandardMaterial({color:'#eeeeea'});
 const barrelM=[new THREE.MeshStandardMaterial({color:'#2f5fa8',roughness:.6}),new THREE.MeshStandardMaterial({color:'#d7263d',roughness:.6})];

@@ -7,10 +7,10 @@ const TODS={
   midday:{sun:'#fff2d6',si:2.4,dir:[-.45,.8,.35],sky:['#4f8fc4','#9cc3dc','#d6e5ea'],haze:'#b9d3e2',hemi:['#cfe6ff','#5a6b3a',1.1],exp:1.05,mtn:'#ffffff'},
   evening:{sun:'#ffad6b',si:2.3,dir:[-.78,.26,.5],sky:['#3d5f93','#d9a27a','#f5c48a'],haze:'#e0b48e',hemi:['#ffd9b8','#4a4a30',.85],exp:1.0,mtn:'#f2b98f'}};
 const WXS={clear:{n:'Clear',sun:1,hemi:1,fog:[120,620],grey:0},overcast:{n:'Overcast',sun:.35,hemi:1.3,fog:[90,480],grey:.65,sky:['#8e9aa3','#b5bec3','#cfd4d4']},
-  rain:{n:'Rain',sun:.22,hemi:1.15,fog:[55,330],grey:.8,sky:['#6f7a82','#9aa3a8','#b3b9ba'],wet:1},mist:{n:'Morning mist',sun:.6,hemi:1.2,fog:[18,210],grey:.4,sky:['#a9bccb','#dfe5e6','#eceeec']}};
+  rain:{n:'Rain',sun:.22,hemi:1.15,fog:[55,330],grey:.8,sky:['#6f7a82','#9aa3a8','#b3b9ba'],wet:1},snow:{n:'Snow',sun:.4,hemi:1.35,fog:[60,380],grey:.85,sky:['#a3afba','#d4dade','#e8ebec'],snow:1},mist:{n:'Morning mist',sun:.6,hemi:1.2,fog:[18,210],grey:.4,sky:['#a9bccb','#dfe5e6','#eceeec']}};
 const hashStr=s=>{let h=2166136261;for(const c of String(s))h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0};
 function condFor(c){if(c.key==='classic'||!c.key)return{tod:'midday',wx:'clear'};const r=mulberry(hashStr(c.key));const a=r(),b=r();
-  const tod=a<.3?'morning':a<.68?'midday':'evening';let wx=b<.45?'clear':b<.65?'overcast':b<.85?'rain':'mist';if(wx==='mist'&&tod!=='morning')wx='overcast';return{tod,wx}}
+  const tod=a<.3?'morning':a<.68?'midday':'evening';let wx=b<.4?'clear':b<.58?'overcast':b<.75?'rain':b<.87?'snow':'mist';if(wx==='mist'&&tod!=='morning')wx='overcast';return{tod,wx}}
 const condText=()=>(COND.tod==='midday'?'Midday':COND.tod[0].toUpperCase()+COND.tod.slice(1))+', '+WXS[COND.wx].n.toLowerCase()+' — '+GOING.name.toLowerCase()+' going';
 function skyTex(cols){const cv=document.createElement('canvas');cv.width=2;cv.height=256;const g=cv.getContext('2d'),gr=g.createLinearGradient(0,0,0,256);
   gr.addColorStop(0,cols[0]);gr.addColorStop(.55,cols[1]);gr.addColorStop(1,cols[2]);g.fillStyle=gr;g.fillRect(0,0,2,256);const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;return t}
@@ -24,14 +24,23 @@ function applyAtmos(){COND=condFor(COURSE);const T0=TODS[COND.tod],W=WXS[COND.wx
   renderer.toneMappingExposure=T0.exp*(W.wet?.95:1);
   const mt=scene.getObjectByName('mtn');if(mt)mt.material.color.set(T0.mtn).lerp(new THREE.Color('#aab2b6'),W.grey*.7);
   world.traverse(o=>{if(o.material&&o.material.name==='terrain')o.material.color.setScalar(W.wet?.78:1)});
-  GOING=W.wet?{v:.95,d:1.15,name:'Soft'}:COND.wx==='clear'&&COND.tod==='midday'&&COURSE.key!=='classic'?{v:1.01,d:1,name:'Good to firm'}:{v:1,d:1,name:'Good'};
-  rain.visible=!!W.wet;buildLife()}
+  SNOWU.value=W.snow?1:0;world.traverse(o=>{if(o.userData&&o.userData.snowHide)o.visible=!W.snow});if(typeof GRASS!=='undefined'&&GRASS)GRASS.visible=!W.snow;
+  GOING=W.snow?{v:.93,d:1.2,name:'Snowy'}:W.wet?{v:.95,d:1.15,name:'Soft'}:COND.wx==='clear'&&COND.tod==='midday'&&COURSE.key!=='classic'?{v:1.01,d:1,name:'Good to firm'}:{v:1,d:1,name:'Good'};
+  rain.visible=!!W.wet;snow.visible=!!W.snow;buildLife()}
 
 /* ---------- rain ---------- */
 const RAIN_N=1600,rainPos=new Float32Array(RAIN_N*6),rainGeo=new THREE.BufferGeometry();rainGeo.setAttribute('position',new THREE.BufferAttribute(rainPos,3));
 const rain=new THREE.LineSegments(rainGeo,new THREE.LineBasicMaterial({color:'#cfd8de',transparent:true,opacity:.42,fog:false}));rain.frustumCulled=false;rain.visible=false;scene.add(rain);
 for(let i=0;i<RAIN_N;i++){rainPos[i*6]=(Math.random()-.5)*50;rainPos[i*6+1]=Math.random()*26;rainPos[i*6+2]=(Math.random()-.5)*50}
 let rainG=null,cheerT=0;
+/* ---------- snowfall: soft flakes drifting down around the camera ---------- */
+const SNOW_N=2600,snowPos=new Float32Array(SNOW_N*3),snowPh=new Float32Array(SNOW_N),snowGeo=new THREE.BufferGeometry();snowGeo.setAttribute('position',new THREE.BufferAttribute(snowPos,3));
+for(let i=0;i<SNOW_N;i++){snowPos[i*3]=(Math.random()-.5)*60;snowPos[i*3+1]=Math.random()*24;snowPos[i*3+2]=(Math.random()-.5)*60;snowPh[i]=Math.random()*TAU}
+const snow=new THREE.Points(snowGeo,new THREE.PointsMaterial({color:'#ffffff',size:.13,map:PUFF,transparent:true,depthWrite:false,opacity:.95}));snow.frustumCulled=false;snow.visible=false;scene.add(snow);
+function snowTick(dt){if(!snow.visible)return;const c=camera.position,n=Math.round(SNOW_N*(typeof qLevel==='number'?[.35,.6,.85,1][qLevel]:1));snowGeo.setDrawRange(0,n);
+  for(let i=0;i<n;i++){const k=i*3;snowPh[i]+=dt*(.8+(i%7)*.1);snowPos[k]+=(Math.sin(snowPh[i])*.35+.25)*dt;snowPos[k+2]+=Math.cos(snowPh[i]*.7)*.3*dt;snowPos[k+1]-=dt*(1+(i%5)*.12);
+    if(snowPos[k+1]<-3){snowPos[k+1]+=24;snowPos[k]=(Math.random()-.5)*60;snowPos[k+2]=(Math.random()-.5)*60}}
+  snow.position.set(Math.round(c.x),c.y-5,Math.round(c.z));snowGeo.attributes.position.needsUpdate=true}
 function rainTick(dt){if(!rain.visible)return;const c=camera.position,n=Math.round(RAIN_N*(typeof qLevel==='number'?[.35,.6,.85,1][qLevel]:1));rainGeo.setDrawRange(0,n*2);
   for(let i=0;i<n;i++){const k=i*6;let x=rainPos[k],y=rainPos[k+1]-dt*17,z=rainPos[k+2];
     if(y<-2){y+=26;x=(Math.random()-.5)*50;z=(Math.random()-.5)*50}rainPos[k]=x;rainPos[k+1]=y;rainPos[k+2]=z;
@@ -85,6 +94,7 @@ function buildLife(){LIFE.traverse(o=>{if(o.geometry&&o!==LIFE)o.geometry.dispos
       const legs=new THREE.Mesh(new THREE.CylinderGeometry(.17,.14,.7,8),deerD);legs.position.y=.35;g.add(legs);
       const head=new THREE.Mesh(new THREE.SphereGeometry(.13,10,8),new THREE.MeshStandardMaterial({color:SKIN[Math.floor(rnd()*SKIN.length)],roughness:.8}));head.position.y=1.58;g.add(head);
       if(rnd()<.4){const hat=new THREE.Mesh(new THREE.CylinderGeometry(.12,.14,.1,8),jacket);hat.position.y=1.7;g.add(hat)}
+      if(COND.wx==='snow'&&rnd()<.7){const sc2=new THREE.Mesh(new THREE.CylinderGeometry(.215,.215,.12,8),new THREE.MeshStandardMaterial({color:SPEC_COL[Math.floor(rnd()*SPEC_COL.length)],roughness:.9}));sc2.position.y=1.38;g.add(sc2)}
       if(COND.wx==='rain'&&rnd()<.6){const um=new THREE.Mesh(new THREE.ConeGeometry(.6,.3,8,1,true),new THREE.MeshStandardMaterial({color:SPEC_COL[Math.floor(rnd()*SPEC_COL.length)],side:THREE.DoubleSide,roughness:.7}));um.position.y=2.05;g.add(um)}
       g.scale.setScalar(sc);g.position.set(x,H(x,z),z);g.rotation.y=Math.atan2(o.c.x-x,o.c.z-z)+(rnd()-.5)*.6;g.traverse(m=>{if(m.isMesh)m.castShadow=true});
       LIFE.add(g);crowd.people.push({g,ph:rnd()*TAU,jump:0,y0:g.position.y})}
@@ -94,7 +104,7 @@ function cheer(){if(!AC||muted)return;const t=AC.currentTime;for(let i=0;i<7;i++
   for(let i=0;i<3;i++)tone(t+.05+i*.12,'sawtooth',900+Math.random()*500,1300+Math.random()*400,.015,.25,(Math.random()-.5),.5,.03)}
 function hawkCry(pan){if(!AC||muted)return;const t=AC.currentTime;tone(t,'sawtooth',2900,1900,.045,.75,pan,.8,.06);tone(t,'sine',2950,1950,.05,.75,pan,.8,.06)}
 let lastNext=-1;
-function lifeTick(dt,riding){rainTick(dt);if(AC)rainAudio();if(startBox)startBox.visible=!(riding&&st.time>12);
+function lifeTick(dt,riding){rainTick(dt);snowTick(dt);if(AC)rainAudio();if(startBox)startBox.visible=!(riding&&st.time>12);
   const hx=horse.root.position.x,hz=horse.root.position.z,mv=riding&&st.speed>.5;
   for(const h of herds)for(const d of h.deer){const dx=d.x-hx,dz=d.z-hz,dist=Math.hypot(dx,dz);
     if(d.state!=='flee'&&mv&&dist<34+st.speed*1.5){d.state='flee';d.vx=dx/dist;d.vz=dz/dist;d.run=0}
@@ -110,7 +120,7 @@ function lifeTick(dt,riding){rainTick(dt);if(AC)rainAudio();if(startBox)startBox
   if(hawk){const k=1-Math.exp(-dt*.08);hawk.cx=lerp(hawk.cx,hx,k);hawk.cz=lerp(hawk.cz,hz,k);hawk.a+=dt*.22;const R=38;
     const x=hawk.cx+Math.sin(hawk.a)*R,z=hawk.cz+Math.cos(hawk.a)*R;hawk.g.position.set(x,H(x,z)+hawk.h+Math.sin(hawk.a*.7)*4,z);hawk.g.rotation.set(0,hawk.a+Math.PI/2,.35);
     const flap=Math.sin(hawk.a*3)>.85?Math.sin(T*14)*.5:0;hawk.wings[0].rotation.z=-.08+flap;hawk.wings[1].rotation.z=.08-flap;
-    hawk.nextCry-=dt;if(hawk.nextCry<0){hawk.nextCry=25+Math.random()*30;if(COND.wx!=='rain')hawkCry(clamp((x-camera.position.x)/60,-1,1))}}
+    hawk.nextCry-=dt;if(hawk.nextCry<0){hawk.nextCry=25+Math.random()*30;if(COND.wx!=='rain'&&COND.wx!=='snow')hawkCry(clamp((x-camera.position.x)/60,-1,1))}}
   // spectators: shuffle, and cheer when you clear their fence
   if(riding&&st.next!==lastNext){const cleared=FENCES[st.next-1];if(lastNext>=0&&st.next===lastNext+1)for(const c of crowds)if(c.f===cleared){c.people.forEach(p=>p.jump=.8+Math.random()*.4);if(Math.hypot(c.x-hx,c.z-hz)<40)cheer()}lastNext=st.next}
   if(!riding)lastNext=-1;

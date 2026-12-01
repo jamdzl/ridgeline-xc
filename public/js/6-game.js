@@ -182,8 +182,8 @@ function finish(){const fx=Math.sin(st.yaw)*.3,fz=Math.cos(st.yaw)*.3;st.rec.pus
   toast(isBest?'New best!':'Finished!',isBest?'#9ef0a8':'#fff');
   setTimeout(()=>{if(mode!=='run'||!st.finished)return;$('#doneTitle').textContent=isBest?'New personal best!':'Finished!';
     const ev=EV();$('#doneSub').textContent=COURSE.name+(ev?' (eventing)':'')+' — '+(cfg.name||'Your horse')+(st.pen?(ev?' had '+st.jf+' jump faults.':' picked up '+st.pen+' s of penalties.'):' went clear — every fence clean.');
-    $('#rTime').textContent=fmt(st.time)+(ev?' (optimum '+fmtS(sc.ot)+')':'');$('#lPen').textContent=ev?'Jump + time faults':'Penalties';
-    $('#rPen').textContent=ev?st.jf+' + '+(sc.tf+sc.sf).toFixed(1)+(sc.sf>0?' (too fast)':''):'+'+st.pen+' s';$('#rApples').textContent=st.apples;
+    $('#rTime').innerHTML=fmt(st.time)+(ev?'<small>optimum '+fmtS(sc.ot)+'</small>':'');$('#lPen').textContent=ev?'Faults':'Penalties';
+    $('#rPen').innerHTML=ev?st.jf+' + '+(sc.tf+sc.sf).toFixed(1)+'<small>jumping + '+(sc.sf>0?'too fast':'time')+'</small>':'+'+st.pen+' s';$('#rApples').textContent=st.apples;
     $('#lTot').textContent=ev?'Score':'Final';$('#rTot').textContent=fmtTotal(total);$('#rBest').textContent=fmtTotal(best.total);try{anaRender()}catch(e){console.warn(e);$('#ana').classList.add('hide')}setMode('done')},1800)}
 function score(){if(!EV())return{total:st.time+st.pen};const ot=OT(),tf=Math.max(0,st.time-ot)*.4,sf=Math.max(0,(ot-15)-st.time)*.4;
   return{total:Math.round((st.jf+tf+sf)*10)/10,tf,sf,ot}}
