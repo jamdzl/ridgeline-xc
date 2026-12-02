@@ -337,13 +337,20 @@ function frame(now) {
     horse.ears[1].getWorldPosition(tmp);
     want.add(tmp).multiplyScalar(0.5);
     const S = horse.S || 1;
-    tmp.copy(want).addScaledVector(fw, 14);
-    tmp.y = want.y - 1.1;
     want.addScaledVector(fw, -0.38 * S);
     want.y += 0.2 * S;
+    // a rider's head soaks up most of the horse's bounce: follow the ears closely across and along, but settle
+    // their up-and-down over about a quarter of a second, and aim from that steadied height (no nodding view)
     if (camSnap) camBase.copy(want);
-    else camBase.lerp(want, 1 - Math.exp(-dt * 22));
-    look.lerp(tmp, camSnap ? 1 : 1 - Math.exp(-dt * 10));
+    else {
+      const k = 1 - Math.exp(-dt * 22);
+      camBase.x += (want.x - camBase.x) * k;
+      camBase.z += (want.z - camBase.z) * k;
+      camBase.y += (want.y - camBase.y) * (1 - Math.exp(-dt * 4.5));
+    }
+    tmp.copy(camBase).addScaledVector(fw, 14);
+    tmp.y = camBase.y - 1.3;
+    look.lerp(tmp, camSnap ? 1 : 1 - Math.exp(-dt * 6));
     camera.position.copy(camBase);
     camera.fov = lerp(camera.fov, 70 + st.speed * 0.6, 1 - Math.exp(-dt * 3));
     camera.updateProjectionMatrix();

@@ -63,12 +63,23 @@ function maneLife(rig, dt, s, T) {
     W = windAt(T),
     wg = Math.hypot(W[0], W[2]);
   const steps = Math.max(1, Math.ceil(dt / 0.01)),
-    h = Math.min(dt, 0.05) / steps;
+    h = Math.min(dt, 0.05) / steps,
+    // how heavy the hair feels (gravity plus the neck's own up-and-down acceleration): ~0 while airborne
+    ge = clamp(9.8 + (rig.mna = lerp(rig.mna || 0, a, 1 - Math.exp(-dt * 12))), 0, 25),
+    ry = rig.root.rotation.y,
+    cw = W[0] * Math.cos(ry) - W[2] * Math.sin(ry); // crosswind, across the horse
   for (let k = 0; k < MANE_CL; k++) {
     const c = C[k],
       f = k / (MANE_CL - 1);
-    const tl = air * 0.36 + wg * 0.035 + (0.1 * air + 0.025 * wg) * Math.sin(T * (5 + 5 * air) - k * 0.8),
-      tb = air * 0.32 + 0.05 * air * Math.sin(T * 4 - k * 0.6);
+    // lift: the moving air and the wind (gusting along the crest), plus how heavy the hair feels: weightless while
+    // the horse is airborne it floats up, pressed flat on take-off, slapped down on landing (ge, below)
+    const tl =
+        air * 0.36 +
+        wg * 0.09 +
+        (0.1 * air + 0.06 * wg) * Math.sin(T * (5 + 5 * air + 2 * wg) - k * 0.8) +
+        0.55 * (1 - ge / 9.8) * (0.6 + 0.4 * f),
+      // flow: streaming back with the air, and blown over to one side by a crosswind
+      tb = air * 0.32 + 0.05 * air * Math.sin(T * 4 - k * 0.6) + cw * 0.07 * (0.7 + 0.3 * Math.sin(T * 2.3 - k * 0.5));
     // a softer spring, kicked hard by each stride's up-and-down: the mane flops and settles with every beat
     for (let i = 0; i < steps; i++) {
       c.vl += (26 * (tl - c.l) - 2 * Math.sqrt(26) * 0.16 * c.vl - a * 0.22 * (0.5 + 0.5 * f)) * h;
@@ -77,7 +88,7 @@ function maneLife(rig, dt, s, T) {
       c.b += c.vb * h;
     }
   }
-  const fl = 0.03 + 0.08 * air + 0.03 * wg; // each lock also flutters on its own
+  const fl = 0.03 + 0.08 * air + 0.06 * wg; // each lock also flutters on its own
   for (const m of M) {
     const c = C[m.userData.c],
       r = m.userData.r,
@@ -741,7 +752,10 @@ function animHorse(rig, dt, s, onStep) {
   // moment later (a wave running up to the poll). Over a fence the base drops and the poll opens as the neck reaches
   // forward; at the gallop the poll opens a little too. Turning and looking round curve all three together.
   const N = rig.necks || [rig.neck],
-    yt = s.idle ? Math.sin(T * 0.23) * 0.12 : (s.steer || 0) * 0.16 * (0.4 + 0.6 * Math.min(1, s.speed / 8));
+    // turning on the spot (or near it), a horse leads with its head: neck and head bend well round into the turn
+    pv = (1 - sstep(0.5, 3, s.speed)) * clamp((s.omega || 0) * 1.8, -0.65, 0.65),
+    yt =
+      (s.idle && !pv ? Math.sin(T * 0.23) * 0.12 : (s.steer || 0) * 0.16 * (0.4 + 0.6 * Math.min(1, s.speed / 8))) + pv;
   rig.ny = lerp(rig.ny || 0, yt, 1 - Math.exp(-dt * 6));
   if (N.length === 3) {
     rig.nk1 = lerp(rig.nk1 == null ? nk : rig.nk1, nk, 1 - Math.exp(-dt * 16));
@@ -758,6 +772,7 @@ function animHorse(rig, dt, s, onStep) {
     rig.neck.rotation.y = rig.ny;
   }
   rig.head.rotation.x = -nk * 0.45 + (s.idle ? Math.sin(T * 0.9 + 1) * 0.05 : 0) + 0.05 * g.gal;
+  rig.head.rotation.y = 0.35 * rig.ny; // the head carries on the neck's turn
   // tail: a chain of damped springs. Each segment chases its resting carriage (higher with speed, lifted for
   // droppings, swishing at a halt) while turns fling it outward, take-off whips it down then up, and every
   // hind-hoof strike at the canter/gallop bounces it.
