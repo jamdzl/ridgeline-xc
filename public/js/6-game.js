@@ -1,230 +1,1055 @@
 // Ridgeline Cross-Country — Game state, controls, menus, minimap, riding physics.
 // Scripts load in order (1-…8) and share one scope; see README.
 /* ---------- game state ---------- */
-const GEARS=[{n:'Halt',v:0},{n:'Walk',v:1.8},{n:'Trot',v:4.5},{n:'Canter',v:8.5},{n:'Gallop',v:15}];
-const G=20;let mode='menu',prevMode='menu',camMode=0,showGhost=true,camSnap=true;
-const st={};
-function resetRide(){const u=1-8/LEN,p=curve.getPointAt(u),t=curve.getTangentAt(u);
-  Object.assign(st,{x:p.x,z:p.z,px:p.x,pz:p.z,yaw:Math.atan2(t.x,t.z),speed:0,gear:0,vy:0,jy:0,air:false,v0:7,stam:100,next:0,time:0,pen:0,jf:0,
-    rear:0,stumble:0,steer:0,omega:0,inWater:false,poop:0,poopN:0,nextPoop:20+Math.random()*40,apples:0,blown:false,splits:[],rec:[],recT:0,rp:[],rpEv:[],rpT:0,rpN:0,count:3.2,finished:false,missWarn:-1});
-  horse.root.position.set(st.x,H(st.x,st.z),st.z);horse.root.rotation.set(0,st.yaw,0);camSnap=true;if(typeof APPLES!=='undefined')for(const a of APPLES){a.live=false;a.m.visible=false}}
+const GEARS = [
+  { n: 'Halt', v: 0 },
+  { n: 'Walk', v: 1.8 },
+  { n: 'Trot', v: 4.5 },
+  { n: 'Canter', v: 8.5 },
+  { n: 'Gallop', v: 15 },
+];
+const G = 20;
+let mode = 'menu',
+  prevMode = 'menu',
+  camMode = 0,
+  showGhost = true,
+  camSnap = true;
+const st = {};
+function resetRide() {
+  const u = 1 - 8 / LEN,
+    p = curve.getPointAt(u),
+    t = curve.getTangentAt(u);
+  Object.assign(st, {
+    x: p.x,
+    z: p.z,
+    px: p.x,
+    pz: p.z,
+    yaw: Math.atan2(t.x, t.z),
+    speed: 0,
+    gear: 0,
+    vy: 0,
+    jy: 0,
+    air: false,
+    v0: 7,
+    stam: 100,
+    next: 0,
+    time: 0,
+    pen: 0,
+    jf: 0,
+    rear: 0,
+    stumble: 0,
+    steer: 0,
+    omega: 0,
+    inWater: false,
+    poop: 0,
+    poopN: 0,
+    nextPoop: 20 + Math.random() * 40,
+    apples: 0,
+    blown: false,
+    splits: [],
+    rec: [],
+    recT: 0,
+    rp: [],
+    rpEv: [],
+    rpT: 0,
+    rpN: 0,
+    count: 3.2,
+    finished: false,
+    missWarn: -1,
+  });
+  horse.root.position.set(st.x, H(st.x, st.z), st.z);
+  horse.root.rotation.set(0, st.yaw, 0);
+  camSnap = true;
+  if (typeof APPLES !== 'undefined')
+    for (const a of APPLES) {
+      a.live = false;
+      a.m.visible = false;
+    }
+}
 resetRide();
-const keys={};let steerTouch=0;
-function gearUp(){if(mode==='run')st.gear=Math.min(4,st.gear+1)}
-function gearDn(){if(mode==='run')st.gear=Math.max(0,st.gear-1)}
-const jumpH=v=>(.45+1.05*Math.min(1,v/14))*breed().st.jump;
-const gearV=i=>{const B=breed().st;return i===4?B.speed:i===3?8.5*B.speed/15:i===2&&B.tolt?B.tolt:GEARS[i].v};
+const keys = {};
+let steerTouch = 0;
+function gearUp() {
+  if (mode === 'run') st.gear = Math.min(4, st.gear + 1);
+}
+function gearDn() {
+  if (mode === 'run') st.gear = Math.max(0, st.gear - 1);
+}
+const jumpH = v => (0.45 + 1.05 * Math.min(1, v / 14)) * breed().st.jump;
+const gearV = i => {
+  const B = breed().st;
+  return i === 4 ? B.speed : i === 3 ? (8.5 * B.speed) / 15 : i === 2 && B.tolt ? B.tolt : GEARS[i].v;
+};
 // a horse sizes its jump to the fence: about 22 cm more lift than the fence needs, up to what it can manage at this
 // speed; away from fences, a modest hop
-const jumpPlan=(v,need)=>need>0?Math.min(jumpH(v),need+.22):Math.min(jumpH(v),.6);
-function fenceAhead(){const f=FENCES[st.next];if(!f)return null;let best=null;
-  for(const o of f.opts){const sd=(st.x-o.c.x)*o.t.x+(st.z-o.c.z)*o.t.z,lat=Math.abs((st.x-o.c.x)*o.n.x+(st.z-o.c.z)*o.n.z);if(sd<0&&sd>-14&&lat<o.W/2+1.5&&(!best||lat<best.lat))best={o,lat}}return best&&best.o}
-function jump(){if(mode!=='run'||st.air||st.rear>0||st.speed<1.2)return;const fa=fenceAhead(),hmax=jumpPlan(st.speed,fa?fa.need:0);
-  st.v0=Math.sqrt(2*G*hmax);st.vy=st.v0;st.air=true;snd('takeoff',.8)}
-addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(document.activeElement&&document.activeElement.tagName==='INPUT')return;
-  if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();
-  if(e.repeat&&(k==='w'||k==='s'||k==='arrowup'||k==='arrowdown'||k===' '))return;
-  keys[k]=true;
-  if(k==='w'||k==='arrowup')gearUp();if(k==='s'||k==='arrowdown')gearDn();if(k===' ')jump();
-  if(k==='c')cycleCam();if(k==='g')toggleGhost();if(k==='m')toggleSnd();
-  if(k==='r'&&(mode==='run'||mode==='count'||mode==='pause'||mode==='done'))startRide();
-  if(k==='escape'||k==='p'){if(mode==='run'||mode==='count')pause();else if(mode==='pause')resume()}});
-addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});
-function cycleCam(){if(mode==='replay')return rpCycleCam();camMode=(camMode+1)%4;toast(['Chase camera','High camera','Close camera','Between the ears'][camMode],'#cfe3ff')}
-function toggleGhost(){showGhost=!showGhost;$('#bGhost').style.opacity=showGhost?1:.5}
-function toggleSnd(){muted=!muted;$('#bSnd').style.opacity=muted?.5:1}
+const jumpPlan = (v, need) => (need > 0 ? Math.min(jumpH(v), need + 0.22) : Math.min(jumpH(v), 0.6));
+function fenceAhead() {
+  const f = FENCES[st.next];
+  if (!f) return null;
+  let best = null;
+  for (const o of f.opts) {
+    const sd = (st.x - o.c.x) * o.t.x + (st.z - o.c.z) * o.t.z,
+      lat = Math.abs((st.x - o.c.x) * o.n.x + (st.z - o.c.z) * o.n.z);
+    if (sd < 0 && sd > -14 && lat < o.W / 2 + 1.5 && (!best || lat < best.lat)) best = { o, lat };
+  }
+  return best && best.o;
+}
+function jump() {
+  if (mode !== 'run' || st.air || st.rear > 0 || st.speed < 1.2) return;
+  const fa = fenceAhead(),
+    hmax = jumpPlan(st.speed, fa ? fa.need : 0);
+  st.v0 = Math.sqrt(2 * G * hmax);
+  st.vy = st.v0;
+  st.air = true;
+  snd('takeoff', 0.8);
+}
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+  if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
+  if (e.repeat && (k === 'w' || k === 's' || k === 'arrowup' || k === 'arrowdown' || k === ' ')) return;
+  keys[k] = true;
+  if (k === 'w' || k === 'arrowup') gearUp();
+  if (k === 's' || k === 'arrowdown') gearDn();
+  if (k === ' ') jump();
+  if (k === 'c') cycleCam();
+  if (k === 'g') toggleGhost();
+  if (k === 'm') toggleSnd();
+  if (k === 'r' && (mode === 'run' || mode === 'count' || mode === 'pause' || mode === 'done')) startRide();
+  if (k === 'escape' || k === 'p') {
+    if (mode === 'run' || mode === 'count') pause();
+    else if (mode === 'pause') resume();
+  }
+});
+addEventListener('keyup', e => {
+  keys[e.key.toLowerCase()] = false;
+});
+function cycleCam() {
+  if (mode === 'replay') return rpCycleCam();
+  camMode = (camMode + 1) % 4;
+  toast(['Chase camera', 'High camera', 'Close camera', 'Between the ears'][camMode], '#cfe3ff');
+}
+function toggleGhost() {
+  showGhost = !showGhost;
+  $('#bGhost').style.opacity = showGhost ? 1 : 0.5;
+}
+function toggleSnd() {
+  muted = !muted;
+  $('#bSnd').style.opacity = muted ? 0.5 : 1;
+}
 // touch
-const hold=(id,on,off)=>{const b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();b.classList.add('on');on()});
-  for(const ev of['pointerup','pointercancel','pointerleave'])b.addEventListener(ev,()=>{b.classList.remove('on');off&&off()})};
-hold('#tL',()=>steerTouch=1,()=>steerTouch=0);hold('#tR',()=>steerTouch=-1,()=>steerTouch=0);
-hold('#tU',gearUp);hold('#tD',gearDn);hold('#tJ',jump);
-if(matchMedia('(pointer:coarse)').matches)$('#touch').dataset.on=1;
+const hold = (id, on, off) => {
+  const b = $(id);
+  b.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    b.classList.add('on');
+    on();
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave'])
+    b.addEventListener(ev, () => {
+      b.classList.remove('on');
+      off && off();
+    });
+};
+hold(
+  '#tL',
+  () => (steerTouch = 1),
+  () => (steerTouch = 0),
+);
+hold(
+  '#tR',
+  () => (steerTouch = -1),
+  () => (steerTouch = 0),
+);
+hold('#tU', gearUp);
+hold('#tD', gearDn);
+hold('#tJ', jump);
+if (matchMedia('(pointer:coarse)').matches) $('#touch').dataset.on = 1;
 // gamepad
-let padPrev={};function pollPad(){const gp=navigator.getGamepads?[...navigator.getGamepads()].find(Boolean):null;if(!gp)return 0;
-  const b=i=>gp.buttons[i]&&gp.buttons[i].pressed,edge=i=>{const v=b(i),r=v&&!padPrev[i];padPrev[i]=v;return r};
-  if(edge(0))jump();if(edge(12)||edge(5)||edge(7))gearUp();if(edge(13)||edge(4)||edge(6))gearDn();if(edge(3))cycleCam();if(edge(9))mode==='run'?pause():mode==='pause'&&resume();
-  const ax=gp.axes[0]||0;return Math.abs(ax)>.15?-ax:0}
+let padPrev = {};
+function pollPad() {
+  const gp = navigator.getGamepads ? [...navigator.getGamepads()].find(Boolean) : null;
+  if (!gp) return 0;
+  const b = i => gp.buttons[i] && gp.buttons[i].pressed,
+    edge = i => {
+      const v = b(i),
+        r = v && !padPrev[i];
+      padPrev[i] = v;
+      return r;
+    };
+  if (edge(0)) jump();
+  if (edge(12) || edge(5) || edge(7)) gearUp();
+  if (edge(13) || edge(4) || edge(6)) gearDn();
+  if (edge(3)) cycleCam();
+  if (edge(9)) mode === 'run' ? pause() : mode === 'pause' && resume();
+  const ax = gp.axes[0] || 0;
+  return Math.abs(ax) > 0.15 ? -ax : 0;
+}
 
 /* ---------- UI ---------- */
-const show=(id,on)=>$(id).classList.toggle('hide',!on);
-const fmt=t=>{const m=Math.floor(t/60),s=t-m*60;return m+':'+(s<10?'0':'')+s.toFixed(2)};
-function setMode(m){prevMode=mode;mode=m;if(typeof placeBoard==='function')placeBoard();
-  show('#menu',m==='menu');show('#cust',m==='custom');show('#pause',m==='pause');show('#done',m==='done');show('#rp',m==='replay');show('#photo',m==='photo');if(m!=='photo')canvas.style.filter='';
-  const ride=m==='run'||m==='count'||m==='pause'||m==='done';show('#hud',ride&&m!=='done');show('#touch',(m==='run'||m==='count')&&!!$('#touch').dataset.on);
-  if(m==='menu')refreshMenu()}
-function refreshCourseUI(){[...$('#cMode').children].forEach(b=>b.classList.toggle('on',b.dataset.m===courseSel.mode));
-  [...$('#cDiff').children].forEach(b=>b.classList.toggle('on',b.dataset.d===courseSel.diff));show('#randRow',courseSel.mode==='random');$('#cCode').value=courseSel.seed;
-  $('#cInfo').textContent=COURSE.name+' · '+NF+' fences · '+(LEN/1000).toFixed(1)+' km · '+condText()+(EV()?' · optimum time '+fmtS(OT()):'');
-  [...$('#cScore').children].forEach(b=>b.classList.toggle('on',b.dataset.s===(courseSel.scoring||'speed')))}
-let building=false;
-function changeCourse(patch){if(building)return;Object.assign(courseSel,patch);try{localStorage.setItem('xc-course',JSON.stringify(courseSel))}catch(e){}
-  building=true;$('#bRide').disabled=true;$('#cInfo').textContent='Building course…';
-  setTimeout(()=>{loadCourse(courseSel);resetRide();ownGhost();building=false;$('#bRide').disabled=false;refreshMenu();renderBoard()},40)}
-function refreshMenu(){refreshCourseUI();renderQual();if(NET.kind==='crew'&&crew)NET.refresh(boardKey());else renderBoard();$('#rider').value=cfg.rider||'';$('#menuHorse').textContent=stableLine();renderStable();
-  $('#menuBest').textContent=best?'Personal best: '+fmtTotal(best.total)+(EV()?'':best.pen?' (incl. '+best.pen+' s penalties)':' clean'):'No best time yet — set one!'}
+const show = (id, on) => $(id).classList.toggle('hide', !on);
+const fmt = t => {
+  const m = Math.floor(t / 60),
+    s = t - m * 60;
+  return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2);
+};
+function setMode(m) {
+  prevMode = mode;
+  mode = m;
+  if (typeof placeBoard === 'function') placeBoard();
+  show('#menu', m === 'menu');
+  show('#cust', m === 'custom');
+  show('#pause', m === 'pause');
+  show('#done', m === 'done');
+  show('#rp', m === 'replay');
+  show('#photo', m === 'photo');
+  if (m !== 'photo') canvas.style.filter = '';
+  const ride = m === 'run' || m === 'count' || m === 'pause' || m === 'done';
+  show('#hud', ride && m !== 'done');
+  show('#touch', (m === 'run' || m === 'count') && !!$('#touch').dataset.on);
+  if (m === 'menu') refreshMenu();
+}
+function refreshCourseUI() {
+  [...$('#cMode').children].forEach(b => b.classList.toggle('on', b.dataset.m === courseSel.mode));
+  [...$('#cDiff').children].forEach(b => b.classList.toggle('on', b.dataset.d === courseSel.diff));
+  show('#randRow', courseSel.mode === 'random');
+  $('#cCode').value = courseSel.seed;
+  $('#cInfo').textContent =
+    COURSE.name +
+    ' · ' +
+    NF +
+    ' fences · ' +
+    (LEN / 1000).toFixed(1) +
+    ' km · ' +
+    condText() +
+    (EV() ? ' · optimum time ' + fmtS(OT()) : '');
+  [...$('#cScore').children].forEach(b => b.classList.toggle('on', b.dataset.s === (courseSel.scoring || 'speed')));
+}
+let building = false;
+function changeCourse(patch) {
+  if (building) return;
+  Object.assign(courseSel, patch);
+  try {
+    localStorage.setItem('xc-course', JSON.stringify(courseSel));
+  } catch (e) {}
+  building = true;
+  $('#bRide').disabled = true;
+  $('#cInfo').textContent = 'Building course…';
+  setTimeout(() => {
+    loadCourse(courseSel);
+    resetRide();
+    ownGhost();
+    building = false;
+    $('#bRide').disabled = false;
+    refreshMenu();
+    renderBoard();
+  }, 40);
+}
+function refreshMenu() {
+  refreshCourseUI();
+  renderQual();
+  if (NET.kind === 'crew' && crew) NET.refresh(boardKey());
+  else renderBoard();
+  $('#rider').value = cfg.rider || '';
+  $('#menuHorse').textContent = stableLine();
+  renderStable();
+  $('#menuBest').textContent = best
+    ? 'Personal best: ' +
+      fmtTotal(best.total) +
+      (EV() ? '' : best.pen ? ' (incl. ' + best.pen + ' s penalties)' : ' clean')
+    : 'No best time yet — set one!';
+}
 // knocked rails: the top pole of a rail fence falls, rolls a little and stays down until the next ride
 // the last distance before a fence from which a jump could still clear it at this speed: no take-off by then, the horse stops
-function refuseAt(o){const v=st.speed,hm=jumpPlan(v,o.need),v0=Math.sqrt(2*G*hm),D=v0*v0-2*G*Math.max(0,o.need);if(D<0||v<1)return 1.6*(horse.S||1);
-  return clamp(v*(v0-Math.sqrt(D))/G+.08,1.6*(horse.S||1),3.2)}
+function refuseAt(o) {
+  const v = st.speed,
+    hm = jumpPlan(v, o.need),
+    v0 = Math.sqrt(2 * G * hm),
+    D = v0 * v0 - 2 * G * Math.max(0, o.need);
+  if (D < 0 || v < 1) return 1.6 * (horse.S || 1);
+  return clamp((v * (v0 - Math.sqrt(D))) / G + 0.08, 1.6 * (horse.S || 1), 3.2);
+}
 // fences are solid: other than the one you're riding at (which has its own jump / refusal rules), the horse can't walk
 // through any fence, from either side, unless it's in the air high enough to clear it. Checked at the horse's chest.
-const SOLID=/^(log|rails|coop|hedge|barrels|table|wall|brush|arrow|triple)$/;
-function solidFences(){if(st.air&&st.jy>.5)return;const S=horse.S||1,fx=Math.sin(st.yaw),fz=Math.cos(st.yaw),r=1.15*S,ax=st.px+fx*r,az=st.pz+fz*r,bx=st.x+fx*r,bz=st.z+fz*r;
-  FENCES.forEach((f,i)=>{for(const o of f.opts){if(!SOLID.test(o.type))continue;const c=crossed(o,ax,az,bx,bz);if(!((c.a<0)!==(c.b<0))||c.lat>o.W/2+.25)continue;
-    if(i===st.next&&c.a<0)continue;   // riding at the current fence the right way: its own rules apply
-    if(st.jy>=o.need-.05)continue;
-    st.x=st.px;st.z=st.pz;if(st.speed>2&&!(st.bumpT>st.time-1)){st.bumpT=st.time;snd('knock',.6);toast('Fence in the way','#ffcf3f')}st.speed=0;return}})}
-const FALLEN=[];
-function dropRail(o){if(!o.g)return false;const r=o.g.children.filter(m=>m.userData.rail&&!m.userData.down).sort((a,b)=>b.userData.rail-a.userData.rail)[0];if(!r)return false;
-  r.userData.down=true;r.userData.p0=r.position.clone();r.userData.r0=r.rotation.clone();FALLEN.push({r,vy:0,vz:(Math.random()<.5?1:-1)*.2+1.2,y:r.position.y,z:r.position.z,spin:0,t:0});return true}
-function railTick(dt){for(const f of FALLEN){if(f.t>3)continue;f.t+=dt;f.vy-=9.8*dt;f.y+=f.vy*dt;f.z+=f.vz*dt;f.vz*=Math.exp(-dt*2.5);if(f.y<.09){f.y=.09;f.vy=Math.abs(f.vy)>1?-f.vy*.3:0}
-  f.spin+=f.vz*dt/.09;f.r.position.y=f.y;f.r.position.z=f.z;f.r.rotation.x=f.spin}}
-function resetRails(){for(const f of FALLEN){f.r.position.copy(f.r.userData.p0);f.r.rotation.copy(f.r.userData.r0);f.r.userData.down=false}FALLEN.length=0}
-const FADE=document.createElement('div');FADE.style.cssText='position:fixed;inset:0;background:#000;opacity:0;transition:opacity .22s;pointer-events:none;z-index:50';document.body.appendChild(FADE);
-function startRide(){audio();resetRide();resetRails();FADE.style.opacity=0;SWEAT=0;renderGears();lastHud='';anaSnapshot();setMode('count');ghost.root.visible=false}
-function pause(){setMode('pause')}function resume(){setMode(st.count>0?'count':'run')}
-$('#bRide').onclick=startRide;
-$('#cScore').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.s===(courseSel.scoring||'speed'))return;courseSel.scoring=b.dataset.s;
-  try{localStorage.setItem('xc-course',JSON.stringify(courseSel))}catch(e){}best=null;try{best=JSON.parse(localStorage.getItem(bestKey()))}catch(e){}ownGhost();refreshMenu()};
-$('#cMode').onclick=e=>{const b=e.target.closest('button');if(b&&b.dataset.m!==courseSel.mode)changeCourse({mode:b.dataset.m})};
-$('#cDiff').onclick=e=>{const b=e.target.closest('button');if(b&&b.dataset.d!==courseSel.diff)changeCourse({diff:b.dataset.d})};
-$('#bNew').onclick=()=>changeCourse({seed:1000+(Math.random()*9000|0)});
-$('#bLoad').onclick=()=>{const v=parseInt($('#cCode').value,10);if(v>0&&v<1e6)changeCourse({seed:v})};
-$('#cCode').onkeydown=e=>{if(e.key==='Enter')$('#bLoad').click()};$('#bCustRide').onclick=()=>{save();startRide()};$('#bAgain').onclick=startRide;
-$('#bCust').onclick=$('#bCust2').onclick=()=>{resetRide();setMode('custom');buildCust()};
-$('#bCustBack').onclick=()=>{save();setMode('menu')};$('#bMenu2').onclick=$('#bQuit').onclick=()=>{resetRide();setMode('menu')};
-$('#bResume').onclick=resume;$('#bRestart').onclick=startRide;$('#bPause').onclick=pause;$('#bCam').onclick=cycleCam;$('#bGhost').onclick=toggleGhost;$('#bSnd').onclick=toggleSnd;
-function renderGears(){const n=breed().gears;$('#gears').innerHTML=GEARS.map((g,i)=>'<span>'+(n?n[i]:g.n)+'</span>').join('')}renderGears();
-function save(){try{localStorage.setItem('xc-horse-cfg',JSON.stringify(cfg))}catch(e){}if(typeof stableSync==='function')stableSync()}
-let toastT=0,splitT=0;function toast(t,c){if(mode==='run'&&st.rpEv)st.rpEv.push(st.rpT,t,c||'#fff');const e=$('#toast');e.textContent=t;e.style.color=c||'#fff';e.classList.add('show');toastT=1.6}
-function split(t,c){const e=$('#split');e.textContent=t;e.style.color=c;e.classList.add('show');splitT=2}
+const SOLID = /^(log|rails|coop|hedge|barrels|table|wall|brush|arrow|triple)$/;
+function solidFences() {
+  if (st.air && st.jy > 0.5) return;
+  const S = horse.S || 1,
+    fx = Math.sin(st.yaw),
+    fz = Math.cos(st.yaw),
+    r = 1.15 * S,
+    ax = st.px + fx * r,
+    az = st.pz + fz * r,
+    bx = st.x + fx * r,
+    bz = st.z + fz * r;
+  FENCES.forEach((f, i) => {
+    for (const o of f.opts) {
+      if (!SOLID.test(o.type)) continue;
+      const c = crossed(o, ax, az, bx, bz);
+      if (!(c.a < 0 !== c.b < 0) || c.lat > o.W / 2 + 0.25) continue;
+      if (i === st.next && c.a < 0) continue; // riding at the current fence the right way: its own rules apply
+      if (st.jy >= o.need - 0.05) continue;
+      st.x = st.px;
+      st.z = st.pz;
+      if (st.speed > 2 && !(st.bumpT > st.time - 1)) {
+        st.bumpT = st.time;
+        snd('knock', 0.6);
+        toast('Fence in the way', '#ffcf3f');
+      }
+      st.speed = 0;
+      return;
+    }
+  });
+}
+const FALLEN = [];
+function dropRail(o) {
+  if (!o.g) return false;
+  const r = o.g.children
+    .filter(m => m.userData.rail && !m.userData.down)
+    .sort((a, b) => b.userData.rail - a.userData.rail)[0];
+  if (!r) return false;
+  r.userData.down = true;
+  r.userData.p0 = r.position.clone();
+  r.userData.r0 = r.rotation.clone();
+  FALLEN.push({
+    r,
+    vy: 0,
+    vz: (Math.random() < 0.5 ? 1 : -1) * 0.2 + 1.2,
+    y: r.position.y,
+    z: r.position.z,
+    spin: 0,
+    t: 0,
+  });
+  return true;
+}
+function railTick(dt) {
+  for (const f of FALLEN) {
+    if (f.t > 3) continue;
+    f.t += dt;
+    f.vy -= 9.8 * dt;
+    f.y += f.vy * dt;
+    f.z += f.vz * dt;
+    f.vz *= Math.exp(-dt * 2.5);
+    if (f.y < 0.09) {
+      f.y = 0.09;
+      f.vy = Math.abs(f.vy) > 1 ? -f.vy * 0.3 : 0;
+    }
+    f.spin += (f.vz * dt) / 0.09;
+    f.r.position.y = f.y;
+    f.r.position.z = f.z;
+    f.r.rotation.x = f.spin;
+  }
+}
+function resetRails() {
+  for (const f of FALLEN) {
+    f.r.position.copy(f.r.userData.p0);
+    f.r.rotation.copy(f.r.userData.r0);
+    f.r.userData.down = false;
+  }
+  FALLEN.length = 0;
+}
+const FADE = document.createElement('div');
+FADE.style.cssText =
+  'position:fixed;inset:0;background:#000;opacity:0;transition:opacity .22s;pointer-events:none;z-index:50';
+document.body.appendChild(FADE);
+function startRide() {
+  audio();
+  resetRide();
+  resetRails();
+  FADE.style.opacity = 0;
+  SWEAT = 0;
+  renderGears();
+  lastHud = '';
+  anaSnapshot();
+  setMode('count');
+  ghost.root.visible = false;
+}
+function pause() {
+  setMode('pause');
+}
+function resume() {
+  setMode(st.count > 0 ? 'count' : 'run');
+}
+$('#bRide').onclick = startRide;
+$('#cScore').onclick = e => {
+  const b = e.target.closest('button');
+  if (!b || b.dataset.s === (courseSel.scoring || 'speed')) return;
+  courseSel.scoring = b.dataset.s;
+  try {
+    localStorage.setItem('xc-course', JSON.stringify(courseSel));
+  } catch (e) {}
+  best = null;
+  try {
+    best = JSON.parse(localStorage.getItem(bestKey()));
+  } catch (e) {}
+  ownGhost();
+  refreshMenu();
+};
+$('#cMode').onclick = e => {
+  const b = e.target.closest('button');
+  if (b && b.dataset.m !== courseSel.mode) changeCourse({ mode: b.dataset.m });
+};
+$('#cDiff').onclick = e => {
+  const b = e.target.closest('button');
+  if (b && b.dataset.d !== courseSel.diff) changeCourse({ diff: b.dataset.d });
+};
+$('#bNew').onclick = () => changeCourse({ seed: 1000 + ((Math.random() * 9000) | 0) });
+$('#bLoad').onclick = () => {
+  const v = parseInt($('#cCode').value, 10);
+  if (v > 0 && v < 1e6) changeCourse({ seed: v });
+};
+$('#cCode').onkeydown = e => {
+  if (e.key === 'Enter') $('#bLoad').click();
+};
+$('#bCustRide').onclick = () => {
+  save();
+  startRide();
+};
+$('#bAgain').onclick = startRide;
+$('#bCust').onclick = $('#bCust2').onclick = () => {
+  resetRide();
+  setMode('custom');
+  buildCust();
+};
+$('#bCustBack').onclick = () => {
+  save();
+  setMode('menu');
+};
+$('#bMenu2').onclick = $('#bQuit').onclick = () => {
+  resetRide();
+  setMode('menu');
+};
+$('#bResume').onclick = resume;
+$('#bRestart').onclick = startRide;
+$('#bPause').onclick = pause;
+$('#bCam').onclick = cycleCam;
+$('#bGhost').onclick = toggleGhost;
+$('#bSnd').onclick = toggleSnd;
+function renderGears() {
+  const n = breed().gears;
+  $('#gears').innerHTML = GEARS.map((g, i) => '<span>' + (n ? n[i] : g.n) + '</span>').join('');
+}
+renderGears();
+function save() {
+  try {
+    localStorage.setItem('xc-horse-cfg', JSON.stringify(cfg));
+  } catch (e) {}
+  if (typeof stableSync === 'function') stableSync();
+}
+let toastT = 0,
+  splitT = 0;
+function toast(t, c) {
+  if (mode === 'run' && st.rpEv) st.rpEv.push(st.rpT, t, c || '#fff');
+  const e = $('#toast');
+  e.textContent = t;
+  e.style.color = c || '#fff';
+  e.classList.add('show');
+  toastT = 1.6;
+}
+function split(t, c) {
+  const e = $('#split');
+  e.textContent = t;
+  e.style.color = c;
+  e.classList.add('show');
+  splitT = 2;
+}
 // customizer
-function chips(el,obj,key,sw){$(el).innerHTML=Object.entries(obj).map(([k,v])=>'<button class="chip'+(cfg[key]===k?' on':'')+'" data-k="'+k+'">'+(sw?'<i class="sw" style="background:'+sw(k)+'"></i>':'')+(Array.isArray(v)?v[0]:v.n||v)+'</button>').join('');
-  $(el).onclick=e=>{const b=e.target.closest('button');if(!b)return;cfg[key]=b.dataset.k;upd()}}
-const BSTAT=[['Top speed',b=>(b.speed-13.8)/2.2],['Acceleration',b=>(b.accel-.85)/.6],['Jumping',b=>(b.jump-.86)/.3],['Agility',b=>(b.turn-.82)/.52],['Stamina',b=>((1.2-b.drain)/.65+(b.regen-.85)/.55)/2],['Power',b=>b.power]];
-function buildCust(){$('#name').value=cfg.name;renderStable();
-  $('#cBreed').innerHTML=Object.entries(BREEDS).map(([k,v])=>'<button class="chip'+(cfg.breed===k?' on':'')+'" data-k="'+k+'">'+v.n+'</button>').join('');
-  $('#breedBlurb').textContent=breed().blurb;
-  $('#breedStats').innerHTML=BSTAT.map(([n,f])=>'<span>'+n+'</span><span class="bar"><i style="width:'+Math.round(12+88*clamp(f(breed().st),0,1))+'%"></i></span>').join('');
-  chips('#cCoat',COATS,'coat',k=>COATS[k].sw);chips('#cPat',PATTERNS,'pattern');chips('#cFace',FACES,'face');
-  chips('#cHair',HAIRS,'hair',k=>HAIRS[k][1]||'linear-gradient(135deg,'+COATS[cfg.coat].hair+' 50%,'+COATS[cfg.coat].sw+' 50%)');
-  $('#cLegs').innerHTML=LEGN.map((n,i)=>'<button data-i="'+i+'">'+n+'<small>'+LEGLV[cfg.legs[i]]+'</small></button>').join('');
-  $('#cLegP').innerHTML=[['None',[0,0,0,0]],['Front socks',[2,2,0,0]],['Hind socks',[0,0,2,2]],['Four socks',[2,2,2,2]],['Four stockings',[3,3,3,3]]].map(([n,v])=>'<button class="chip" data-v="'+v+'">'+n+'</button>').join('')}
-function upd(){paintHorse(horse,cfg);buildCust();save()}
-let shaping=false;
-$('#cBreed').onclick=e=>{const b=e.target.closest('button');if(!b||shaping||b.dataset.k===cfg.breed)return;cfg.breed=b.dataset.k;save();shaping=true;
-  $('#breedBlurb').textContent='Shaping your '+breed().n+'…';setTimeout(()=>{rebuildHorse();shaping=false;buildCust();refreshMenu()},30)};
-$('#cLegs').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i;cfg.legs=cfg.legs.slice();cfg.legs[i]=(cfg.legs[i]+1)%4;upd()};
-$('#cLegP').onclick=e=>{const b=e.target.closest('button');if(!b)return;cfg.legs=b.dataset.v.split(',').map(Number);upd()};
-$('#name').oninput=e=>{cfg.name=e.target.value.slice(0,20);save()};
-$('#bShuffle').onclick=()=>{cfg.seed=Math.floor(Math.random()*999);upd()};
-$('#bRandom').onclick=()=>{const pick=o=>{const k=Object.keys(o);return k[Math.floor(Math.random()*k.length)]};const nb=pick(BREEDS),changed=nb!==cfg.breed;cfg.breed=nb;
-  cfg.coat=pick(COATS);cfg.pattern=Math.random()<.45?'solid':pick(PATTERNS);cfg.face=pick(FACES);cfg.legs=[0,0,0,0].map(()=>Math.random()<.5?0:1+Math.floor(Math.random()*3));
-  cfg.hair=Math.random()<.7?'auto':pick(HAIRS);cfg.seed=Math.floor(Math.random()*999);if(changed){save();setTimeout(()=>{rebuildHorse();buildCust();refreshMenu()},30)}else upd()};
+function chips(el, obj, key, sw) {
+  $(el).innerHTML = Object.entries(obj)
+    .map(
+      ([k, v]) =>
+        '<button class="chip' +
+        (cfg[key] === k ? ' on' : '') +
+        '" data-k="' +
+        k +
+        '">' +
+        (sw ? '<i class="sw" style="background:' + sw(k) + '"></i>' : '') +
+        (Array.isArray(v) ? v[0] : v.n || v) +
+        '</button>',
+    )
+    .join('');
+  $(el).onclick = e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    cfg[key] = b.dataset.k;
+    upd();
+  };
+}
+const BSTAT = [
+  ['Top speed', b => (b.speed - 13.8) / 2.2],
+  ['Acceleration', b => (b.accel - 0.85) / 0.6],
+  ['Jumping', b => (b.jump - 0.86) / 0.3],
+  ['Agility', b => (b.turn - 0.82) / 0.52],
+  ['Stamina', b => ((1.2 - b.drain) / 0.65 + (b.regen - 0.85) / 0.55) / 2],
+  ['Power', b => b.power],
+];
+function buildCust() {
+  $('#name').value = cfg.name;
+  renderStable();
+  $('#cBreed').innerHTML = Object.entries(BREEDS)
+    .map(
+      ([k, v]) => '<button class="chip' + (cfg.breed === k ? ' on' : '') + '" data-k="' + k + '">' + v.n + '</button>',
+    )
+    .join('');
+  $('#breedBlurb').textContent = breed().blurb;
+  $('#breedStats').innerHTML = BSTAT.map(
+    ([n, f]) =>
+      '<span>' +
+      n +
+      '</span><span class="bar"><i style="width:' +
+      Math.round(12 + 88 * clamp(f(breed().st), 0, 1)) +
+      '%"></i></span>',
+  ).join('');
+  chips('#cCoat', COATS, 'coat', k => COATS[k].sw);
+  chips('#cPat', PATTERNS, 'pattern');
+  chips('#cFace', FACES, 'face');
+  chips(
+    '#cHair',
+    HAIRS,
+    'hair',
+    k => HAIRS[k][1] || 'linear-gradient(135deg,' + COATS[cfg.coat].hair + ' 50%,' + COATS[cfg.coat].sw + ' 50%)',
+  );
+  $('#cLegs').innerHTML = LEGN.map(
+    (n, i) => '<button data-i="' + i + '">' + n + '<small>' + LEGLV[cfg.legs[i]] + '</small></button>',
+  ).join('');
+  $('#cLegP').innerHTML = [
+    ['None', [0, 0, 0, 0]],
+    ['Front socks', [2, 2, 0, 0]],
+    ['Hind socks', [0, 0, 2, 2]],
+    ['Four socks', [2, 2, 2, 2]],
+    ['Four stockings', [3, 3, 3, 3]],
+  ]
+    .map(([n, v]) => '<button class="chip" data-v="' + v + '">' + n + '</button>')
+    .join('');
+}
+function upd() {
+  paintHorse(horse, cfg);
+  buildCust();
+  save();
+}
+let shaping = false;
+$('#cBreed').onclick = e => {
+  const b = e.target.closest('button');
+  if (!b || shaping || b.dataset.k === cfg.breed) return;
+  cfg.breed = b.dataset.k;
+  save();
+  shaping = true;
+  $('#breedBlurb').textContent = 'Shaping your ' + breed().n + '…';
+  setTimeout(() => {
+    rebuildHorse();
+    shaping = false;
+    buildCust();
+    refreshMenu();
+  }, 30);
+};
+$('#cLegs').onclick = e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const i = +b.dataset.i;
+  cfg.legs = cfg.legs.slice();
+  cfg.legs[i] = (cfg.legs[i] + 1) % 4;
+  upd();
+};
+$('#cLegP').onclick = e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  cfg.legs = b.dataset.v.split(',').map(Number);
+  upd();
+};
+$('#name').oninput = e => {
+  cfg.name = e.target.value.slice(0, 20);
+  save();
+};
+$('#bShuffle').onclick = () => {
+  cfg.seed = Math.floor(Math.random() * 999);
+  upd();
+};
+$('#bRandom').onclick = () => {
+  const pick = o => {
+    const k = Object.keys(o);
+    return k[Math.floor(Math.random() * k.length)];
+  };
+  const nb = pick(BREEDS),
+    changed = nb !== cfg.breed;
+  cfg.breed = nb;
+  cfg.coat = pick(COATS);
+  cfg.pattern = Math.random() < 0.45 ? 'solid' : pick(PATTERNS);
+  cfg.face = pick(FACES);
+  cfg.legs = [0, 0, 0, 0].map(() => (Math.random() < 0.5 ? 0 : 1 + Math.floor(Math.random() * 3)));
+  cfg.hair = Math.random() < 0.7 ? 'auto' : pick(HAIRS);
+  cfg.seed = Math.floor(Math.random() * 999);
+  if (changed) {
+    save();
+    setTimeout(() => {
+      rebuildHorse();
+      buildCust();
+      refreshMenu();
+    }, 30);
+  } else upd();
+};
 // orbit drag
-let orbitA=0,drag=null;canvas.addEventListener('pointerdown',e=>{if(mode==='custom'||mode==='menu')drag=e.clientX});
-addEventListener('pointermove',e=>{if(drag!==null){orbitA-=(e.clientX-drag)*.008;drag=e.clientX}});addEventListener('pointerup',()=>drag=null);
+let orbitA = 0,
+  drag = null;
+canvas.addEventListener('pointerdown', e => {
+  if (mode === 'custom' || mode === 'menu') drag = e.clientX;
+});
+addEventListener('pointermove', e => {
+  if (drag !== null) {
+    orbitA -= (e.clientX - drag) * 0.008;
+    drag = e.clientX;
+  }
+});
+addEventListener('pointerup', () => (drag = null));
 
 /* ---------- minimap ---------- */
-const mapC=$('#map'),mx=mapC.getContext('2d'),MS=300/480;
-const mapBG=document.createElement('canvas');mapBG.width=mapBG.height=300;
-function drawMapBG(){const g=mapBG.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,300,300);g.translate(150,150);g.strokeStyle='rgba(255,255,255,.85)';g.lineWidth=5;g.lineJoin='round';g.beginPath();
- SAMP.forEach((s,i)=>i?g.lineTo(s[0]*MS,s[1]*MS):g.moveTo(s[0]*MS,s[1]*MS));g.closePath();g.stroke();
- g.lineWidth=3;g.setLineDash([7,6]);for(const A of ALTS){g.beginPath();A.pts.forEach((p,i)=>i?g.lineTo(p[0]*MS,p[1]*MS):g.moveTo(p[0]*MS,p[1]*MS));g.stroke()}g.setLineDash([]);
- g.fillStyle='#5fb3d1';g.beginPath();g.arc(pondC.x*MS,pondC.z*MS,POND_R*MS*1.2,0,TAU);g.fill()}
-function drawMap(){if(window.__mapDirty){window.__mapDirty=false;drawMapBG()}mx.clearRect(0,0,300,300);mx.save();mx.beginPath();mx.arc(150,150,150,0,TAU);mx.clip();mx.drawImage(mapBG,0,0);mx.translate(150,150);
-  FENCES.forEach(f=>{if(f.type==='drop')return;mx.fillStyle=f.i===st.next?'#ffcf3f':f.i<st.next?'rgba(255,255,255,.35)':'#d7263d';for(const o of f.opts){mx.beginPath();mx.arc(o.c.x*MS,o.c.z*MS,(f.i===st.next?9:6)*(o.alt?.7:1),0,TAU);mx.fill()}});
-  mx.fillStyle='#fff';mx.fillRect(START.c.x*MS-8,START.c.z*MS-3,16,6);
-  if(ghost.root.visible){mx.fillStyle='#8fd3ff';mx.beginPath();mx.arc(ghost.root.position.x*MS,ghost.root.position.z*MS,6,0,TAU);mx.fill()}
-  mx.translate(st.x*MS,st.z*MS);mx.rotate(-st.yaw);mx.fillStyle='#fff';mx.strokeStyle='#123a2a';mx.lineWidth=3;mx.beginPath();mx.moveTo(0,14);mx.lineTo(9,-9);mx.lineTo(-9,-9);mx.closePath();mx.stroke();mx.fill();mx.restore()}
+const mapC = $('#map'),
+  mx = mapC.getContext('2d'),
+  MS = 300 / 480;
+const mapBG = document.createElement('canvas');
+mapBG.width = mapBG.height = 300;
+function drawMapBG() {
+  const g = mapBG.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, 300, 300);
+  g.translate(150, 150);
+  g.strokeStyle = 'rgba(255,255,255,.85)';
+  g.lineWidth = 5;
+  g.lineJoin = 'round';
+  g.beginPath();
+  SAMP.forEach((s, i) => (i ? g.lineTo(s[0] * MS, s[1] * MS) : g.moveTo(s[0] * MS, s[1] * MS)));
+  g.closePath();
+  g.stroke();
+  g.lineWidth = 3;
+  g.setLineDash([7, 6]);
+  for (const A of ALTS) {
+    g.beginPath();
+    A.pts.forEach((p, i) => (i ? g.lineTo(p[0] * MS, p[1] * MS) : g.moveTo(p[0] * MS, p[1] * MS)));
+    g.stroke();
+  }
+  g.setLineDash([]);
+  g.fillStyle = '#5fb3d1';
+  g.beginPath();
+  g.arc(pondC.x * MS, pondC.z * MS, POND_R * MS * 1.2, 0, TAU);
+  g.fill();
+}
+function drawMap() {
+  if (window.__mapDirty) {
+    window.__mapDirty = false;
+    drawMapBG();
+  }
+  mx.clearRect(0, 0, 300, 300);
+  mx.save();
+  mx.beginPath();
+  mx.arc(150, 150, 150, 0, TAU);
+  mx.clip();
+  mx.drawImage(mapBG, 0, 0);
+  mx.translate(150, 150);
+  FENCES.forEach(f => {
+    if (f.type === 'drop') return;
+    mx.fillStyle = f.i === st.next ? '#ffcf3f' : f.i < st.next ? 'rgba(255,255,255,.35)' : '#d7263d';
+    for (const o of f.opts) {
+      mx.beginPath();
+      mx.arc(o.c.x * MS, o.c.z * MS, (f.i === st.next ? 9 : 6) * (o.alt ? 0.7 : 1), 0, TAU);
+      mx.fill();
+    }
+  });
+  mx.fillStyle = '#fff';
+  mx.fillRect(START.c.x * MS - 8, START.c.z * MS - 3, 16, 6);
+  if (ghost.root.visible) {
+    mx.fillStyle = '#8fd3ff';
+    mx.beginPath();
+    mx.arc(ghost.root.position.x * MS, ghost.root.position.z * MS, 6, 0, TAU);
+    mx.fill();
+  }
+  mx.translate(st.x * MS, st.z * MS);
+  mx.rotate(-st.yaw);
+  mx.fillStyle = '#fff';
+  mx.strokeStyle = '#123a2a';
+  mx.lineWidth = 3;
+  mx.beginPath();
+  mx.moveTo(0, 14);
+  mx.lineTo(9, -9);
+  mx.lineTo(-9, -9);
+  mx.closePath();
+  mx.stroke();
+  mx.fill();
+  mx.restore();
+}
 
 /* ---------- ride update ---------- */
-const fw=new V3();
-function crossed(o,px,pz,x,z){const a=(px-o.c.x)*o.t.x+(pz-o.c.z)*o.t.z,b=(x-o.c.x)*o.t.x+(z-o.c.z)*o.t.z;return{a,b,lat:Math.abs((x-o.c.x)*o.n.x+(z-o.c.z)*o.n.z)}}
-function ride(dt,steerIn){
-  if(st.count>0){const before=Math.ceil(st.count);st.count-=dt;const after=Math.ceil(st.count);
-    $('#count').textContent=st.count>0?after:'Go!';if(after!==before)snd(after>0?'beep':'go');if(st.count<=0){setMode('run');st.gear=Math.max(st.gear,2)}return}
-  if(!st.finished)st.time+=dt;
-  if(mode==='run')rpRecord(dt);
-  st.steer=lerp(st.steer,steerIn,1-Math.exp(-dt*4.5));
+const fw = new V3();
+function crossed(o, px, pz, x, z) {
+  const a = (px - o.c.x) * o.t.x + (pz - o.c.z) * o.t.z,
+    b = (x - o.c.x) * o.t.x + (z - o.c.z) * o.t.z;
+  return { a, b, lat: Math.abs((x - o.c.x) * o.n.x + (z - o.c.z) * o.n.z) };
+}
+function ride(dt, steerIn) {
+  if (st.count > 0) {
+    const before = Math.ceil(st.count);
+    st.count -= dt;
+    const after = Math.ceil(st.count);
+    $('#count').textContent = st.count > 0 ? after : 'Go!';
+    if (after !== before) snd(after > 0 ? 'beep' : 'go');
+    if (st.count <= 0) {
+      setMode('run');
+      st.gear = Math.max(st.gear, 2);
+    }
+    return;
+  }
+  if (!st.finished) st.time += dt;
+  if (mode === 'run') rpRecord(dt);
+  st.steer = lerp(st.steer, steerIn, 1 - Math.exp(-dt * 4.5));
   // stamina
-  const B=breed().st,gal=st.speed>11;st.stam=clamp(st.stam+(gal?-3.2*B.drain*GOING.d:(st.speed>6?1.2:st.speed>2.5?5:9)*B.regen)*dt,0,100);
-  if(st.stam<=0&&!st.blown){st.blown=true;toast('Out of puff!','#ffcf3f')}if(st.blown&&st.stam>30)st.blown=false;
-  let target=gearV(st.gear)*GOING.v;if(st.blown&&st.gear===4)target=gearV(3);
-  st.inWater=!st.air&&inPond(st.x,st.z);if(st.inWater)target=Math.min(target,4.5+3*B.power);
+  const B = breed().st,
+    gal = st.speed > 11;
+  st.stam = clamp(
+    st.stam + (gal ? -3.2 * B.drain * GOING.d : (st.speed > 6 ? 1.2 : st.speed > 2.5 ? 5 : 9) * B.regen) * dt,
+    0,
+    100,
+  );
+  if (st.stam <= 0 && !st.blown) {
+    st.blown = true;
+    toast('Out of puff!', '#ffcf3f');
+  }
+  if (st.blown && st.stam > 30) st.blown = false;
+  let target = gearV(st.gear) * GOING.v;
+  if (st.blown && st.gear === 4) target = gearV(3);
+  st.inWater = !st.air && inPond(st.x, st.z);
+  if (st.inWater) target = Math.min(target, 4.5 + 3 * B.power);
   // hills: everyone slows climbing; more power = less slowdown
-  {const sx=Math.sin(st.yaw)*1.5,sz=Math.cos(st.yaw)*1.5,grade=(H(st.x+sx,st.z+sz)-H(st.x-sx,st.z-sz))/3;if(grade>0)target*=1-clamp(grade*2.5,0,.35)*(1-B.power)}
+  {
+    const sx = Math.sin(st.yaw) * 1.5,
+      sz = Math.cos(st.yaw) * 1.5,
+      grade = (H(st.x + sx, st.z + sz) - H(st.x - sx, st.z - sz)) / 3;
+    if (grade > 0) target *= 1 - clamp(grade * 2.5, 0, 0.35) * (1 - B.power);
+  }
   // refusing: the horse brakes hard over the last metre (no instant halt), plants and either skids or rears; then,
   // while the screen dips, the rider circles back to re-present
-  if(st.rear>0){st.rear-=dt;target=0;st.speed=Math.max(0,st.speed-(st.rdec||40)*dt);
-    if(st.refO&&st.rear<.75&&!st.refFade){st.refFade=true;FADE.style.opacity=1;st.refFrom=[st.x,st.z]}
+  if (st.rear > 0) {
+    st.rear -= dt;
+    target = 0;
+    st.speed = Math.max(0, st.speed - (st.rdec || 40) * dt);
+    if (st.refO && st.rear < 0.75 && !st.refFade) {
+      st.refFade = true;
+      FADE.style.opacity = 1;
+      st.refFrom = [st.x, st.z];
+    }
     // while the screen is dark the horse is walked back to re-present (moved over half a second, never teleported)
-    if(st.refO&&st.rear<.52){const o=st.refO,u=sstep(.52,.12,st.rear),F=st.refFrom||[st.x,st.z];st.x=lerp(F[0],o.c.x-o.t.x*6,u);st.z=lerp(F[1],o.c.z-o.t.z*6,u);st.yaw=Math.atan2(o.t.x,o.t.z);st.speed=0;camSnap=true;
-      if(st.rear<.12){st.refO=null;setTimeout(()=>{FADE.style.opacity=0;st.refFade=false},60)}}}
+    if (st.refO && st.rear < 0.52) {
+      const o = st.refO,
+        u = sstep(0.52, 0.12, st.rear),
+        F = st.refFrom || [st.x, st.z];
+      st.x = lerp(F[0], o.c.x - o.t.x * 6, u);
+      st.z = lerp(F[1], o.c.z - o.t.z * 6, u);
+      st.yaw = Math.atan2(o.t.x, o.t.z);
+      st.speed = 0;
+      camSnap = true;
+      if (st.rear < 0.12) {
+        st.refO = null;
+        setTimeout(() => {
+          FADE.style.opacity = 0;
+          st.refFade = false;
+        }, 60);
+      }
+    }
+  }
   // nature calls: every so often the tail lifts and a few road apples drop behind
-  if(!st.finished){st.nextPoop-=dt;if(st.nextPoop<=0&&st.poop<=0&&!st.air&&st.rear<=0&&st.speed<10.5){st.poop=2.4;st.poopN=0;st.nextPoop=45+Math.random()*60;st.apples++;toast('Road apples!','#e6cf98')}}
-  if(st.poop>0){st.poop-=dt;const e=2.4-st.poop,fx=Math.sin(st.yaw),fz=Math.cos(st.yaw);
-    if(st.poopN<7&&e>.55+st.poopN*.16){st.poopN++;horse.tail[1].getWorldPosition(_ap);_ap.x-=fx*.08;_ap.z-=fz*.08;_ap.y-=.06;dropApple(_ap,fx*st.speed*.85,fz*st.speed*.85)}}
-  if(st.stumble>0)st.stumble-=dt;
-  if(!st.air)st.speed+=clamp(target-st.speed,-9*dt,(st.speed<8?4.5:2.8)*B.accel*dt);
+  if (!st.finished) {
+    st.nextPoop -= dt;
+    if (st.nextPoop <= 0 && st.poop <= 0 && !st.air && st.rear <= 0 && st.speed < 10.5) {
+      st.poop = 2.4;
+      st.poopN = 0;
+      st.nextPoop = 45 + Math.random() * 60;
+      st.apples++;
+      toast('Road apples!', '#e6cf98');
+    }
+  }
+  if (st.poop > 0) {
+    st.poop -= dt;
+    const e = 2.4 - st.poop,
+      fx = Math.sin(st.yaw),
+      fz = Math.cos(st.yaw);
+    if (st.poopN < 7 && e > 0.55 + st.poopN * 0.16) {
+      st.poopN++;
+      horse.tail[1].getWorldPosition(_ap);
+      _ap.x -= fx * 0.08;
+      _ap.z -= fz * 0.08;
+      _ap.y -= 0.06;
+      dropApple(_ap, fx * st.speed * 0.85, fz * st.speed * 0.85);
+    }
+  }
+  if (st.stumble > 0) st.stumble -= dt;
+  if (!st.air) st.speed += clamp(target - st.speed, -9 * dt, (st.speed < 8 ? 4.5 : 2.8) * B.accel * dt);
   // steering
-  const rate=(st.speed<.4?1.3:lerp(1.75,.95,st.speed/15))*B.turn;// a horse carries momentum: the turn builds and unwinds over a moment, more slowly the faster it's going
-  {const want=st.steer*rate*(st.air?.3:1),resp=st.air?1.5:lerp(5.5,2.6,clamp(st.speed/15,0,1));st.omega=lerp(st.omega||0,want,1-Math.exp(-dt*resp))}
-  st.yaw+=st.omega*dt;
-  const g0=groundAt(st.x,st.z);
-  st.px=st.x;st.pz=st.z;st.x+=Math.sin(st.yaw)*st.speed*dt;st.z+=Math.cos(st.yaw)*st.speed*dt;
+  const rate = (st.speed < 0.4 ? 1.3 : lerp(1.75, 0.95, st.speed / 15)) * B.turn; // a horse carries momentum: the turn builds and unwinds over a moment, more slowly the faster it's going
+  {
+    const want = st.steer * rate * (st.air ? 0.3 : 1),
+      resp = st.air ? 1.5 : lerp(5.5, 2.6, clamp(st.speed / 15, 0, 1));
+    st.omega = lerp(st.omega || 0, want, 1 - Math.exp(-dt * resp));
+  }
+  st.yaw += st.omega * dt;
+  const g0 = groundAt(st.x, st.z);
+  st.px = st.x;
+  st.pz = st.z;
+  st.x += Math.sin(st.yaw) * st.speed * dt;
+  st.z += Math.cos(st.yaw) * st.speed * dt;
   // trees
-  const bx=Math.floor(st.x/TB),bz=Math.floor(st.z/TB);for(let a=-1;a<2;a++)for(let b=-1;b<2;b++){const L=tgrid.get((bx+a)+','+(bz+b));if(L)for(const t of L){
-    const dx=st.x-t.x,dz=st.z-t.z,d=Math.hypot(dx,dz),r=t.r+.9;if(d<r&&d>0){st.x=t.x+dx/d*r;st.z=t.z+dz/d*r;st.speed*=.96}}}
-  const R=Math.hypot(st.x,st.z);if(R>300){st.x*=300/R;st.z*=300/R}
+  const bx = Math.floor(st.x / TB),
+    bz = Math.floor(st.z / TB);
+  for (let a = -1; a < 2; a++)
+    for (let b = -1; b < 2; b++) {
+      const L = tgrid.get(bx + a + ',' + (bz + b));
+      if (L)
+        for (const t of L) {
+          const dx = st.x - t.x,
+            dz = st.z - t.z,
+            d = Math.hypot(dx, dz),
+            r = t.r + 0.9;
+          if (d < r && d > 0) {
+            st.x = t.x + (dx / d) * r;
+            st.z = t.z + (dz / d) * r;
+            st.speed *= 0.96;
+          }
+        }
+    }
+  const R = Math.hypot(st.x, st.z);
+  if (R > 300) {
+    st.x *= 300 / R;
+    st.z *= 300 / R;
+  }
   // ground steps: walk off a drop and you fall; a step up you didn't jump stops you
-  let bumped=false;{const g1=groundAt(st.x,st.z);
-    if(!st.air){if(g1>g0+.35){st.x=st.px;st.z=st.pz;st.speed=0;bumped=true}else if(g1<g0-.3){st.air=true;st.vy=0;st.jy=g0-g1;st.v0=st.v0||6}}
-    else{st.jy+=g0-g1;if(st.jy<-.25){st.jy-=g0-g1;st.x=st.px;st.z=st.pz;st.speed*=.3;st.vy=Math.min(st.vy,0);bumped=true}else if(st.jy<0)st.jy=0}}
+  let bumped = false;
+  {
+    const g1 = groundAt(st.x, st.z);
+    if (!st.air) {
+      if (g1 > g0 + 0.35) {
+        st.x = st.px;
+        st.z = st.pz;
+        st.speed = 0;
+        bumped = true;
+      } else if (g1 < g0 - 0.3) {
+        st.air = true;
+        st.vy = 0;
+        st.jy = g0 - g1;
+        st.v0 = st.v0 || 6;
+      }
+    } else {
+      st.jy += g0 - g1;
+      if (st.jy < -0.25) {
+        st.jy -= g0 - g1;
+        st.x = st.px;
+        st.z = st.pz;
+        st.speed *= 0.3;
+        st.vy = Math.min(st.vy, 0);
+        bumped = true;
+      } else if (st.jy < 0) st.jy = 0;
+    }
+  }
   // vertical
-  if(st.air){st.vy-=G*dt;st.jy+=st.vy*dt;if(st.jy<=0){st.jy=0;st.vy=0;st.air=false;snd('thud',.8);
-      const gy=groundAt(st.x,st.z);const wet=inPond(st.x,st.z);st.landT=st.time;emit(st.x,wet?WATER_Y+.05:gy+.1,st.z,wet?24:14,wet?'#e8f4f8':'#9a7b55',3,wet?4:2.5);if(wet){snd('splash');toast('Splash!','#bfe6ff')}}}
+  if (st.air) {
+    st.vy -= G * dt;
+    st.jy += st.vy * dt;
+    if (st.jy <= 0) {
+      st.jy = 0;
+      st.vy = 0;
+      st.air = false;
+      snd('thud', 0.8);
+      const gy = groundAt(st.x, st.z);
+      const wet = inPond(st.x, st.z);
+      st.landT = st.time;
+      emit(st.x, wet ? WATER_Y + 0.05 : gy + 0.1, st.z, wet ? 24 : 14, wet ? '#e8f4f8' : '#9a7b55', 3, wet ? 4 : 2.5);
+      if (wet) {
+        snd('splash');
+        toast('Splash!', '#bfe6ff');
+      }
+    }
+  }
   // fences: any of a fence's options counts (the direct line or the long route)
-  const f=FENCES[st.next];
-  const fault=(kind,o,dist)=>{const ev=EV();st.rear=1.6;st.pen+=5;st.jf+=20;st.gear=Math.min(st.gear,2);
-    st.rdec=Math.max(8,st.speed*st.speed/(2*Math.max(.18,(dist||1.8)-1.45*(horse.S||1))));st.refO=o;   // stop within about a metre: abrupt from a gallop, gentler from a trot
-    toast((kind==='runout'?'Run-out':'Refusal')+(ev?' — 20 faults':' +5 s'),'#ff8a8a');snd('bad');snd('snort');if(st.speed>5)snd('skid',Math.min(1.2,st.speed/9));
-    st.jy=0;st.air=false;st.vy=0};
-  if(f){let done=false;
-    for(const o of f.opts){const c=crossed(o,st.px,st.pz,st.x,st.z),inW=c.lat<o.W/2+.4;
-      const dR=refuseAt(o);
-      if(!o.noRefuse&&inW&&c.a<-dR&&c.b>=-dR&&!st.air&&st.rear<=0&&!(st.time-(st.landT||-9)<.7)){fault('refusal',o,-c.b);done=true;break}
-      if(c.a<0&&c.b>=0&&inW){const clean=o.type==='bank'||o.need<=0||st.jy>=o.need;
-        if(o.need>0){const spare=st.jy-o.need;
+  const f = FENCES[st.next];
+  const fault = (kind, o, dist) => {
+    const ev = EV();
+    st.rear = 1.6;
+    st.pen += 5;
+    st.jf += 20;
+    st.gear = Math.min(st.gear, 2);
+    st.rdec = Math.max(8, (st.speed * st.speed) / (2 * Math.max(0.18, (dist || 1.8) - 1.45 * (horse.S || 1))));
+    st.refO = o; // stop within about a metre: abrupt from a gallop, gentler from a trot
+    toast((kind === 'runout' ? 'Run-out' : 'Refusal') + (ev ? ' — 20 faults' : ' +5 s'), '#ff8a8a');
+    snd('bad');
+    snd('snort');
+    if (st.speed > 5) snd('skid', Math.min(1.2, st.speed / 9));
+    st.jy = 0;
+    st.air = false;
+    st.vy = 0;
+  };
+  if (f) {
+    let done = false;
+    for (const o of f.opts) {
+      const c = crossed(o, st.px, st.pz, st.x, st.z),
+        inW = c.lat < o.W / 2 + 0.4;
+      const dR = refuseAt(o);
+      if (
+        !o.noRefuse &&
+        inW &&
+        c.a < -dR &&
+        c.b >= -dR &&
+        !st.air &&
+        st.rear <= 0 &&
+        !(st.time - (st.landT || -9) < 0.7)
+      ) {
+        fault('refusal', o, -c.b);
+        done = true;
+        break;
+      }
+      if (c.a < 0 && c.b >= 0 && inW) {
+        const clean = o.type === 'bank' || o.need <= 0 || st.jy >= o.need;
+        if (o.need > 0) {
+          const spare = st.jy - o.need;
           // a tidy jump (clean, not wasting height, with real pace) is a "perfect" one; the crowd sometimes applauds
-          if(clean&&o.type!=='bank'&&spare>=.15&&st.speed>5){toast('Perfect!','#9ef0a8');snd('go',.5);if(Math.random()<.55)snd('applause')}
-          else if(clean){toast(o.alt?'Clear — long route':'Clear!','#9ef0a8');snd('go',.5)}
-          else{st.pen+=3;st.jf+=4;st.speed*=.45+.4*B.power;st.stumble=.7*(1-.5*B.power);st.stam=Math.max(0,st.stam-8);   // hitting a fence costs pace, rhythm and breath
-            const rail=(o.type==='rails'||o.type==='triple')&&dropRail(o);toast((EV()?'Knocked it — 4 faults':'Clipped it +3 s')+(rail?' (rail down)':''),'#ffcf3f');
-            snd(rail?'rail':o.type==='wall'?'stone':o.type==='hedge'||o.type==='brush'?'brushHit':'knock',1.1)}}
-        const sp=st.time+(EV()?0:st.pen);st.splits[st.next]=sp;const bs=best&&best.splits&&best.splits[st.next];if(bs!=null){const d=sp-bs;split((d<0?'−':'+')+Math.abs(d).toFixed(2)+' vs best',d<0?'#9ef0a8':'#ff9c9c')}
-        st.next++;done=true;break}}
-    if(!done&&bumped&&f.type==='bank'&&st.rear<=0){fault('refusal',f.opts[0]);done=true}
-    if(!done){const o=f.opts[0],c=crossed(o,st.px,st.pz,st.x,st.z);
-      if(c.a<0&&c.b>=0&&c.lat>=o.W/2+.4){if(o.narrow&&c.lat<o.W/2+3.5)fault('runout',o);else if(c.lat<30&&f.type!=='drop')toast('Missed fence '+f.label+' — circle back','#ffcf3f'),snd('bad')}}}
-  else if(!st.finished){const c=crossed(START,st.px,st.pz,st.x,st.z);if(c.a<0&&c.b>=0&&c.lat<START.W/2+1)finish()}
+          if (clean && o.type !== 'bank' && spare >= 0.15 && st.speed > 5) {
+            toast('Perfect!', '#9ef0a8');
+            snd('go', 0.5);
+            if (Math.random() < 0.55) snd('applause');
+          } else if (clean) {
+            toast(o.alt ? 'Clear — long route' : 'Clear!', '#9ef0a8');
+            snd('go', 0.5);
+          } else {
+            st.pen += 3;
+            st.jf += 4;
+            st.speed *= 0.45 + 0.4 * B.power;
+            st.stumble = 0.7 * (1 - 0.5 * B.power);
+            st.stam = Math.max(0, st.stam - 8); // hitting a fence costs pace, rhythm and breath
+            const rail = (o.type === 'rails' || o.type === 'triple') && dropRail(o);
+            toast((EV() ? 'Knocked it — 4 faults' : 'Clipped it +3 s') + (rail ? ' (rail down)' : ''), '#ffcf3f');
+            snd(
+              rail
+                ? 'rail'
+                : o.type === 'wall'
+                  ? 'stone'
+                  : o.type === 'hedge' || o.type === 'brush'
+                    ? 'brushHit'
+                    : 'knock',
+              1.1,
+            );
+          }
+        }
+        const sp = st.time + (EV() ? 0 : st.pen);
+        st.splits[st.next] = sp;
+        const bs = best && best.splits && best.splits[st.next];
+        if (bs != null) {
+          const d = sp - bs;
+          split((d < 0 ? '−' : '+') + Math.abs(d).toFixed(2) + ' vs best', d < 0 ? '#9ef0a8' : '#ff9c9c');
+        }
+        st.next++;
+        done = true;
+        break;
+      }
+    }
+    if (!done && bumped && f.type === 'bank' && st.rear <= 0) {
+      fault('refusal', f.opts[0]);
+      done = true;
+    }
+    if (!done) {
+      const o = f.opts[0],
+        c = crossed(o, st.px, st.pz, st.x, st.z);
+      if (c.a < 0 && c.b >= 0 && c.lat >= o.W / 2 + 0.4) {
+        if (o.narrow && c.lat < o.W / 2 + 3.5) fault('runout', o);
+        else if (c.lat < 30 && f.type !== 'drop')
+          toast('Missed fence ' + f.label + ' — circle back', '#ffcf3f'), snd('bad');
+      }
+    }
+  } else if (!st.finished) {
+    const c = crossed(START, st.px, st.pz, st.x, st.z);
+    if (c.a < 0 && c.b >= 0 && c.lat < START.W / 2 + 1) finish();
+  }
   solidFences();
   // water splashes
   // record ghost
-  while(!st.finished&&st.time>=st.rec.length/7*.05)st.rec.push(+st.x.toFixed(2),+(groundAt(st.x,st.z)+st.jy).toFixed(2),+st.z.toFixed(2),+st.yaw.toFixed(3),+st.speed.toFixed(2),+st.jy.toFixed(2),+st.vy.toFixed(2));
-  if(st.finished){st.gear=Math.min(st.gear,1)}}
-function finish(){const fx=Math.sin(st.yaw)*.3,fz=Math.cos(st.yaw)*.3;st.rec.push(+(st.x+fx).toFixed(2),+(groundAt(st.x,st.z)+st.jy).toFixed(2),+(st.z+fz).toFixed(2),+st.yaw.toFixed(3),+st.speed.toFixed(2),+st.jy.toFixed(2),+st.vy.toFixed(2));st.finished=true;st.splits[NF]=st.time+(EV()?0:st.pen);const sc=score(),total=sc.total;snd('win');
-  let isBest=false;if(!best||total<best.total){isBest=true;best={total,time:st.time,pen:st.pen,splits:st.splits.slice(),rec:st.rec,dt:.05};try{localStorage.setItem(bestKey(),JSON.stringify(best))}catch(e){}
-    if(!ghostSrc||ghostSrc.own)ownGhost()}
-  stableRide(EV()?st.jf===0:st.pen===0,LEN);
-  rpKeep(isBest&&!!ghostSrc&&!!ghostSrc.own);
-  postRun({total,time:st.time,pen:EV()?st.jf:st.pen,rec:st.rec,ev:EV()});
-  toast(isBest?'New best!':'Finished!',isBest?'#9ef0a8':'#fff');
-  setTimeout(()=>{if(mode!=='run'||!st.finished)return;$('#doneTitle').textContent=isBest?'New personal best!':'Finished!';
-    const ev=EV();$('#doneSub').textContent=COURSE.name+(ev?' (eventing)':'')+' — '+(cfg.name||'Your horse')+(st.pen?(ev?' had '+st.jf+' jump faults.':' picked up '+st.pen+' s of penalties.'):' went clear — every fence clean.');
-    $('#rTime').innerHTML=fmt(st.time)+(ev?'<small>optimum '+fmtS(sc.ot)+'</small>':'');$('#lPen').textContent=ev?'Faults':'Penalties';
-    $('#rPen').innerHTML=ev?st.jf+' + '+(sc.tf+sc.sf).toFixed(1)+'<small>jumping + '+(sc.sf>0?'too fast':'time')+'</small>':'+'+st.pen+' s';$('#rApples').textContent=st.apples;
-    $('#lTot').textContent=ev?'Score':'Final';$('#rTot').textContent=fmtTotal(total);$('#rBest').textContent=fmtTotal(best.total);try{anaRender()}catch(e){console.warn(e);$('#ana').classList.add('hide')}setMode('done')},1800)}
-function score(){if(!EV())return{total:st.time+st.pen};const ot=OT(),tf=Math.max(0,st.time-ot)*.4,sf=Math.max(0,(ot-15)-st.time)*.4;
-  return{total:Math.round((st.jf+tf+sf)*10)/10,tf,sf,ot}}
-
+  while (!st.finished && st.time >= (st.rec.length / 7) * 0.05)
+    st.rec.push(
+      +st.x.toFixed(2),
+      +(groundAt(st.x, st.z) + st.jy).toFixed(2),
+      +st.z.toFixed(2),
+      +st.yaw.toFixed(3),
+      +st.speed.toFixed(2),
+      +st.jy.toFixed(2),
+      +st.vy.toFixed(2),
+    );
+  if (st.finished) {
+    st.gear = Math.min(st.gear, 1);
+  }
+}
+function finish() {
+  const fx = Math.sin(st.yaw) * 0.3,
+    fz = Math.cos(st.yaw) * 0.3;
+  st.rec.push(
+    +(st.x + fx).toFixed(2),
+    +(groundAt(st.x, st.z) + st.jy).toFixed(2),
+    +(st.z + fz).toFixed(2),
+    +st.yaw.toFixed(3),
+    +st.speed.toFixed(2),
+    +st.jy.toFixed(2),
+    +st.vy.toFixed(2),
+  );
+  st.finished = true;
+  st.splits[NF] = st.time + (EV() ? 0 : st.pen);
+  const sc = score(),
+    total = sc.total;
+  snd('win');
+  let isBest = false;
+  if (!best || total < best.total) {
+    isBest = true;
+    best = { total, time: st.time, pen: st.pen, splits: st.splits.slice(), rec: st.rec, dt: 0.05 };
+    try {
+      localStorage.setItem(bestKey(), JSON.stringify(best));
+    } catch (e) {}
+    if (!ghostSrc || ghostSrc.own) ownGhost();
+  }
+  stableRide(EV() ? st.jf === 0 : st.pen === 0, LEN);
+  rpKeep(isBest && !!ghostSrc && !!ghostSrc.own);
+  postRun({ total, time: st.time, pen: EV() ? st.jf : st.pen, rec: st.rec, ev: EV() });
+  toast(isBest ? 'New best!' : 'Finished!', isBest ? '#9ef0a8' : '#fff');
+  setTimeout(() => {
+    if (mode !== 'run' || !st.finished) return;
+    $('#doneTitle').textContent = isBest ? 'New personal best!' : 'Finished!';
+    const ev = EV();
+    $('#doneSub').textContent =
+      COURSE.name +
+      (ev ? ' (eventing)' : '') +
+      ' — ' +
+      (cfg.name || 'Your horse') +
+      (st.pen
+        ? ev
+          ? ' had ' + st.jf + ' jump faults.'
+          : ' picked up ' + st.pen + ' s of penalties.'
+        : ' went clear — every fence clean.');
+    $('#rTime').innerHTML = fmt(st.time) + (ev ? '<small>optimum ' + fmtS(sc.ot) + '</small>' : '');
+    $('#lPen').textContent = ev ? 'Faults' : 'Penalties';
+    $('#rPen').innerHTML = ev
+      ? st.jf +
+        ' + ' +
+        (sc.tf + sc.sf).toFixed(1) +
+        '<small>jumping + ' +
+        (sc.sf > 0 ? 'too fast' : 'time') +
+        '</small>'
+      : '+' + st.pen + ' s';
+    $('#rApples').textContent = st.apples;
+    $('#lTot').textContent = ev ? 'Score' : 'Final';
+    $('#rTot').textContent = fmtTotal(total);
+    $('#rBest').textContent = fmtTotal(best.total);
+    try {
+      anaRender();
+    } catch (e) {
+      console.warn(e);
+      $('#ana').classList.add('hide');
+    }
+    setMode('done');
+  }, 1800);
+}
+function score() {
+  if (!EV()) return { total: st.time + st.pen };
+  const ot = OT(),
+    tf = Math.max(0, st.time - ot) * 0.4,
+    sf = Math.max(0, ot - 15 - st.time) * 0.4;
+  return { total: Math.round((st.jf + tf + sf) * 10) / 10, tf, sf, ot };
+}

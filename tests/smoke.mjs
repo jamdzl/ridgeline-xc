@@ -6,14 +6,28 @@ const URL = process.env.XC_URL || 'http://localhost:8788/';
 const KEY = process.env.CREW_KEY || 'dev-crew-key';
 let failed = 0;
 // poll with evaluate: waitForFunction's polling is blocked by the site's CSP (no eval)
-const waitMode = async (m, ms = 20000) => { for (let t = 0; t < ms; t += 250) { if (await page.evaluate(() => window.__game && __game.mode).catch(() => null) === m) return true; await page.waitForTimeout(250); } return false; };
-const ok = (cond, msg) => { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!cond) failed++; };
+const waitMode = async (m, ms = 20000) => {
+  for (let t = 0; t < ms; t += 250) {
+    if ((await page.evaluate(() => window.__game && __game.mode).catch(() => null)) === m) return true;
+    await page.waitForTimeout(250);
+  }
+  return false;
+};
+const ok = (cond, msg) => {
+  console.log((cond ? 'PASS ' : 'FAIL ') + msg);
+  if (!cond) failed++;
+};
 
-const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME_PATH || undefined,
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+});
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 const errors = [];
 page.on('pageerror', e => errors.push(String(e)));
-page.on('console', m => { if (m.type() === 'error' && !/favicon|Failed to load resource/.test(m.text())) errors.push(m.text()); });
+page.on('console', m => {
+  if (m.type() === 'error' && !/favicon|Failed to load resource/.test(m.text())) errors.push(m.text());
+});
 await page.goto(URL);
 await page.waitForFunction(() => window.__game && __game.mode === 'menu', null, { timeout: 60000 });
 ok(errors.length === 0, 'page loads without errors ' + (errors[0] || ''));
@@ -30,30 +44,55 @@ const AUTOPILOT = `(()=>{const g=__game,st=g.st;g.startRide();for(let i=0;i<1600
   g.ride(.02,Math.max(-1,Math.min(1,a*3)));if(st.finished)break}
   return{finished:st.finished,time:st.time,pen:st.pen,next:st.next,nf:g.NF}})()`;
 const lap = await page.evaluate(AUTOPILOT);
-ok(lap.finished && lap.next === lap.nf, `autopilot finishes the Classic course (${lap.time.toFixed(1)} s, ${lap.pen} s penalties)`);
+ok(
+  lap.finished && lap.next === lap.nf,
+  `autopilot finishes the Classic course (${lap.time.toFixed(1)} s, ${lap.pen} s penalties)`,
+);
 ok(lap.time > 60 && lap.time < 400, 'lap time is plausible');
 
 // replay: the lap was recorded, plays back from the results screen, and photo mode takes a picture
 await waitMode('done', 10000);
 await page.click('#bReplay');
 const rp0 = await page.evaluate(() => ({ mode: __game.mode, dur: __game.RP.dur, x: __game.st.x }));
-await page.evaluate(() => __game.rpSeek(40)); await page.waitForTimeout(600);
+await page.evaluate(() => __game.rpSeek(40));
+await page.waitForTimeout(600);
 const rp1 = await page.evaluate(() => ({ x: __game.st.x, z: __game.st.z, t: __game.st.time }));
-ok(rp0.mode === 'replay' && Math.abs(rp0.dur - lap.time) < 5 && Math.hypot(rp1.x - rp0.x, rp1.z) > 1 && rp1.t > 39, `replay plays the lap back (${rp0.dur.toFixed(1)} s recorded)`);
+ok(
+  rp0.mode === 'replay' && Math.abs(rp0.dur - lap.time) < 5 && Math.hypot(rp1.x - rp0.x, rp1.z) > 1 && rp1.t > 39,
+  `replay plays the lap back (${rp0.dur.toFixed(1)} s recorded)`,
+);
 await page.click('#rpPhoto');
 const shot = await page.evaluate(() => __game.photoSnap());
 ok(shot > 20000, `photo mode takes a picture (${Math.round(shot / 1024)} KB)`);
-await page.click('#bShotClose'); await page.click('#phBack'); await page.click('#rpDone');
-ok(await page.evaluate(() => __game.mode === 'done' && __game.st.finished), 'leaving the replay returns to the results');
-ok(await page.evaluate(() => !document.querySelector('#ana').classList.contains('hide') && document.querySelectorAll('#anaChart path').length >= 1), 'ride analysis chart is drawn on the results');
+await page.click('#bShotClose');
+await page.click('#phBack');
+await page.click('#rpDone');
+ok(
+  await page.evaluate(() => __game.mode === 'done' && __game.st.finished),
+  'leaving the replay returns to the results',
+);
+ok(
+  await page.evaluate(
+    () =>
+      !document.querySelector('#ana').classList.contains('hide') &&
+      document.querySelectorAll('#anaChart path').length >= 1,
+  ),
+  'ride analysis chart is drawn on the results',
+);
 
 // generated courses with banks, ditches, long routes and a water step: the autopilot gets round
-for (const [seed, diff] of [[4821, 'normal'], [3955, 'hard']]) {
+for (const [seed, diff] of [
+  [4821, 'normal'],
+  [3955, 'hard'],
+]) {
   await page.evaluate(([s, d]) => __game.changeCourse({ mode: 'random', seed: s, diff: d }), [seed, diff]);
   await page.waitForTimeout(2500);
   const types = await page.evaluate(() => __game.FENCES.map(f => f.type + (f.opts.length > 1 ? '+alt' : '')).join(','));
   const r = await page.evaluate(AUTOPILOT);
-  ok(r.finished && /bank/.test(types) && /ditch/.test(types) && /\+alt/.test(types) && /step/.test(types), `random ${diff} course ${seed} with banks, ditches, long routes and a water step finishes (${r.time.toFixed(1)} s)`);
+  ok(
+    r.finished && /bank/.test(types) && /ditch/.test(types) && /\+alt/.test(types) && /step/.test(types),
+    `random ${diff} course ${seed} with banks, ditches, long routes and a water step finishes (${r.time.toFixed(1)} s)`,
+  );
 }
 // the rules: long route counts, arrowhead run-out, refusing a bank you don't jump, jumping up onto it
 const SC = `([type,k,back,lat,v,jump])=>{const g=__game,st=g.st;g.startRide();st.count=0;g.setMode('run');
@@ -66,55 +105,112 @@ await page.waitForTimeout(2500);
 const sc = async (...a) => page.evaluate(`(${SC})(${JSON.stringify(a)})`);
 ok((await sc('arrow', 1, 25, 0, 12, true)).passed, 'jumping the long-route option counts');
 ok(/Run-out/.test((await sc('arrow', 0, 25, 2.4, 12, true)).toast), 'missing the narrow arrowhead is a run-out');
-ok((await sc('bank', 0, 20, 0, 8, false)).refused, "riding at a bank without jumping is a refusal");
+ok((await sc('bank', 0, 20, 0, 8, false)).refused, 'riding at a bank without jumping is a refusal');
 ok((await sc('bank', 0, 20, 0, 9, true)).passed, 'jumping up onto a bank clears it');
 ok((await sc('ditch', 0, 20, 0, 10, true)).passed, 'jumping a ditch clears it');
 await page.evaluate(() => __game.changeCourse({ mode: 'classic' }));
 await page.waitForTimeout(2500);
 
-const gen = await page.evaluate(() => { let fails = 0; for (const d of ['easy', 'normal', 'hard']) for (let s = 2000; s < 2040; s++) if (__game.genCourse(s, d).key === 'classic') fails++; return fails; });
+const gen = await page.evaluate(() => {
+  let fails = 0;
+  for (const d of ['easy', 'normal', 'hard'])
+    for (let s = 2000; s < 2040; s++) if (__game.genCourse(s, d).key === 'classic') fails++;
+  return fails;
+});
 ok(gen === 0, 'random courses generate for every difficulty (' + gen + ' fallbacks)');
 
 for (const b of ['quarter', 'mustang', 'arabian', 'friesian', 'icelandic', 'thoroughbred']) {
-  const n = await page.evaluate(br => { __game.setCfg({ breed: br }); __game.rebuildHorse(); return __game.HGEO_count(); }, b);
+  const n = await page.evaluate(br => {
+    __game.setCfg({ breed: br });
+    __game.rebuildHorse();
+    return __game.HGEO_count();
+  }, b);
   ok(n > 10000, `${b} builds (${n} vertices)`);
 }
 ok(errors.length === 0, 'no errors after rebuilding breeds ' + (errors[0] || ''));
 
 // results store
-const api = async (q, post) => page.evaluate(async ([q, post]) => {
-  const r = post ? await fetch('/api', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify(q) }) : await fetch('/api?' + new URLSearchParams(q));
-  return { status: r.status, body: await r.json() };
-}, [q, post]);
+const api = async (q, post) =>
+  page.evaluate(
+    async ([q, post]) => {
+      const r = post
+        ? await fetch('/api', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify(q) })
+        : await fetch('/api?' + new URLSearchParams(q));
+      return { status: r.status, body: await r.json() };
+    },
+    [q, post],
+  );
 ok((await api({ a: 'ping', crew: 'wrong-key' })).status === 403, 'wrong crew key is refused');
 ok((await api({ a: 'ping', crew: KEY })).status === 200, 'right crew key is accepted');
-const run = { a: 'submit', crew: KEY, course: 'smoke-test', id: 'smoke1', token: 'a'.repeat(32), name: 'Smoke', horse: 'Test', time: 100, total: 100, pen: 0, g: 'AAAA' };
+const run = {
+  a: 'submit',
+  crew: KEY,
+  course: 'smoke-test',
+  id: 'smoke1',
+  token: 'a'.repeat(32),
+  name: 'Smoke',
+  horse: 'Test',
+  time: 100,
+  total: 100,
+  pen: 0,
+  g: 'AAAA',
+};
 ok((await api(run, true)).body.ok === true, 'a rider can post a time');
-ok((await api({ ...run, token: 'b'.repeat(32), time: 90, total: 90 }, true)).status === 403, "another device can't overwrite that rider");
+ok(
+  (await api({ ...run, token: 'b'.repeat(32), time: 90, total: 90 }, true)).status === 403,
+  "another device can't overwrite that rider",
+);
 const board = await api({ a: 'board', crew: KEY, course: 'smoke-test' });
 ok(board.body.rows && board.body.rows.length === 1 && board.body.rows[0].total === 100, 'board shows the posted time');
 
 // a real lap posts through the crew backend and its ghost passes the course check
-await page.evaluate(([k]) => { localStorage.setItem('xc-crew', JSON.stringify({ url: location.origin + '/api', key: k, name: 'Smoke' })); localStorage.setItem('xc-horse-cfg', JSON.stringify({ coat: 'bay', rider: 'Autopilot' })); }, [KEY]);
+await page.evaluate(
+  ([k]) => {
+    localStorage.setItem('xc-crew', JSON.stringify({ url: location.origin + '/api', key: k, name: 'Smoke' }));
+    localStorage.setItem('xc-horse-cfg', JSON.stringify({ coat: 'bay', rider: 'Autopilot' }));
+  },
+  [KEY],
+);
 await page.reload();
 await page.waitForFunction(() => window.__game && __game.mode === 'menu', null, { timeout: 60000 });
 await lowGfx();
 await page.evaluate(AUTOPILOT);
-for (let i = 0; i < 60 && !/Posted|faster|Couldn/.test(await page.textContent('#netMsg')); i++) await page.waitForTimeout(1000);
+for (let i = 0; i < 60 && !/Posted|faster|Couldn/.test(await page.textContent('#netMsg')); i++)
+  await page.waitForTimeout(1000);
 const posted = await page.textContent('#netMsg');
 ok(/Posted/.test(posted), 'a finished lap posts to the crew leaderboard (' + posted + ')');
-const ghost = await page.evaluate(async () => { const id = JSON.parse(localStorage.getItem('xc-player')).id; try { return !!(await __game.NET.ghost(id, 'classic')); } catch (e) { return false; } });
-ok(ghost, "the posted ghost passes the course check");
+const ghost = await page.evaluate(async () => {
+  const id = JSON.parse(localStorage.getItem('xc-player')).id;
+  try {
+    return !!(await __game.NET.ghost(id, 'classic'));
+  } catch (e) {
+    return false;
+  }
+});
+ok(ghost, 'the posted ghost passes the course check');
 // stable: add a horse, switch back, and the first horse comes back as it was
 await page.evaluate(() => __game.setMode('menu'));
 const first = await page.evaluate(() => __game.cfg().name);
-await page.click('#bNewHorse'); await waitMode('custom');
-await page.fill('#name', 'Test Pony'); await page.click('#bCustBack'); await page.waitForTimeout(300);
-await page.click('#stable [data-i="0"]'); await page.waitForTimeout(3000);
-const back = await page.evaluate(() => [__game.cfg().name, document.querySelectorAll('#stable .chip:not(.add)').length, document.querySelector('#stable [data-i="1"]').textContent]);
-ok(back[0] === first && back[1] === 2 && back[2] === 'Test Pony', `stable keeps two horses and switches between them (${back.join(', ')})`);
+await page.click('#bNewHorse');
+await waitMode('custom');
+await page.fill('#name', 'Test Pony');
+await page.click('#bCustBack');
+await page.waitForTimeout(300);
+await page.click('#stable [data-i="0"]');
+await page.waitForTimeout(3000);
+const back = await page.evaluate(() => [
+  __game.cfg().name,
+  document.querySelectorAll('#stable .chip:not(.add)').length,
+  document.querySelector('#stable [data-i="1"]').textContent,
+]);
+ok(
+  back[0] === first && back[1] === 2 && back[2] === 'Test Pony',
+  `stable keeps two horses and switches between them (${back.join(', ')})`,
+);
 // conditions are seeded by course, so every rider on a course gets the same weather; Classic stays clear
-const conds = await page.evaluate(() => [condFor({ key: 'classic' }), condFor({ key: 'r1006n' }), condFor({ key: 'r1006n' })].map(c => c.tod + '-' + c.wx));
+const conds = await page.evaluate(() =>
+  [condFor({ key: 'classic' }), condFor({ key: 'r1006n' }), condFor({ key: 'r1006n' })].map(c => c.tod + '-' + c.wx),
+);
 ok(conds[0] === 'midday-clear' && conds[1] === conds[2], `conditions are fixed per course (${conds.join(', ')})`);
 ok(errors.length === 0, 'no errors during the run ' + (errors[0] || ''));
 
