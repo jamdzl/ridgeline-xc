@@ -487,9 +487,11 @@ function SDFs(x, y, z) {
     wn = wNeck(q),
     hq = sstep(-0.42, -0.62, q[2]) * (1 - lw) * sstep(0.95, 1.15, q[1]);
   const td = 1 - sstep(-0.8, -0.9, q[2]) * sstep(1.22, 1.36, q[1]); // the tail dock keeps its own size: breed bulk doesn't swell it
+  // breed bulk: slimming applies to the dock along with the body; only extra bulk (thickening) is kept off it
+  const bo = (SH.bulk - 1) * 0.15 * (1 - lw) * (1 - wn * 0.55) + (SH.hq - 1) * 0.07 * hq;
   const off =
     (SH.legT - 1) * 0.035 * lw +
-    ((SH.bulk - 1) * 0.15 * (1 - lw) * (1 - wn * 0.55) + (SH.hq - 1) * 0.07 * hq) * td +
+    (bo > 0 ? bo * td : bo) +
     ((SH.crest || 1) - 1) * 0.04 * wn * (1 - wHead(q)) +
     (SH.dish ? dishOff(q) * SH.dish : 0) +
     throatOff(q);

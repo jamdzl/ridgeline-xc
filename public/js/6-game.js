@@ -710,6 +710,7 @@ function ride(dt, steerIn) {
   if (st.stam <= 0 && !st.blown) {
     st.blown = true;
     toast('Out of puff!', '#ffcf3f');
+    snd('blown');
   }
   if (st.blown && st.stam > 30) st.blown = false;
   let target = gearV(st.gear) * GOING.v;

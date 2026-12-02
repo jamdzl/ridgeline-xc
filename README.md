@@ -61,6 +61,16 @@ The repository deploys as a Cloudflare **Worker with static assets**: `wrangler.
 
 ## Testing and going live
 
+Three checks run on every push to `main`, and only a build that passes all three goes live:
+
+- **Formatting** (`npm run format:check`): the code is kept in Prettier's standard style; run `npm run format` to fix.
+- **Smoke test** (`tests/smoke.mjs`): the game loads, an autopilot rides full laps on fixed and generated courses, and
+  the results store accepts real riders and refuses impostors.
+- **Horse health** (`tests/horse.mjs`): for every breed, the mesh is left/right symmetric, the horse stands still
+  without jitter, hooves stay planted for a realistic share of each stride without skating at walk, trot and canter,
+  the pose stays valid through a jump, a turn and a refusal, and the tail stays attached at every speed.
+
+
 Every push to `main` runs `tests/smoke.mjs` on GitHub (the game loads, an autopilot rides a full lap,
 random courses generate, all five breeds build, the results store accepts riders and refuses impostors).
 Only if it passes does the workflow move the `live` branch forward — and `live` is what Cloudflare serves

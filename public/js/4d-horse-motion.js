@@ -357,12 +357,23 @@ function animHorse(rig, dt, s, onStep) {
       a3 = L.p3 - load * 0.38 * sstep(3, 15, s.speed);
     } // fetlock sinks under load
     else {
-      const e = q * q * (3 - 2 * q),
+      // the swing leaves the ground still moving back with the stride, reaches forward, and draws back again to meet
+      // the ground at ground speed (a Hermite curve whose end slopes match the planted hoof's speed), lifted
+      // clear the whole way: no skimming or dragging into the next step
+      const m = -Math.min(Ls * ((1 - du) / Math.max(du, 0.05)) * 0.5, 2.2 * Ls),
+        q2 = q * q,
+        q3 = q2 * q,
         reach = Math.sin(Math.PI * q) ** 2 * (L.front ? 0.12 : 0.08) * Ls;
-      fz = L.hz + Ls * (e - 0.5) + reach;
-      lift =
-        Math.sin(Math.PI * Math.min(1, q * 1.12)) ** 1.3 * (L.front ? 0.17 * KN : 0.14) * SS * lf * (1 + 0.5 * g.gal);
-      a3 = L.p3 + Math.sin(Math.PI * Math.min(1, q * 1.15)) * (L.front ? 1.35 : 1.05) * lf;
+      fz =
+        L.hz +
+        (2 * q3 - 3 * q2 + 1) * (-Ls / 2) +
+        (q3 - 2 * q2 + q) * m +
+        (-2 * q3 + 3 * q2) * (Ls / 2) +
+        (q3 - q2) * m +
+        reach;
+      // the hoof is snatched up soon after it leaves the ground (lift peaks early in the swing), then lowered to land
+      lift = Math.sin(Math.PI * Math.pow(q, 0.7)) ** 0.9 * (L.front ? 0.17 * KN : 0.14) * SS * lf * (1 + 0.5 * g.gal);
+      a3 = L.p3 + Math.sin(Math.PI * q) ** 0.8 * (L.front ? 1.35 : 1.05) * lf;
     } // hoof flips up in the swing
     if (i === rl && rw > 0) {
       fz += 0.07 * SS * rw;
@@ -394,12 +405,15 @@ function animHorse(rig, dt, s, onStep) {
     if (L.front && s.speed < 0.5 && !s.air) {
       const D0 = Math.hypot(ly, lz),
         df = (L.l1 + L.l2) * 0.998 - D0;
-      if (df > 0 && df < 0.015) {
-        ly *= (D0 + df) / D0;
-        lz *= (D0 + df) / D0;
+      // take up the shortfall smoothly (all of it up to 1.5 cm, easing off to none by 4 cm): no threshold to flicker across
+      const take = df > 0 ? Math.min(df, 0.015) * (1 - sstep(0.015, 0.04, df)) : 0;
+      if (take > 0) {
+        ly *= (D0 + take) / D0;
+        lz *= (D0 + take) / D0;
       }
     }
-    if (st && !s.air) {
+    // only while moving: a standing horse just locks its legs (and its body stays still)
+    if (st && !s.air && s.speed > 0.6) {
       const sh = Math.hypot(ly, lz) - (L.l1 + L.l2) * 0.995;
       if (sh > 0) rig.need = Math.max(rig.need || 0, (rig.drop || 0) + sh * 1.05);
     }

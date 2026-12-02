@@ -669,7 +669,17 @@ function snd(type, vol = 1) {
     noiseHit(t, 'lowpass', 700, 0.6, 0.45 * vol, 0.6, 0, 0.6, 0.01);
   } // landing in water: a big double splash
   else if (type === 'snort') snort();
-  else if (type === 'whinny') whinny('neigh');
+  else if (type === 'blown') {
+    // out of puff: heavy, labouring breaths (a deep exhale with a groan, a rasping in-breath), then a blowing snort
+    const lo = typeof SH !== 'undefined' ? Math.pow(SH.S ** 3 * (SH.bulk || 1), -0.3) : 1;
+    for (let i = 0; i < 3; i++) {
+      const b = t + i * 0.72;
+      noiseHit(b, 'bandpass', 300 * lo, 0.7, 0.5 * vol, 0.42, 0, 0.3, 0.04);
+      tone(b, 'sine', 92 * lo, 54 * lo, 0.3 * vol, 0.38, 0, 0.25, 0.03);
+      noiseHit(b + 0.46, 'bandpass', 950, 1.1, 0.16 * vol, 0.24, 0, 0.2, 0.06);
+    }
+    setTimeout(() => snort(), 2300);
+  } else if (type === 'whinny') whinny('neigh');
   else if (type === 'nicker') whinny('nicker');
   else if (type === 'plop') {
     tone(t, 'sine', 150, 70, 0.35 * vol, 0.09, 0, 0.2);
