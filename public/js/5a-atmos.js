@@ -567,26 +567,6 @@ function buildLife() {
   }
 }
 
-function cheer() {
-  if (!AC || muted) return;
-  const t = AC.currentTime;
-  for (let i = 0; i < 7; i++) {
-    const f = 500 + Math.random() * 700;
-    noiseHit(t + i * 0.03, 'bandpass', f, 3, 0.12, 0.7 + Math.random() * 0.4, (Math.random() - 0.5) * 1.4, 0.6, 0.08);
-  }
-  for (let i = 0; i < 3; i++)
-    tone(
-      t + 0.05 + i * 0.12,
-      'sawtooth',
-      900 + Math.random() * 500,
-      1300 + Math.random() * 400,
-      0.015,
-      0.25,
-      Math.random() - 0.5,
-      0.5,
-      0.03,
-    );
-}
 function hawkCry(pan) {
   if (!AC || muted) return;
   const t = AC.currentTime;
@@ -832,7 +812,8 @@ function lifeTick(dt, riding) {
       for (const c of crowds)
         if (c.f === cleared) {
           c.people.forEach(p => (p.jump = 0.8 + Math.random() * 0.4));
-          if (Math.hypot(c.x - hx, c.z - hz) < 40) cheer();
+          // (applause only ever comes from a crowd that's there: the spectators at the fence just jumped)
+          if (Math.hypot(c.x - hx, c.z - hz) < 40) snd('applause', st.lastF && st.lastF.perfect ? 1.2 : 0.9);
         }
     lastNext = st.next;
   }

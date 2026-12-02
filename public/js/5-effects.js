@@ -369,6 +369,8 @@ let AC = null,
   MASTER = null,
   VERB = null,
   windG = null,
+  wadeG = null,
+  wadeF = null,
   windF = null,
   nextBird = 0,
   nextSnort = 0;
@@ -414,6 +416,24 @@ function audio() {
     windF.connect(windG);
     windG.connect(MASTER);
     ws.start();
+    // wading: the water churning round the legs, a low rushing slosh that swells with pace while in the water
+    const wd = AC.createBufferSource();
+    wd.buffer = noiseBuf;
+    wd.loop = true;
+    wadeF = AC.createBiquadFilter();
+    wadeF.type = 'bandpass';
+    wadeF.frequency.value = 520;
+    wadeF.Q.value = 0.8;
+    const wl = AC.createBiquadFilter();
+    wl.type = 'lowpass';
+    wl.frequency.value = 1400;
+    wadeG = AC.createGain();
+    wadeG.gain.value = 0;
+    wd.connect(wadeF);
+    wadeF.connect(wl);
+    wl.connect(wadeG);
+    out(wadeG, 0.3);
+    wd.start(0, Math.random() * 1.5);
   } catch (e) {
     AC = null;
   }
@@ -501,11 +521,23 @@ function hoof(surface, I, front) {
     v = I * (0.85 + Math.random() * 0.3) * Math.pow(mw, 0.25),
     pan = (Math.random() - 0.5) * 0.2;
   if (surface === 'water') {
-    // a recorded splash, pitched down for a heavy hoof (the synthesised one is the fallback)
+    // a horse's hoof in water is heavy: a deep plunge and the hollow rising "gloop" of the air it drags under, then
+    // the spray (a recorded splash, pitched well down for a half-tonne animal; synthesised if the recording isn't
+    // there) and the slosh of the water closing back round the leg
+    tone(t, 'sine', 120 * r, 42 * hw, 0.55 * v, 0.13 / hw, pan, 0.25, 0.003);
+    tone(t + 0.02, 'sine', 210 * r, 520 * r, 0.11 * v, 0.07, pan, 0.4, 0.004);
     if (
-      !playSample('splash', { gain: 0.35 + 0.45 * Math.min(1, v), rate: 0.82 * r, pan, vary: 0.08, at: t, wet: 0.35 })
+      !playSample('splash', {
+        gain: 0.28 + 0.3 * Math.min(1, v),
+        rate: 0.66 * r,
+        pan,
+        vary: 0.1,
+        at: t + 0.015,
+        wet: 0.4,
+      })
     )
       waterStep(t, v, r, pan);
+    noiseHit(t + 0.05, 'lowpass', 650 * r, 0.7, 0.13 * v, 0.3, pan, 0.45, 0.03);
     return;
   }
   tone(t, 'sine', (front ? 96 : 84) * r, (front ? 48 : 42) * hw, 0.95 * v, 0.15 / hw, pan, 0.25); // chest-deep thump
@@ -645,6 +677,9 @@ function audioTick(dt, speed, idle, riding) {
   const t = AC.currentTime;
   windG.gain.setTargetAtTime(riding ? 0.007 + sstep(2, 15, speed) * 0.06 : 0, t, riding ? 0.3 : 0.15); // rushing air only while actually riding: silent when paused or after the finish
   windF.frequency.setTargetAtTime(250 + speed * 55, t, 0.3);
+  const wading = riding && typeof st !== 'undefined' && st.inWater;
+  wadeG.gain.setTargetAtTime(wading ? 0.02 + 0.07 * sstep(0.5, 7, speed) : 0, t, wading ? 0.15 : 0.35);
+  wadeF.frequency.setTargetAtTime(420 + speed * 45, t, 0.3);
   if (T > nextBird) {
     nextBird = T + 3 + Math.random() * 7;
     if (!riding || speed < 9) bird();

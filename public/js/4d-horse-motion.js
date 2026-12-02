@@ -5,10 +5,10 @@
 const GT = [
   { v: 0, f: 0, duty: 0.62, A: 0, K: 0, off: [0.25, 0.75, 0, 0.5], bob: 0 },
   { v: 1.8, f: 0.95, duty: 0.62, A: 0.3, K: 0.7, off: [0.25, 0.75, 0, 0.5], bob: 0.012 },
-  { v: 4.5, f: 1.45, duty: 0.5, A: 0.42, K: 1, off: [0, 0.5, 0.5, 0], bob: 0.045 },
+  { v: 4.5, f: 1.45, duty: 0.5, A: 0.42, K: 1, off: [0, 0.5, 0.5, 0], bob: 0.02 },
   // canter and gallop stride rates: ~2.3 strides/s for a galloping Thoroughbred (Witte et al. 2006; Parsons et al.)
-  { v: 8.5, f: 1.95, duty: 0.45, A: 0.58, K: 1.2, off: [0.66, 0.33, 0, 0.33], bob: 0.05 },
-  { v: 15, f: 2.6, duty: 0.4, A: 0.74, K: 1.35, off: [0.6, 0.5, 0, 0.1], bob: 0.045 },
+  { v: 8.5, f: 1.95, duty: 0.45, A: 0.58, K: 1.2, off: [0.66, 0.33, 0, 0.33], bob: 0.025 },
+  { v: 15, f: 2.6, duty: 0.4, A: 0.74, K: 1.35, off: [0.6, 0.5, 0, 0.1], bob: 0.022 },
 ];
 const GT0 = Object.assign({}, GT[0], { gal: 0 });
 // tölt: four-beat lateral (LH, LF, RH, RF evenly spaced), high front action, almost no bounce.
@@ -48,74 +48,137 @@ const MANE_CL = 12,
   _mx = new THREE.Vector3(1, 0, 0),
   _mz = new THREE.Vector3(0, 0, 1),
   _mp = new THREE.Vector3();
-// the mane: each stretch of it is a little spring that lifts and flows back in the moving air, bounces with each stride and flutters in the wind
+// the mane: every lock is its own little pendulum of hair. It hangs where gravity and the moving air put it (lying on
+// the neck at rest, streaming back at speed, blown over by a crosswind), and lags behind the neck's real movement as
+// hair does: flying up as the neck drops into each stride, swinging out on a turn, trailing as the horse speeds up,
+// floating weightless over a fence. Long locks swing slower than short ones, so it never moves as one sheet.
+const _mv = new THREE.Vector3(),
+  _ma = new THREE.Vector3(),
+  _mb = new THREE.Vector4(),
+  _mpq = new THREE.Quaternion(),
+  _mi = new THREE.Matrix4(),
+  SK = [];
 function maneLife(rig, dt, s, T) {
   const M = rig.maneS;
   if (!M || !M.length) return;
+  const idt = 1 / Math.max(dt, 1e-3);
+  // the neck's acceleration, in the horse's own frame (x across, y up, z forward), lightly smoothed
   rig.neck.getWorldPosition(_mp);
-  const y = _mp.y,
-    v = rig.mny != null ? (y - rig.mny) / Math.max(dt, 1e-3) : 0,
-    a = rig.mnv != null ? clamp((v - rig.mnv) / Math.max(dt, 1e-3), -40, 40) : 0;
-  rig.mny = y;
-  rig.mnv = v;
-  const C = rig.mc || (rig.mc = [...Array(MANE_CL)].map(() => ({ l: 0, vl: 0, b: 0, vb: 0 }))),
-    air = sstep(1, 10, s.speed),
-    W = windAt(T),
-    wg = Math.hypot(W[0], W[2]);
-  const steps = Math.max(1, Math.ceil(dt / 0.01)),
-    h = Math.min(dt, 0.05) / steps,
-    // the stride's bounce, smoothed (a gentle sway, not a flap every beat), and whether the horse is in the air over a
-    // fence (the hair goes weightless and floats; on landing it settles back down in one soft fall)
-    sa = (rig.mna = lerp(rig.mna || 0, a, 1 - Math.exp(-dt * 6))),
-    fly = (rig.mair = lerp(rig.mair || 0, s.air ? 1 : 0, 1 - Math.exp(-dt * (s.air ? 5 : 3)))),
-    ry = rig.root.rotation.y,
-    cw = W[0] * Math.cos(ry) - W[2] * Math.sin(ry); // crosswind, across the horse
-  for (let k = 0; k < MANE_CL; k++) {
-    const c = C[k],
-      f = k / (MANE_CL - 1);
-    // lift: the moving air and the wind (gusting along the crest), plus how heavy the hair feels: weightless while
-    // the horse is airborne it floats up, pressed flat on take-off, slapped down on landing (ge, below)
-    // (the ripple runs from the poll back along the crest, as the air flowing past carries it: k is highest at the poll)
-    // (lift turns a lock away from the neck: gravity keeps the hair lying on it, so the air mostly streams it back
-    // (tb) and lifts it only a little)
-    const tl =
-        air * 0.12 +
-        wg * 0.035 +
-        (0.035 * air + 0.03 * wg) * Math.sin(T * (2.6 + 1.6 * air + wg) + k * 0.7) +
-        0.4 * fly * (0.6 + 0.4 * f),
-      // flow: streaming back with the air, and blown over to one side by a crosswind
-      // (a galloping horse's mane streams well back along the neck, its tips trailing towards the withers)
-      tb =
-        air * 1.05 +
-        wg * 0.06 +
-        0.08 * air * Math.sin(T * 2.2 + k * 0.6) +
-        cw * 0.07 * (0.7 + 0.3 * Math.sin(T * 1.6 + k * 0.5));
-    // well-damped springs, nudged gently by the stride's (smoothed) bounce
-    for (let i = 0; i < steps; i++) {
-      c.vl += (26 * (tl - c.l) - 2 * Math.sqrt(26) * 0.42 * c.vl - sa * 0.07 * (0.5 + 0.5 * f)) * h;
-      c.l += c.vl * h;
-      c.vb += (22 * (tb - c.b) - 2 * Math.sqrt(22) * 0.45 * c.vb + sa * 0.02) * h;
-      c.b += c.vb * h;
+  _mi.copy(rig.root.matrixWorld).invert();
+  _mv.copy(_mp).applyMatrix4(_mi);
+  const ac = rig.mac || (rig.mac = [0, 0, 0]);
+  if (rig.mnp && dt > 0) {
+    // (velocities are in the world: turning the root frame each frame would add a false sideways jolt)
+    const vx = (_mp.x - rig.mnp[0]) * idt,
+      vy = (_mp.y - rig.mnp[1]) * idt,
+      vz = (_mp.z - rig.mnp[2]) * idt;
+    if (rig.mnv2) {
+      const ry = rig.root.rotation.y,
+        wx = clamp((vx - rig.mnv2[0]) * idt, -60, 60),
+        wy = clamp((vy - rig.mnv2[1]) * idt, -60, 60),
+        wz = clamp((vz - rig.mnv2[2]) * idt, -60, 60),
+        e = 1 - Math.exp(-dt * 25);
+      ac[0] += (wx * Math.cos(ry) - wz * Math.sin(ry) - ac[0]) * e;
+      ac[1] += (wy - ac[1]) * e;
+      ac[2] += (wx * Math.sin(ry) + wz * Math.cos(ry) - ac[2]) * e;
     }
+    rig.mnv2 = [vx, vy, vz];
   }
-  const fl = 0.012 + 0.03 * air + 0.025 * wg; // each lock also stirs a little on its own (slowly: hair, not paper)
+  rig.mnp = [_mp.x, _mp.y, _mp.z];
+  // the skin's bone transforms this frame (only the bones the mane's skin uses)
+  const sk = rig.mesh && rig.mesh.skeleton;
+  if (sk) {
+    rig.root.updateMatrixWorld(true);
+    const fr = (rig.mfr = (rig.mfr || 0) + 1);
+    for (const m of M)
+      if (m.userData.sw)
+        for (const [bi] of m.userData.sw)
+          if (!SK[bi] || SK[bi].f !== fr) {
+            const e = SK[bi] || (SK[bi] = { m: new THREE.Matrix4(), q: new THREE.Quaternion(), f: -1 });
+            // (the bones were bound with the body at the origin, so this carries a point of the body at rest to where
+            // the skin has taken it in the world)
+            e.m.multiplyMatrices(sk.bones[bi].matrixWorld, sk.boneInverses[bi]);
+            e.q.setFromRotationMatrix(e.m);
+            e.f = fr;
+          }
+  }
+  const air = sstep(1, 10, s.speed),
+    W = windAt(T),
+    wg = Math.hypot(W[0], W[2]),
+    ry = rig.root.rotation.y,
+    cw = W[0] * Math.cos(ry) - W[2] * Math.sin(ry), // crosswind, across the horse
+    // weightless over a fence: gravity lets go and the hair floats; on landing it settles back in one soft fall
+    fly = (rig.mair = lerp(rig.mair || 0, s.air ? 1 : 0, 1 - Math.exp(-dt * (s.air ? 5 : 3)))),
+    gk = 1 - 0.85 * fly,
+    steps = Math.max(1, Math.ceil(dt / 0.008)),
+    h = Math.min(dt, 0.05) / steps;
   for (const m of M) {
-    const c = C[m.userData.c],
-      r = m.userData.r,
-      j = 0.75 + 0.5 * r,
-      e = fl * Math.sin(T * (3.5 + 2.5 * r) + r * 40),
-      // the hair stays rooted on the crest: the lock bends (more and more towards its tip) rather than swinging up
-      // from its root, and the short, heavy locks up by the poll lift least
-      pf = 1 - 0.7 * sstep(0.6, 1, m.userData.c / (MANE_CL - 1)),
-      // (at rest each lock curls in a little towards its tip, following the round of the neck, so it lies on it
-      // rather than standing off it in a straight line)
-      lift = clamp((c.l * 0.7 * j + e) * pf - 0.3 * (1 - 0.6 * air), -0.4, 0.6),
-      flow = -(c.b * j + e * 0.5) * m.userData.wf;
-    m.quaternion
-      .copy(m.userData.q0)
-      .multiply(_mq.setFromAxisAngle(_mx, -lift * 0.12))
-      .multiply(_mq.setFromAxisAngle(_mz, flow * 0.15));
-    if (m.userData.bend) m.userData.bend.set(-lift, flow * 0.9);
+    const u = m.userData,
+      st =
+        u.st ||
+        (u.st = { l: 0, vl: 0, b: 0, vb: 0, sx: Math.sign(new THREE.Vector3(0, -1, 0).applyQuaternion(u.q0).x) || 1 }),
+      r = u.r,
+      f = u.c / (MANE_CL - 1), // 0 at the withers .. 1 at the poll
+      // a lock's natural swing: a pendulum, slower the longer it is (~0.9-1.2 Hz), well damped by the air
+      len = Math.max(0.05, m.scale.y),
+      w0 = Math.sqrt(9.8 / len) * (0.9 + 0.2 * r),
+      k = w0 * w0,
+      c = 2 * w0 * 0.45,
+      // where it hangs: lying on the neck (curled in a touch) when still; lifted only a little by the air (gravity
+      // holds it down) and streamed back along the crest by it; turbulence in the wind stirs each lock on its own
+      tl =
+        -(0.3 + 0.35 * sstep(0.8, 1, f)) * gk * (1 - 0.6 * air) +
+        air * 0.1 +
+        wg * 0.03 +
+        0.45 * fly * (0.6 + 0.4 * f) +
+        (0.02 + 0.03 * air + 0.02 * wg) * Math.sin(T * (2.3 + 1.7 * r) + r * 40 + f * 3),
+      tb = air * 1.05 + wg * 0.06 + cw * 0.08 + 0.05 * (air + wg * 0.3) * Math.sin(T * (1.7 + r) + r * 20 + f * 2),
+      // inertia: the neck accelerating one way flings the hair the other (relative to the neck), in proportion to
+      // how heavy it feels (lighter in the air)
+      fl = (-ac[1] * 0.035 * gk - st.sx * ac[0] * 0.03) * (0.6 + 0.4 * r),
+      fb = ac[2] * 0.03 + 0.01 * ac[1] * (r - 0.5);
+    for (let i = 0; i < steps; i++) {
+      st.vl += (k * (tl - st.l) - c * st.vl + k * fl) * h;
+      st.l += st.vl * h;
+      st.vb += (k * (tb - st.b) - c * st.vb + k * fb) * h;
+      st.b += st.vb * h;
+    }
+    st.l = clamp(st.l, -0.45, 0.8);
+    st.b = clamp(st.b, -0.6, 1.5);
+    // the hair stays rooted on the crest: the lock bends (more and more towards its tip) rather than swinging from
+    // its root, and the short, heavy locks up by the poll lift least
+    const pf = 1 - 0.85 * sstep(0.6, 1, f),
+      lift = st.l < 0 ? st.l : st.l * pf,
+      flow = -st.b * u.wf * sstep(0.35, 0.85, u.al == null ? 1 : u.al) * (1 - 0.6 * sstep(0.75, 1, f));
+    if (u.sw && sk) {
+      // rooted on the skin: where the skin under the root has moved to, and how it has turned (the same blend of bones)
+      _mv.set(0, 0, 0);
+      _mb.set(0, 0, 0, 0);
+      for (const [bi, w] of u.sw) {
+        _mv.addScaledVector(_ma.copy(u.pr).applyMatrix4(SK[bi].m), w);
+        const q = SK[bi].q,
+          // (q and -q are the same turn: keep them all on one side before averaging, or they cancel)
+          sg = _mb.x * q.x + _mb.y * q.y + _mb.z * q.z + _mb.w * q.w < 0 ? -w : w;
+        _mb.x += q.x * sg;
+        _mb.y += q.y * sg;
+        _mb.z += q.z * sg;
+        _mb.w += q.w * sg;
+      }
+      m.parent.worldToLocal(m.position.copy(_mv));
+      m.parent.getWorldQuaternion(_mpq).invert();
+      m.quaternion
+        .set(_mb.x, _mb.y, _mb.z, _mb.w)
+        .normalize()
+        .premultiply(_mpq)
+        .multiply(u.q0)
+        .multiply(_mq.setFromAxisAngle(_mx, -lift * 0.12))
+        .multiply(_mq.setFromAxisAngle(_mz, flow * 0.15));
+    } else
+      m.quaternion
+        .copy(u.q0)
+        .multiply(_mq.setFromAxisAngle(_mx, -lift * 0.12))
+        .multiply(_mq.setFromAxisAngle(_mz, flow * 0.15));
+    if (u.bend) u.bend.set(-lift, flow * 0.9);
   }
 }
 const DOCK = 4,
@@ -171,9 +234,15 @@ function tailHair(rig, dt, T) {
   R[0] = pin.x;
   R[1] = pin.y;
   R[2] = pin.z;
-  let hx = -PV[0],
+  // (from the horse's smoothed travel through the air, not the dock's every sway: a rest shape that swung with each
+  // step of the hips set the hair circling)
+  const VS = C.vs || (C.vs = [PV[0], 0, PV[2]]),
+    ev = 1 - Math.exp(-dt * 1.5);
+  VS[0] += (PV[0] - VS[0]) * ev;
+  VS[2] += (PV[2] - VS[2]) * ev;
+  let hx = -VS[0],
     hy = -9.8,
-    hz = -PV[2];
+    hz = -VS[2];
   {
     const l = Math.hypot(hx, hy, hz);
     hx /= l;
@@ -501,7 +570,13 @@ function animHorse(rig, dt, s, onStep) {
     // (deeper when leaning into a turn: the outside legs, leaning with the body, need the body lower to reach)
     const nd = s.air
       ? 0
-      : Math.min((0.09 + 0.08 * cg + 0.3 * Math.abs(Math.sin(s.roll || 0))) * (rig.S || 1), rig.need || 0);
+      : Math.min(
+          (0.09 +
+            (0.02 + 0.06 * sstep(0.04, 0.15, Math.abs(s.roll || 0))) * cg +
+            0.3 * Math.abs(Math.sin(s.roll || 0))) *
+            (rig.S || 1),
+          rig.need || 0,
+        );
     // sink smoothly (over ~50 ms) rather than snapping down in a frame, and rise back more slowly still
     const d0 = rig.drop || 0;
     rig.drop = Math.max(nd, d0 * Math.exp(-dt * 5));
@@ -514,7 +589,18 @@ function animHorse(rig, dt, s, onStep) {
   rig.need = 0;
   rig.over = 0;
   rig.body.rotation.x = pitch;
-  rig.body.position.y = rig.by + bob - (s.speed > 0 ? 0.02 : 0) - rig.drop + (rig.up || 0);
+  // the settling (down to meet a hoof, up off a folded leg) is eased through a well-damped spring, so the body moves
+  // smoothly rather than in jolts that would shake the camera and set the tail swinging (the legs take up the lag)
+  {
+    // (leaning into a turn, the inside legs fold under the body: they don't hold it up off the outside ones)
+    const T2 = (rig.up || 0) * (1 - sstep(0.04, 0.15, Math.abs(s.roll || 0))) - rig.drop,
+      w = 20,
+      h = Math.min(dt, 0.05);
+    rig.cv = (rig.cv || 0) + (w * w * (T2 - (rig.cy || 0)) - 2 * w * (rig.cv || 0)) * h;
+    rig.cy = (rig.cy || 0) + rig.cv * h;
+    if (s.air || s.speed < 0.3) (rig.cy = T2), (rig.cv = 0);
+  }
+  rig.body.position.y = rig.by + bob - (s.speed > 0 ? 0.02 : 0) + rig.cy;
   rig.body.position.x = rig.sw;
   rig.camBob = s.air ? 0 : bob;
   rig.camPitch = s.air ? 0 : rig.ps * 0.7;
@@ -589,7 +675,7 @@ function animHorse(rig, dt, s, onStep) {
     L.lastP = p;
     // each front hoof landing nods the head: a push spread over ~80 ms (not an instant jolt), so the nod is smooth
     if (strike && L.front && s.speed > 3 && !s.air) rig.nf = (rig.nf || 0) + (0.4 + 0.6 * cg + 0.2 * g.gal) * 12;
-    if (strike && !L.front && s.speed > 6 && !s.air) rig.tkick = (rig.tkick || 0) + 0.15 + 0.25 * g.gal; // front hooves landing nod the head
+    if (strike && !L.front && s.speed > 6 && !s.air) rig.tkick = (rig.tkick || 0) + 0.07 + 0.12 * g.gal; // front hooves landing nod the head
     // in a turn each hoof travels its own arc: the outside legs cover more ground than the inside ones, so their
     // strides are longer (and a planted hoof still moves back exactly as fast as its own patch of ground)
     const xi = L.J[0][0] + rig.lat[i],

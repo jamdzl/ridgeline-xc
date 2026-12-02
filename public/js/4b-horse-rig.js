@@ -299,6 +299,9 @@ function buildHorse(ghost) {
     if (!ghost) {
       s.userData.q0 = s.quaternion.clone();
       s.userData.wf = Math.sign(new V3(1, 0, 0).applyQuaternion(s.quaternion).z) || 1;
+      // how well the lock's bend lines up with the crest: up by the poll, where the neck curves, a lock's sideways
+      // bend points out across the neck instead of back along it, so those stream back less
+      s.userData.al = Math.abs(new V3(1, 0, 0).applyQuaternion(s.quaternion).z);
       s.userData.c = Math.min(MANE_CL - 1, Math.floor((i / MANE.length) * MANE_CL));
       s.userData.r = hash3(i, 8, 8);
       maneS.push(s);
@@ -388,6 +391,39 @@ function buildHorse(ghost) {
     });
   mesh.updateMatrixWorld(true);
   mesh.bind(new THREE.Skeleton(R.bones));
+  // each mane lock rides the skin it grows from: it takes the skin weights of the nearest point of the body (blended
+  // across the neck's bones and the head, as the skin is), so as the neck bends and the head flexes the lock stays
+  // rooted on it instead of standing off a patch of skin that has moved (see maneLife)
+  if (!ghost && maneS.length) {
+    const P = HGEO.attributes.position,
+      SI = HGEO.attributes.skinIndex,
+      SW = HGEO.attributes.skinWeight,
+      n = P.count;
+    maneS.forEach((s, k) => {
+      const p = MANE[k].p;
+      let bi = 0,
+        bd = 1e9;
+      for (let i = 0; i < n; i++) {
+        const dx = P.getX(i) - p[0],
+          dy = P.getY(i) - p[1],
+          dz = P.getZ(i) - p[2],
+          d = dx * dx + dy * dy + dz * dz;
+        if (d < bd) (bd = d), (bi = i);
+      }
+      // (only the body, neck and head: skin at the withers also moves a little with the shoulder blades, and a lock
+      // that followed them would swing with every stride)
+      const sw = [];
+      let tw = 0;
+      for (let j = 0; j < 4; j++) {
+        const w = SW.getComponent(bi, j),
+          b = SI.getComponent(bi, j);
+        if (w > 0.01 && [0, 1, 2, 25, 26].includes(b)) sw.push([b, w]), (tw += w);
+      }
+      sw.forEach(e => (e[1] /= tw || 1));
+      s.userData.sw = sw.length ? sw : null;
+      s.userData.pr = s.getWorldPosition(new V3()); // root, at rest, in the body's own space
+    });
+  }
   const root = new THREE.Group();
   root.add(mesh);
   return {

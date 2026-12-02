@@ -943,13 +943,12 @@ function ride(dt, steerIn) {
         const req = o.need + (st.tk && st.tk.o === o ? st.tk.extra : 0),
           clean = o.type === 'bank' || o.need <= 0 || st.jy >= req,
           vd = fenceVerdict(o, clean, f.label);
-        st.lastF = { type: o.type, t: st.time };
+        st.lastF = { type: o.type, t: st.time, perfect: !!vd.perfect };
         if (o.need > 0) {
           // a perfect jump is straight, balanced, at the right pace and from a good take-off spot
           if (vd.perfect) {
             toast('Perfect!', '#9ef0a8');
             snd('go', 0.5);
-            if (Math.random() < 0.55) snd('applause');
           } else if (clean) {
             toast((o.alt ? 'Clear — long route' : 'Clear') + (vd.note ? ' · ' + vd.note : '!'), '#9ef0a8');
             snd('go', 0.5);
