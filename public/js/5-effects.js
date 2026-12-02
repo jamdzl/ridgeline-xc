@@ -540,7 +540,8 @@ function whinny(kind) {
   if (!AC || muted) return;
   const t = AC.currentTime + 0.02,
     mw = typeof SH !== 'undefined' ? SH.S ** 3 * (SH.bulk || 1) : 1,
-    p = Math.pow(mw, -0.3) * (0.92 + Math.random() * 0.16);
+    // (the neigh sits about five semitones below a pony's: a big horse's voice; its resonances drop with it)
+    p = Math.pow(mw, -0.3) * (0.92 + Math.random() * 0.16) * (kind !== 'nicker' ? 0.76 : 1);
   const neigh = kind !== 'nicker',
     dur = neigh ? 1.1 + Math.random() * 0.5 : 0.55,
     N = 64,

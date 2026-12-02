@@ -402,7 +402,7 @@ function defineAnatomy(B) {
         head: [0, 2.1, 1.0],
         ear0: [0.06, 2.13, 1.03],
         ear1: [-0.06, 2.13, 1.03],
-        tail: [0, 1.55, -0.85],
+        tail: [0, 1.5, -0.86], // the dock's root, on its own axis (so lifting the tail turns the dock in place)
       }
     : {
         body: [0, 1.2, 0],

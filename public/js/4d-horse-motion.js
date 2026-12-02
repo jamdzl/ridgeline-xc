@@ -314,6 +314,11 @@ function foreFlex(L) {
   L.hip.rotation.x = wrap(fr - ha);
   L.knee.rotation.x = wrap(th + kn - fr);
 }
+// how far a horse leans into a turn: the angle that balances the turn (tan = speed x turn rate / g), up to about 29°
+const LEAN_MAX = 0.5;
+function leanFor(v, om) {
+  return -clamp(Math.atan2(v * (om || 0), 9.8), -LEAN_MAX, LEAN_MAX);
+}
 function animHorse(rig, dt, s, onStep) {
   // s:{speed,air,vy,v0,time,rear,stumble,idle,steer}
   const g = gp(s.speed, rig.B && rig.B.gt === 'iceland' ? GT_ICE : GT),
@@ -536,10 +541,14 @@ function animHorse(rig, dt, s, onStep) {
         cross = !st && !inside ? Math.sign(om) * Math.sin(Math.PI * q) * 0.07 * SS * ta : 0;
       rig.lat[i] = lerp(rig.lat[i], (drift + brace + cross) * (1 - blE), 1 - Math.exp(-dt * 25));
     }
-    const hx = L.J[0][0] + rig.lat[i],
+    // the sole sits along the (sideways-tilted) leg below the fetlock, so a leg angled in under a leaning body puts
+    // its hoof a little further in, where the tilted ground is higher: find the ground under the sole itself
+    const abP = L.abP || 0,
+      pv = L.l3 * Math.cos(a3),
+      hx = L.J[0][0] + rig.lat[i] + pv * Math.sin(abP),
       fy = (s.gnd ? (s.gnd(hx, fz) - hx * sR) / cR : 0) + lift;
     // fetlock target in the root frame, then into the hip's frame (through the body's bob and pitch)
-    const Ty = fy + L.l3 * Math.cos(a3),
+    const Ty = fy + pv * Math.cos(abP),
       Tz = fz + L.l3 * Math.sin(a3),
       qy = Ty - byy,
       qz = Tz - bzz;
@@ -560,6 +569,7 @@ function animHorse(rig, dt, s, onStep) {
     const lx = rig.lat[i] - rig.body.position.x,
       dep = Math.max(0.3, -ly) + L.abH,
       ab = Math.atan2(lx, dep);
+    L.abP = ab;
     ly = -(Math.hypot(lx, dep) - L.abH);
     // a standing horse locks its forelegs: small shortfalls are taken up by the hoof settling, not by bending the knee
     if (L.front && s.speed < 0.5 && !s.air) {
@@ -686,7 +696,10 @@ function animHorse(rig, dt, s, onStep) {
   // tail: a chain of damped springs. Each segment chases its resting carriage (higher with speed, lifted for
   // droppings, swishing at a halt) while turns fling it outward, take-off whips it down then up, and every
   // hind-hoof strike at the canter/gallop bounces it.
-  rig.tail[0].rotation.x = sstep(0, 13, s.speed) * 0.75 + air * 0.25 + (s.lift || 0) * 0.9;
+  // the dock (skinned to the body) lifts only part of the way; the rest of the carriage is in the hair chain below
+  // it, so the skin at the tail root never balloons out into a knob
+  const tLift = sstep(0, 13, s.speed) * 0.75 + air * 0.25 + (s.lift || 0) * 0.9;
+  rig.tail[0].rotation.x = tLift * 0.35;
   {
     const n = rig.tail.length,
       TP = rig.tp || (rig.tp = rig.tail.map(() => ({ x: 0, z: 0, vx: 0, vz: 0 })));
@@ -712,7 +725,7 @@ function animHorse(rig, dt, s, onStep) {
         const dk = 2 / (DOCK - 1),
           tx =
             (i === 1
-              ? 0.42 + ((rig.B && rig.B.tailHigh) || 0) + (s.lift || 0) * 0.5
+              ? 0.42 + ((rig.B && rig.B.tailHigh) || 0) + (s.lift || 0) * 0.5 + tLift * 0.65
               : (0.025 - (s.lift || 0) * 0.06) * dk) +
             sstep(2, 14, s.speed) * (i === 1 ? 0.4 : 0.11 * dk) +
             air * 0.06 * (i === 1 ? 1 : dk);

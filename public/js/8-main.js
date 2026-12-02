@@ -208,7 +208,7 @@ function frame(now) {
   const hf = H(st.x + fw.x * 1.1, st.z + fw.z * 1.1),
     hb = H(st.x - fw.x * 1.1, st.z - fw.z * 1.1);
   {
-    const want = -clamp(Math.atan2(st.speed * (st.omega || 0), 9.8) * 0.8, -0.3, 0.3);
+    const want = leanFor(st.speed, st.omega);
     st.roll = lerp(
       st.roll || 0,
       mode === 'run' || mode === 'done' || mode === 'replay' || mode === 'photo' ? want : 0,
@@ -294,11 +294,7 @@ function frame(now) {
     ghost.root.visible = !!g;
     if (g) {
       ghost.root.position.set(g.x, g.y, g.z);
-      ghost.roll = lerp(
-        ghost.roll || 0,
-        -clamp(Math.atan2(g.speed * g.omega, 9.8) * 0.8, -0.3, 0.3),
-        1 - Math.exp(-adt * 6),
-      );
+      ghost.roll = lerp(ghost.roll || 0, leanFor(g.speed, g.omega), 1 - Math.exp(-adt * 6));
       ghost.root.rotation.set(0, g.yaw, ghost.roll, 'YXZ');
       if (!frozen)
         animHorse(ghost, adt, {

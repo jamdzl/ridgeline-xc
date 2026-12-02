@@ -40,7 +40,7 @@ await page.evaluate(() => {
         yaw = h.root.rotation.y;
       // turning: the body yaws and leans into the turn as it does in the game
       const om = opt.omega || 0,
-        roll = om ? -Math.max(-0.3, Math.min(0.3, Math.atan2(speed * om, 9.8) * 0.8)) : 0;
+        roll = leanFor(speed, om);
       h.root.rotation.set(0, yaw, roll, 'YXZ');
       for (let k = 0; k < steps; k++) {
         const y = h.root.rotation.y;
