@@ -67,8 +67,10 @@ await page.evaluate(() => {
       }
     },
     finite(h) {
-      const v = [h.body.position.y, h.body.rotation.x, h.loin.rotation.x, h.neck.rotation.x];
-      h.legs.forEach(L => v.push(L.hip.rotation.x, L.hip.rotation.z, L.knee.rotation.x, L.fet.rotation.x));
+      const v = [h.body.position.y, h.body.rotation.x, h.loin.rotation.x, ...h.necks.map(n => n.rotation.x)];
+      h.legs.forEach(L =>
+        v.push(L.hip.rotation.x, L.ab.rotation.z, L.knee.rotation.x, L.fet.rotation.x, (L.scap || L.stifle).rotation.x),
+      );
       h.tail.forEach(t => v.push(t.quaternion.x, t.quaternion.w));
       return v.every(Number.isFinite);
     },

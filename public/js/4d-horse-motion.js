@@ -623,13 +623,27 @@ function animHorse(rig, dt, s, onStep) {
     (s.idle ? Math.sin(T * 0.6) * 0.05 + 0.04 : 0) -
     rr * 0.3 -
     sk * 0.32;
-  rig.neck.rotation.x = nk;
+  // the neck bends as an S, not a hinge: the base carries most of each nod and the middle and upper neck follow a
+  // moment later (a wave running up to the poll). Over a fence the base drops and the poll opens as the neck reaches
+  // forward; at the gallop the poll opens a little too. Turning and looking round curve all three together.
+  const N = rig.necks || [rig.neck],
+    yt = s.idle ? Math.sin(T * 0.23) * 0.12 : (s.steer || 0) * 0.16 * (0.4 + 0.6 * Math.min(1, s.speed / 8));
+  rig.ny = lerp(rig.ny || 0, yt, 1 - Math.exp(-dt * 6));
+  if (N.length === 3) {
+    rig.nk1 = lerp(rig.nk1 == null ? nk : rig.nk1, nk, 1 - Math.exp(-dt * 16));
+    rig.nk2 = lerp(rig.nk2 == null ? nk : rig.nk2, rig.nk1, 1 - Math.exp(-dt * 12));
+    const reach = air * (1 - Math.abs(k)) + 0.4 * g.gal;
+    N[0].rotation.x = 0.55 * nk + 0.07 * reach;
+    N[1].rotation.x = 0.3 * rig.nk1;
+    N[2].rotation.x = 0.15 * rig.nk2 - 0.07 * reach;
+    N[0].rotation.y = 0.4 * rig.ny;
+    N[1].rotation.y = 0.35 * rig.ny;
+    N[2].rotation.y = 0.25 * rig.ny;
+  } else {
+    rig.neck.rotation.x = nk;
+    rig.neck.rotation.y = rig.ny;
+  }
   rig.head.rotation.x = -nk * 0.45 + (s.idle ? Math.sin(T * 0.9 + 1) * 0.05 : 0) + 0.05 * g.gal;
-  rig.neck.rotation.y = lerp(
-    rig.neck.rotation.y,
-    s.idle ? Math.sin(T * 0.23) * 0.12 : (s.steer || 0) * 0.16 * (0.4 + 0.6 * Math.min(1, s.speed / 8)),
-    1 - Math.exp(-dt * 6),
-  );
   // tail: a chain of damped springs. Each segment chases its resting carriage (higher with speed, lifted for
   // droppings, swishing at a halt) while turns fling it outward, take-off whips it down then up, and every
   // hind-hoof strike at the canter/gallop bounces it.

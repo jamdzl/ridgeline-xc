@@ -13,8 +13,11 @@ function makeBones() {
   // the loin: hindquarters, hind legs and tail hang from it, so the back can round and lengthen through the stride
   const body = mk(BW.body),
     loin = mk(BW.loin, body),
+    // the neck: three bones (base, middle, upper) so it bends as an S, not a hinge
     neck = mk(BW.neck, body),
-    head = mk(BW.head, neck),
+    neck1 = mk(BW.neck1, neck),
+    neck2 = mk(BW.neck2, neck1),
+    head = mk(BW.head, neck2),
     e0 = mk(BW.ear0, head),
     e1 = mk(BW.ear1, head),
     tail = mk(BW.tail, loin);
@@ -77,7 +80,8 @@ function makeBones() {
   bones.push(loin); // bone 18
   bones.push(...stifles); // bones 19, 20: the hind stifles
   bones.push(...scaps, ...hums); // bones 21, 22: shoulder blades; 23, 24: upper arms
-  return { body, loin, neck, head, ears: [e0, e1], tail, bones, legs };
+  bones.push(neck1, neck2); // bones 25, 26: middle and upper neck
+  return { body, loin, neck, necks: [neck, neck1, neck2], head, ears: [e0, e1], tail, bones, legs };
 }
 // The hind leg's reciprocal apparatus: tendons tie the stifle and hock together so they always flex as one (a horse
 // can't bend one without the other), keeping the cannon parallel to the thigh bone. The stifle is the true knee: as it
@@ -85,6 +89,23 @@ function makeBones() {
 // flex, c. For a flex c the
 // leg from hip to fetlock is a fixed shape; this tabulates its length and direction, so the leg solver can find the
 // flex that reaches a target and then aim the whole leg at it from the hip.
+// the neck bone a point (e.g. a lock of mane) rides on: the segment it lies beside, base to poll
+function neckBoneAt(R, p) {
+  const N = R.necks,
+    pts = [...N, R.head].map(b => b.userData.w);
+  let best = 0,
+    bd = 1e9;
+  for (let k = 0; k < 3; k++) {
+    const a = pts[k],
+      b = pts[k + 1],
+      vy = b[1] - a[1],
+      vz = b[2] - a[2],
+      t = clamp(((p[1] - a[1]) * vy + (p[2] - a[2]) * vz) / (vy * vy + vz * vz), 0, 1),
+      d = Math.hypot(p[1] - a[1] - vy * t, p[2] - a[2] - vz * t);
+    if (d < bd) (bd = d), (best = k);
+  }
+  return N[best];
+}
 const RECIP = 1.0; // hock bend per unit of stifle bend
 function reciprocal(J) {
   const rot = (y, z, a) => [y * Math.cos(a) - z * Math.sin(a), y * Math.sin(a) + z * Math.cos(a)],
@@ -242,7 +263,7 @@ function buildHorse(ghost) {
     s.scale.set(m.w * 0.075 * S, m.len, 1);
     s.quaternion.copy(m.q);
     s.rotateX((hash3((m.p[2] * 999) | 0, 1, 1) - 0.5) * 0.12);
-    at(m.head ? R.head : R.neck, s, m.p);
+    at(m.head ? R.head : neckBoneAt(R, m.p), s, m.p);
     if (!ghost) {
       s.userData.q0 = s.quaternion.clone();
       s.userData.wf = Math.sign(new V3(1, 0, 0).applyQuaternion(s.quaternion).z) || 1;
@@ -344,6 +365,7 @@ function buildHorse(ghost) {
     loin: R.loin,
     by: R.body.position.y,
     neck: R.neck,
+    necks: R.necks,
     head: R.head,
     ears: R.ears,
     legs: R.legs,

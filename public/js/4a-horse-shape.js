@@ -415,6 +415,9 @@ function defineAnatomy(B) {
   BW = {
     body: W_(BW0.body, 'b'),
     neck: W_(BW0.neck, 'n'),
+    // the neck's middle and upper joints, along the sculpt's neck axis (41% and 72% of the way from base to poll)
+    neck1: W_(neckAxis(0.41), 'n'),
+    neck2: W_(neckAxis(0.72), 'n'),
     head: W_(BW0.head, 'h'),
     ear0: W_(BW0.ear0, 'h'),
     ear1: W_(BW0.ear1, 'h'),
@@ -422,6 +425,17 @@ function defineAnatomy(B) {
     loin: W_([0, 1.42, -0.36], 'b'),
   };
   LEGJ = LEGJ0.map(J => J.map(p => Wp(p, 'b')));
+}
+// a point a fraction t along the neck's axis (base to poll), in base horse space
+function neckAxis(t) {
+  return [0, KA.nk0[0] + KA.nkD[0] * KA.nkL * t, KA.nk0[1] + KA.nkD[1] * KA.nkL * t];
+}
+// how the neck's skin shares between its three bones (base 1, middle 25, upper 26) at a fraction t along it
+const NECK_T = [0.09, 0.41, 0.72];
+function neckShare(t) {
+  const a = sstep(NECK_T[0], NECK_T[1], t),
+    b = sstep(NECK_T[1], NECK_T[2], t);
+  return [1 - a, a * (1 - b), a * b];
 }
 const LEGJ0 = [0, 1, 2, 3].map(i => {
   const s = i % 2 ? -1 : 1;
@@ -561,9 +575,12 @@ function skinW(x, y, z, tag) {
   } else if (p === 'neck') {
     const t = clamp(((y - KA.nk0[0]) * KA.nkD[0] + (z - KA.nk0[1]) * KA.nkD[1]) / KA.nkL, 0, 1),
       wN = sstep(0, 0.35, t),
-      wH = sstep(0.82, 1.05, t) * 0.7;
+      wH = sstep(0.82, 1.05, t) * 0.7,
+      sh = neckShare(t);
     add(0, 1 - wN);
-    add(1, wN * (1 - wH));
+    add(1, wN * (1 - wH) * sh[0]);
+    add(25, wN * (1 - wH) * sh[1]);
+    add(26, wN * (1 - wH) * sh[2]);
     add(2, wN * wH);
   } else if (p === 'tail') {
     const w = SCULPT ? sstep(-0.86, -0.94, z) : sstep(-0.76, -0.84, z);
