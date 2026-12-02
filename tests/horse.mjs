@@ -37,12 +37,16 @@ await page.evaluate(() => {
     // step the horse forward at a speed, calling look(h, k) after each step past the warm-up
     ride(speed, steps, look, opt = {}) {
       const h = __game.horseRig,
-        yaw = h.root.rotation.y,
-        dx = Math.sin(yaw),
-        dz = Math.cos(yaw);
+        yaw = h.root.rotation.y;
+      // turning: the body yaws and leans into the turn as it does in the game
+      const om = opt.omega || 0,
+        roll = om ? -Math.max(-0.3, Math.min(0.3, Math.atan2(speed * om, 9.8) * 0.8)) : 0;
+      h.root.rotation.set(0, yaw, roll, 'YXZ');
       for (let k = 0; k < steps; k++) {
-        h.root.position.x += dx * speed * 0.016;
-        h.root.position.z += dz * speed * 0.016;
+        const y = h.root.rotation.y;
+        h.root.position.x += Math.sin(y) * speed * 0.016;
+        h.root.position.z += Math.cos(y) * speed * 0.016;
+        h.root.rotation.y += om * 0.016;
         h.root.updateMatrixWorld(true);
         animHorse(h, 0.016, {
           speed,
@@ -53,7 +57,8 @@ await page.evaluate(() => {
           rear: 0,
           stumble: 0,
           steer: 0,
-          omega: opt.omega || 0,
+          omega: om,
+          roll,
           idle: speed < 0.3,
           gnd: () => 0,
           ...(opt.s ? opt.s(k) : {}),
@@ -159,6 +164,64 @@ for (const breed of BREEDS) {
       };
     }
 
+    // turning at walk and canter: every hoof still meets the ground (none sink in, none hover), the outside legs take
+    // longer strides than the inside ones, and the inside hind stays nearly upright under the leaning body
+    out.turns = {};
+    for (const [name, v, om] of [
+      ['walk', 1.8, 1.0],
+      ['canter', 8.5, 0.8],
+    ]) {
+      const sole = L => L.fet.localToWorld(new THREE.Vector3(0, 0.005 - L.J[2][1], L.hz - L.J[2][2])),
+        hip = new THREE.Vector3(),
+        lo = [9, 9, 9, 9],
+        planted = [0, 0, 0, 0],
+        land = [[], [], [], []],
+        on = [false, false, false, false];
+      let n = 0,
+        tilt = 0,
+        tn = 0;
+      H.ride(
+        v,
+        600,
+        h2 => {
+          n++;
+          h2.legs.forEach((L, i) => {
+            const p = sole(L),
+              y = p.y - h2.root.position.y;
+            lo[i] = Math.min(lo[i], y);
+            if (y < 0.012) {
+              planted[i]++;
+              if (!on[i]) land[i].push(p);
+              on[i] = true;
+              if (i === 2) {
+                L.hip.getWorldPosition(hip);
+                const ry = h2.root.rotation.y;
+                tilt += Math.abs(
+                  Math.asin(((p.x - hip.x) * Math.cos(ry) - (p.z - hip.z) * Math.sin(ry)) / hip.distanceTo(p)),
+                );
+                tn++;
+              }
+            } else on[i] = false;
+          });
+        },
+        { omega: om },
+      );
+      const stride = a => {
+        const d = [];
+        for (let k = 1; k < a.length; k++) d.push(a[k].distanceTo(a[k - 1]));
+        d.sort((x, y) => x - y);
+        return d.length ? d[d.length >> 1] : 0;
+      };
+      out.turns[name] = {
+        lowest: Math.min(...lo),
+        highest: Math.max(...lo),
+        planted: Math.min(...planted) / n,
+        inStride: (stride(land[0]) + stride(land[2])) / 2,
+        outStride: (stride(land[1]) + stride(land[3])) / 2,
+        tilt: ((tilt / Math.max(1, tn)) * 180) / Math.PI,
+      };
+    }
+
     // tail: stays attached and sane at every speed (tip within reach of the dock)
     let tailOk = true;
     for (const v of [0, 1.8, 8.5, 15])
@@ -224,6 +287,11 @@ for (const breed of BREEDS) {
     G.walk.finite && G.trot.finite && G.canter.finite && r.poseOk,
     `${breed}: pose stays finite through gaits, a jump, a turn and a refusal`,
   );
+  for (const [name, t] of Object.entries(r.turns))
+    ok(
+      t.lowest > -0.015 && t.highest < 0.012 && t.planted > 0.05 && t.outStride > t.inStride * 1.02 && t.tilt < 8,
+      `${breed}: ${name} turn — hooves meet the ground (${(t.lowest * 100).toFixed(1)} to ${(t.highest * 100).toFixed(1)} cm), outside strides longer (${t.outStride.toFixed(2)} vs ${t.inStride.toFixed(2)} m), inside hind upright (${t.tilt.toFixed(0)}°)`,
+    );
   ok(r.tailOk, `${breed}: tail stays attached and in reach at every speed`);
 }
 ok(errors.length === 0, 'no page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));

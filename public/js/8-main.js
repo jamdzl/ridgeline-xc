@@ -192,6 +192,7 @@ function frame(now) {
         slope: -Math.atan2(hf - hb, 2.2),
         gnd: groundFn(st.x, st.z, st.yaw, gy + st.jy),
         omega: st.omega,
+        roll: horse.root.rotation.z,
         look: lookAngle(),
         tired: Math.max(1 - st.stam / 100, SWEAT * 0.8),
       },
@@ -248,6 +249,8 @@ function frame(now) {
           rear: 0,
           stumble: 0,
           steer: 0,
+          omega: g.omega || 0,
+          roll: ghost.roll || 0,
           gnd: g.jy > 0 ? null : groundFn(g.x, g.z, g.yaw, g.y),
         });
     }

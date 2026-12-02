@@ -244,6 +244,35 @@ const JF = [
   JL = [0.28, -0.95, 0.6],
   JU = [-0.38, -0.3, 0.15],
   LANDT = 0.26; // hind legs at front touchdown, and swung under for their own landing;
+// The hind leg's pose is worked out as if it had one bone from hip to hock (the gait paths, jump poses and solver are
+// all built that way); this re-poses it on its real bones. The fetlock stays exactly where it was, but the stifle and
+// hock now flex together as the reciprocal apparatus makes them: the hock lifts up and back, the cannon stays parallel
+// to the thigh, and the thigh itself swings from the hip, so the whole quarter works with each step.
+function hindFlex(L) {
+  const hx = L.hip.rotation.x,
+    kx = L.knee.rotation.x,
+    fx = L.fet.rotation.x,
+    ck = Math.cos(kx),
+    sk = Math.sin(kx),
+    y0 = L.v2[0] * ck - L.v2[1] * sk + L.v1[0],
+    z0 = L.v2[0] * sk + L.v2[1] * ck + L.v1[1],
+    py = y0 * Math.cos(hx) - z0 * Math.sin(hx),
+    pz = y0 * Math.sin(hx) + z0 * Math.cos(hx),
+    D = Math.hypot(py, pz),
+    T = L.cpl,
+    n = T.d.length;
+  // the flex whose leg length matches (lengths fall as flex rises)
+  let j = 0;
+  while (j < n - 2 && T.d[j + 1] > D) j++;
+  const t = clamp((T.d[j] - D) / (T.d[j] - T.d[j + 1] || 1), 0, 1),
+    c = lerp(T.c[j], T.c[j + 1], t),
+    phi = lerp(T.phi[j], T.phi[j + 1], t),
+    th = Math.atan2(pz, py) - phi;
+  L.hip.rotation.x = th;
+  L.stifle.rotation.x = c;
+  L.knee.rotation.x = -c * RECIP;
+  L.fet.rotation.x = hx + kx + fx - th - c + c * RECIP;
+}
 function animHorse(rig, dt, s, onStep) {
   // s:{speed,air,vy,v0,time,rear,stumble,idle,steer}
   const g = gp(s.speed, rig.B && rig.B.gt === 'iceland' ? GT_ICE : GT),
@@ -291,7 +320,8 @@ function animHorse(rig, dt, s, onStep) {
   if (s.stumble > 0) pitch += Math.sin(s.stumble * 12) * 0.06 * s.stumble;
   // when a planted leg can't quite reach (hoof out in front or behind), the body settles down onto it, as a real horse's does
   {
-    const nd = s.air ? 0 : Math.min(0.09 * (rig.S || 1), rig.need || 0);
+    // (deeper when leaning into a turn: the outside legs, leaning with the body, need the body lower to reach)
+    const nd = s.air ? 0 : Math.min((0.09 + 0.3 * Math.abs(Math.sin(s.roll || 0))) * (rig.S || 1), rig.need || 0);
     rig.drop = Math.max(nd, (rig.drop || 0) * Math.exp(-dt * 5));
   }
   rig.need = 0;
@@ -324,6 +354,15 @@ function animHorse(rig, dt, s, onStep) {
       (1 - air) *
       Math.sin(TAU * (p2 - 0.25));
     rig.loin.rotation.z = pr;
+    // and swivel: as a hind leg swings forward, its side of the pelvis comes forward with it (most at the walk), so
+    // the stride starts up in the hip rather than at the stifle
+    rig.loin.rotation.y =
+      0.06 *
+      sstep(0.3, 1.2, s.speed) *
+      (1 - 0.55 * sstep(2.5, 5, s.speed)) *
+      (1 - 0.6 * cg) *
+      (1 - air) *
+      -Math.cos(TAU * (p2 - (1 + g.duty) / 2)); // fully forward mid-swing (negative turns the +x side forward)
   }
   const flex = rig.flex,
     cl = Math.cos(flex),
@@ -338,7 +377,14 @@ function animHorse(rig, dt, s, onStep) {
     sp = Math.sin(pitch),
     byy = rig.body.position.y,
     bzz = rig.body.position.z,
-    lf = sstep(0.3, 4, s.speed);
+    lf = sstep(0.3, 4, s.speed),
+    om = s.omega || 0,
+    roll = s.roll || 0,
+    sR = Math.sin(roll),
+    cR = Math.cos(roll),
+    // how much of a turn this is for the legs to show: tight turns at slow paces most (a gallop turn is mostly lean)
+    ta = clamp(Math.abs(om) / 1.1, 0, 1) * (1 - 0.6 * cg) * sstep(0.2, 1, s.speed);
+  rig.lat = rig.lat || [0, 0, 0, 0];
   rig.legs.forEach((L, i) => {
     const p = frac(rig.phase + g.off[i]),
       st = p < du,
@@ -348,11 +394,17 @@ function animHorse(rig, dt, s, onStep) {
     L.lastP = p;
     if (strike && L.front && s.speed > 3 && !s.air) rig.nv = (rig.nv || 0) + 0.4 + 0.6 * cg + 0.2 * g.gal;
     if (strike && !L.front && s.speed > 6 && !s.air) rig.tkick = (rig.tkick || 0) + 0.15 + 0.25 * g.gal; // front hooves landing nod the head
+    // in a turn each hoof travels its own arc: the outside legs cover more ground than the inside ones, so their
+    // strides are longer (and a planted hoof still moves back exactly as fast as its own patch of ground)
+    const xi = L.J[0][0] + rig.lat[i],
+      Li = s.speed > 0.3 ? Ls * clamp(1 - (om * xi) / s.speed, 0.55, 1.45) : Ls,
+      side = Math.sign(xi),
+      inside = om * side > 0;
     let fz,
       lift = 0,
       a3;
     if (st) {
-      fz = L.hz + Ls * (0.5 - q);
+      fz = L.hz + Li * (0.5 - q);
       const load = Math.sin(Math.PI * q);
       a3 = L.p3 - load * 0.38 * sstep(3, 15, s.speed);
     } // fetlock sinks under load
@@ -360,19 +412,19 @@ function animHorse(rig, dt, s, onStep) {
       // the swing leaves the ground still moving back with the stride, reaches forward, and draws back again to meet
       // the ground at ground speed (a Hermite curve whose end slopes match the planted hoof's speed), lifted
       // clear the whole way: no skimming or dragging into the next step
-      const m = -Math.min(Ls * ((1 - du) / Math.max(du, 0.05)) * 0.5, 2.2 * Ls),
+      const m = -Math.min(Li * ((1 - du) / Math.max(du, 0.05)) * 0.5, 2.2 * Li),
         q2 = q * q,
         q3 = q2 * q,
-        reach = Math.sin(Math.PI * q) ** 2 * (L.front ? 0.12 : 0.08) * Ls;
+        reach = Math.sin(Math.PI * q) ** 2 * (L.front ? 0.12 : 0.1) * Li;
       fz =
         L.hz +
-        (2 * q3 - 3 * q2 + 1) * (-Ls / 2) +
+        (2 * q3 - 3 * q2 + 1) * (-Li / 2) +
         (q3 - 2 * q2 + q) * m +
-        (-2 * q3 + 3 * q2) * (Ls / 2) +
+        (-2 * q3 + 3 * q2) * (Li / 2) +
         (q3 - q2) * m +
         reach;
       // the hoof is snatched up soon after it leaves the ground (lift peaks early in the swing), then lowered to land
-      lift = Math.sin(Math.PI * Math.pow(q, 0.7)) ** 0.9 * (L.front ? 0.17 * KN : 0.14) * SS * lf * (1 + 0.5 * g.gal);
+      lift = Math.sin(Math.PI * Math.pow(q, 0.7)) ** 0.9 * (L.front ? 0.17 * KN : 0.16) * SS * lf * (1 + 0.5 * g.gal);
       a3 = L.p3 + Math.sin(Math.PI * q) ** 0.8 * (L.front ? 1.35 : 1.05) * lf;
     } // hoof flips up in the swing
     if (i === rl && rw > 0) {
@@ -385,7 +437,29 @@ function animHorse(rig, dt, s, onStep) {
       lift *= 1 - sk;
       a3 = lerp(a3, L.p3 + (L.front ? -0.15 : 0.1), sk);
     }
-    const fy = (s.gnd ? s.gnd(L.J[0][0], fz) : 0) + lift;
+    // sideways: where under the body this hoof goes (see legLateral), and the ground beneath it. The body leans into a
+    // turn, so the ground is tilted in the body's frame: the inside hooves meet it higher, the outside ones lower
+    const blE = Math.max(air, rr, !L.front && lp < 1 ? 1 - sstep(0.7, 1, lp) : 0);
+    {
+      const Tst = fs > 0 ? du / fs : 0.5,
+        half = -L.hz * om * Tst * 0.5, // the body turns about its root: a hoof sweeps sideways by its distance from it
+        lim = 0.24 * SS,
+        // a planted hoof stays put while the body swings round above it: in the body's frame it drifts sideways
+        // through the stance (front and hind legs opposite ways), then the swing steps it back under
+        drift =
+          clamp(st ? half * (2 * q - 1) : lerp(half, -half, q * q * (3 - 2 * q)), -lim, lim) *
+          sstep(0.05, 0.3, Math.abs(om) + s.speed * 0.1),
+        // leaning into the turn: the inside legs stay nearly upright under the body (taking the weight), the outside
+        // legs lean with the body, braced out and longer. vert is how far in the body's frame a hoof must move to be straight under
+        // its hip in the world
+        vert = -L.J[0][1] * sR,
+        brace = inside ? 0.6 * vert : 0,
+        // stepping round a tight turn, the outside legs reach across in front of the inside ones
+        cross = !st && !inside ? Math.sign(om) * Math.sin(Math.PI * q) * 0.07 * SS * ta : 0;
+      rig.lat[i] = lerp(rig.lat[i], (drift + brace + cross) * (1 - blE), 1 - Math.exp(-dt * 25));
+    }
+    const hx = L.J[0][0] + rig.lat[i],
+      fy = (s.gnd ? (s.gnd(hx, fz) - hx * sR) / cR : 0) + lift;
     // fetlock target in the root frame, then into the hip's frame (through the body's bob and pitch)
     const Ty = fy + L.l3 * Math.cos(a3),
       Tz = fz + L.l3 * Math.sin(a3),
@@ -401,6 +475,10 @@ function animHorse(rig, dt, s, onStep) {
     }
     ly -= L.hip.position.y;
     lz -= L.hip.position.z;
+    // the leg swings out sideways from the hip to reach its hoof's place: solve the bend in the leg's own (tilted)
+    // plane, where the hoof is that much further away
+    const ab = Math.atan2(rig.lat[i], Math.max(0.3, -ly));
+    ly /= Math.cos(ab);
     // a standing horse locks its forelegs: small shortfalls are taken up by the hoof settling, not by bending the knee
     if (L.front && s.speed < 0.5 && !s.air) {
       const D0 = Math.hypot(ly, lz),
@@ -482,22 +560,8 @@ function animHorse(rig, dt, s, onStep) {
     L.hip.rotation.x = lerp(th, jth, bl);
     L.knee.rotation.x = lerp(kn, jkn, bl);
     L.fet.rotation.x = lerp(fe, jfe, bl);
-    // turning: a planted hoof stays put on the ground while the body swings round above it, so in the body's frame it
-    // drifts sideways through the stance (front and hind legs opposite ways), then the swing steps it back under
-    {
-      const om = s.omega || 0,
-        Tst = fs > 0 ? du / fs : 0.5,
-        zr = L.hz - -0.1 * SS,
-        half = -zr * om * Tst * 0.5,
-        lim = 0.16 * SS;
-      const tl =
-        clamp(st ? half * (2 * q - 1) : lerp(half, -half, q * q * (3 - 2 * q)), -lim, lim) *
-        (1 - bl) *
-        sstep(0.05, 0.3, Math.abs(om) + s.speed * 0.1);
-      rig.lat = rig.lat || [0, 0, 0, 0];
-      rig.lat[i] = lerp(rig.lat[i], tl, 1 - Math.exp(-dt * 25));
-      L.hip.rotation.z = (i >= 2 ? -rig.loin.rotation.z : 0) + Math.atan2(rig.lat[i], 1.05 * SS);
-    }
+    if (L.stifle) hindFlex(L);
+    L.hip.rotation.z = (i >= 2 ? -rig.loin.rotation.z : 0) + ab;
   });
   // head and neck as a damped pendulum, kicked by the front hooves; stretched forward over a fence
   rig.na = rig.na || 0;

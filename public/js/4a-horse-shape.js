@@ -436,6 +436,7 @@ const LEGJ0 = [0, 1, 2, 3].map(i => {
           [s * 0.17, 1.33, -0.6],
           [s * 0.18, 0.575, -0.72],
           [s * 0.18, 0.165, -0.71],
+          [s * 0.19, 1.0, -0.44], // stifle: the hind leg's true knee, at the front of the thigh by the flank
         ];
   return i < 2
     ? [
@@ -447,6 +448,7 @@ const LEGJ0 = [0, 1, 2, 3].map(i => {
         [s * 0.18, 1.22, -0.56],
         [s * 0.18, 0.57, -0.708],
         [s * 0.18, 0.165, -0.7],
+        [s * 0.19, 0.93, -0.4],
       ];
 });
 function SDF(x, y, z) {
@@ -563,7 +565,9 @@ function skinW(x, y, z, tag) {
       wf = sstep(J[2][1] + 0.025, J[2][1] - 0.025, y),
       wk = sstep(J[1][1] + 0.04, J[1][1] - 0.04, y) - wf,
       wh = 1 - wk - wf;
-    let wb = sstep(J[0][1] - 0.32, J[0][1] - 0.05, y);
+    // hind legs: the thigh is carried by the hip almost to the top (only the last few cm blend into the croup), so
+    // the whole quarter moves with the leg; forelegs blend into the shoulder lower down
+    let wb = L >= 2 ? sstep(J[0][1] - 0.14, J[0][1] + 0.04, y) : sstep(J[0][1] - 0.32, J[0][1] - 0.05, y);
     // up where the leg joins the barrel, skin off the line of the leg (stifle fold, elbow, girth) stays with the body, so the belly never stretches
     {
       const t = clamp((y - J[1][1]) / (J[0][1] - J[1][1]), 0, 1),
@@ -571,9 +575,12 @@ function skinW(x, y, z, tag) {
       wb = Math.max(wb, sstep(0.09, 0.17, Math.abs(z - az)) * sstep(J[0][1] - 0.45, J[0][1] - 0.22, y));
     }
     wb *= wh;
+    // hind: below the stifle the gaskin goes with the stifle bone (it swings forward and up as the leg flexes)
+    const wg = L >= 2 ? sstep(J[3][1] + 0.06, J[3][1] - 0.1, y) * (wh - wb) : 0;
     add(b + 2, wf);
     add(b + 1, wk);
-    add(b, wh - wb);
+    add(b, wh - wb - wg);
+    if (wg) add(17 + L, wg);
     add(L >= 2 ? 18 : 0, wb);
   } else {
     let rest = 1;
@@ -583,8 +590,12 @@ function skinW(x, y, z, tag) {
       const w =
         i < 2
           ? (1 - sstep(0.08, 0.2, Math.abs(z - J[2]))) * sstep(1.06, 0.86, y) * 0.45 * sstep(0.1, 0.17, Math.abs(x))
-          : (1 - sstep(0.12, 0.34, Math.abs(z - J[2]))) * sstep(1.42, 1.02, y) * 0.75 * sstep(0.08, 0.16, Math.abs(x));
-      /* the thigh and quarter muscles swing with the hind leg */ if (w > 0) {
+          : (1 - (z < J[2] ? sstep(0.2, 0.46, J[2] - z) : sstep(0.1, 0.3, z - J[2]))) *
+            sstep(1.54, 1.14, y) *
+            (z < J[2] ? 1 : 0.85) * // behind the hip, all of it where it meets the leg (no crease at the hamstring)
+            sstep(0.08, 0.16, Math.abs(x));
+      /* the thigh, buttock and quarter muscles swing with the hind leg (more behind the hip joint than in front of it,
+         where the flank must stay with the barrel) */ if (w > 0) {
         add(6 + i * 3, w * rest);
         rest -= w * rest;
       }
