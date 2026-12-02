@@ -202,7 +202,7 @@ for (const breed of BREEDS) {
     }
 
     // turning at walk and canter: every hoof still meets the ground (none sink in, none hover), the outside legs take
-    // longer strides than the inside ones, and the inside hind stays nearly upright under the leaning body
+    // longer strides than the inside ones, and the inside hind leans less than the body (tucked in under it)
     out.turns = {};
     for (const [name, v, om] of [
       ['walk', 1.8, 1.0],
@@ -256,6 +256,7 @@ for (const breed of BREEDS) {
         inStride: (stride(land[0]) + stride(land[2])) / 2,
         outStride: (stride(land[1]) + stride(land[3])) / 2,
         tilt: ((tilt / Math.max(1, tn)) * 180) / Math.PI,
+        lean: (Math.abs(leanFor(v, om)) * 180) / Math.PI,
       };
     }
 
@@ -330,8 +331,12 @@ for (const breed of BREEDS) {
   );
   for (const [name, t] of Object.entries(r.turns))
     ok(
-      t.lowest > -0.015 && t.highest < 0.012 && t.planted > 0.05 && t.outStride > t.inStride * 1.02 && t.tilt < 8,
-      `${breed}: ${name} turn — hooves meet the ground (${(t.lowest * 100).toFixed(1)} to ${(t.highest * 100).toFixed(1)} cm), outside strides longer (${t.outStride.toFixed(2)} vs ${t.inStride.toFixed(2)} m), inside hind upright (${t.tilt.toFixed(0)}°)`,
+      t.lowest > -0.015 &&
+        t.highest < 0.012 &&
+        t.planted > 0.05 &&
+        t.outStride > t.inStride * 1.02 &&
+        t.tilt < t.lean * 0.9,
+      `${breed}: ${name} turn — hooves meet the ground (${(t.lowest * 100).toFixed(1)} to ${(t.highest * 100).toFixed(1)} cm), outside strides longer (${t.outStride.toFixed(2)} vs ${t.inStride.toFixed(2)} m), inside hind tucked under (${t.tilt.toFixed(0)}° from vertical, body leans ${t.lean.toFixed(0)}°)`,
     );
   ok(r.tailOk, `${breed}: tail stays attached and in reach at every speed`);
 }

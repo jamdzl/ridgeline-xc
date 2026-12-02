@@ -275,7 +275,7 @@ function buildHorse(ghost) {
   // the forelock: a fringe of fine locks lying down the forehead between the eyes
   {
     const fx = new V3(1, 0, 0),
-      fy = new V3(0, 0.89, -0.46),
+      fy = new V3(0, 0.86, -0.51), // lying along the forehead (which slopes ~31° from vertical)
       fz = new V3().crossVectors(fx, fy),
       fq = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(fx, fy, fz)),
       NF = 16;
@@ -283,11 +283,11 @@ function buildHorse(ghost) {
       const u = i / (NF - 1) - 0.5,
         s = new THREE.Mesh(bladeGeo, hairM),
         len = (0.13 + 0.07 * hash3(i, 4, 9) - 0.04 * Math.abs(u)) * S * (B.maneK > 1.5 ? 1.5 : 1);
-      s.scale.set(0.032 * S, len, 1);
+      s.scale.set(0.032 * S, len, 0.28); // a forelock lies flat on the face: little of the blade's bow
       s.quaternion.copy(fq);
       s.rotateZ(u * 0.5 + (hash3(i, 2, 5) - 0.5) * 0.12);
       s.rotateX(-0.12 - 0.1 * hash3(i, 7, 3));
-      at(R.head, s, [FORELOCK[0] + u * 0.07 * S, FORELOCK[1] + 0.005, FORELOCK[2] + 0.012 * S]);
+      at(R.head, s, [FORELOCK[0] + u * 0.07 * S, FORELOCK[1] + 0.005, FORELOCK[2] + 0.008 * S]);
     }
   }
   // tail: chain of groups hanging from the dock, each carrying a fan of strands

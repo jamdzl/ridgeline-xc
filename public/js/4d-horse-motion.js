@@ -170,14 +170,17 @@ function tailHair(rig, dt, T) {
       const f = j / m,
         kd = lerp(0.55, 1.0, f),
         i = j * 3,
-        ks = lerp(2.5, 170, Math.pow(1 - f, 3)),
+        ks = lerp(2.5, 260, Math.pow(1 - f, 3)),
+        // the top of the hair grows from the dock and is carried by it: gravity takes hold further down, so the hair
+        // leaves the dock in one line instead of folding down at the joint
+        gv = 9.8 * sstep(0, 0.5, f),
         pa = i - 3;
       const tx = W[0] + Math.sin(T * 6.3 + j * 1.7) * 0.7 * fl,
         ty = Math.sin(T * 4.7 + j * 2.3) * 0.4 * fl,
         tz = W[2] + Math.sin(T * 5.6 + j * 1.1) * 0.7 * fl;
       V[i] += (kd * (tx - V[i]) + ks * (R[i] - P[i]) - 9 * (V[i] - V[pa])) * h;
       V[i + 1] +=
-        (-9.8 +
+        (-gv +
           kd * (ty - V[i + 1]) +
           ks * (R[i + 1] - P[i + 1]) -
           9 * (V[i + 1] - V[pa + 1]) -
@@ -542,11 +545,11 @@ function animHorse(rig, dt, s, onStep) {
         drift =
           clamp(st ? half * (2 * q - 1) : lerp(half, -half, q * q * (3 - 2 * q)), -lim, lim) *
           sstep(0.05, 0.3, Math.abs(om) + s.speed * 0.1),
-        // leaning into the turn: the inside legs stay nearly upright under the body (taking the weight), the outside
-        // legs lean with the body, braced out and longer. vert is how far in the body's frame a hoof must move to be straight under
+        // leaning into the turn: the legs lean with the body, the inside ones a little less (tucked in under it,
+        // taking the weight), so the hooves stay close together under the horse. vert is how far in the body's frame a hoof must move to be straight under
         // its hip in the world
         vert = -L.J[0][1] * sR,
-        brace = inside ? 0.6 * vert : 0,
+        brace = inside ? 0.25 * vert : 0,
         // stepping round a tight turn, the outside legs reach across in front of the inside ones
         cross = !st && !inside ? Math.sign(om) * Math.sin(Math.PI * q) * 0.07 * SS * ta : 0;
       rig.lat[i] = lerp(rig.lat[i], (drift + brace + cross) * (1 - blE), 1 - Math.exp(-dt * 25));
