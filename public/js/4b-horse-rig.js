@@ -235,6 +235,25 @@ function buildHorse(ghost) {
         map: HAIRTEX,
         alphaTest: 0.5,
       }); // hair: a soft sheen, not gloss
+  // the mane's locks bend rather than swing: rooted on the crest, each curves up more and more towards its tip (the
+  // bend for each lock is set just before it's drawn, from maneLife)
+  const maneM = ghost ? mat : hairM.clone();
+  if (!ghost) {
+    maneM.color = hairM.color; // (one colour, set with the rest of the hair)
+    maneM.onBeforeCompile = sh => {
+      sh.uniforms.uBend = { value: new THREE.Vector2() };
+      maneM.userData.sh = sh;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 uBend;').replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+          float bw = pow(clamp(-position.y, 0.0, 1.0), 1.5);
+          float ba = uBend.x * bw, fa = uBend.y * bw;
+          transformed.yz = vec2(transformed.y * cos(ba) - transformed.z * sin(ba), transformed.y * sin(ba) + transformed.z * cos(ba));
+          transformed.xy = vec2(transformed.x * cos(fa) - transformed.y * sin(fa), transformed.x * sin(fa) + transformed.y * cos(fa));`,
+      );
+    };
+    maneM.customProgramCacheKey = () => 'mane-bend';
+  }
   const dark = ghost ? mat : new THREE.MeshStandardMaterial({ color: '#0a0807', roughness: 0.12, metalness: 0.1 });
   const R = makeBones(),
     mesh = new THREE.SkinnedMesh(HGEO, mat);
@@ -259,7 +278,17 @@ function buildHorse(ghost) {
   }
   const maneS = [];
   MANE.forEach((m, i) => {
-    const s = new THREE.Mesh(bladeGeo, hairM);
+    const s = new THREE.Mesh(bladeGeo, maneM);
+    if (!ghost) {
+      s.userData.bend = new THREE.Vector2();
+      s.onBeforeRender = (r, sc, cam, geo, mt) => {
+        const sh = mt.userData && mt.userData.sh;
+        if (sh) {
+          sh.uniforms.uBend.value.copy(s.userData.bend);
+          mt.uniformsNeedUpdate = true;
+        }
+      };
+    }
     s.scale.set(m.w * 0.075 * S, m.len, 1);
     s.quaternion.copy(m.q);
     s.rotateX((hash3((m.p[2] * 999) | 0, 1, 1) - 0.5) * 0.12);

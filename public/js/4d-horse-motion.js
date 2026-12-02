@@ -94,14 +94,16 @@ function maneLife(rig, dt, s, T) {
       r = m.userData.r,
       j = 0.75 + 0.5 * r,
       e = fl * Math.sin(T * (9 + 5 * r) + r * 40),
-      // the hair stays lying on the crest at its roots: a lock lifts only so far (about 30°), and the short, heavy
-      // locks up by the poll least of all
+      // the hair stays rooted on the crest: the lock bends (more and more towards its tip) rather than swinging up
+      // from its root, and the short, heavy locks up by the poll lift least
       pf = 1 - 0.45 * sstep(0.7, 1, m.userData.c / (MANE_CL - 1)),
-      lift = clamp((c.l * 0.65 * j + e) * pf, -0.15, 0.52);
+      lift = clamp((c.l * 0.7 * j + e) * pf, -0.15, 0.6),
+      flow = -(c.b * j + e * 0.5) * m.userData.wf;
     m.quaternion
       .copy(m.userData.q0)
-      .multiply(_mq.setFromAxisAngle(_mx, -lift))
-      .multiply(_mq.setFromAxisAngle(_mz, -(c.b * j + e * 0.5) * m.userData.wf));
+      .multiply(_mq.setFromAxisAngle(_mx, -lift * 0.12))
+      .multiply(_mq.setFromAxisAngle(_mz, flow * 0.15));
+    if (m.userData.bend) m.userData.bend.set(-lift, flow * 0.9);
   }
 }
 const DOCK = 4,
