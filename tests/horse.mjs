@@ -164,6 +164,38 @@ for (const breed of BREEDS) {
       };
     }
 
+    // the shoulder blade swings within a real horse's range (about 25° in all) at every pace and over a fence, and the
+    // hind stifle straightens when standing
+    {
+      let lo = 9,
+        hi = -9;
+      for (const v of [1.8, 4.5, 8.5, 15])
+        H.ride(v, 300, h2 =>
+          h2.legs
+            .slice(0, 2)
+            .forEach(L => ((lo = Math.min(lo, L.scap.rotation.x)), (hi = Math.max(hi, L.scap.rotation.x)))),
+        );
+      H.ride(
+        8.5,
+        60,
+        h2 =>
+          h2.legs
+            .slice(0, 2)
+            .forEach(L => ((lo = Math.min(lo, L.scap.rotation.x)), (hi = Math.max(hi, L.scap.rotation.x)))),
+        {
+          warm: 0,
+          s: k => ({ air: true, vy: 5 - k * 0.17, v0: 5 }),
+        },
+      );
+      let st = 0;
+      H.ride(
+        0,
+        160,
+        h2 => (st = Math.max(st, Math.abs(h2.legs[2].stifle.rotation.x), Math.abs(h2.legs[3].stifle.rotation.x))),
+      );
+      out.joints = { scap: ((hi - lo) * 180) / Math.PI, stand: (st * 180) / Math.PI };
+    }
+
     // turning at walk and canter: every hoof still meets the ground (none sink in, none hover), the outside legs take
     // longer strides than the inside ones, and the inside hind stays nearly upright under the leaning body
     out.turns = {};
@@ -286,6 +318,10 @@ for (const breed of BREEDS) {
   ok(
     G.walk.finite && G.trot.finite && G.canter.finite && r.poseOk,
     `${breed}: pose stays finite through gaits, a jump, a turn and a refusal`,
+  );
+  ok(
+    r.joints.scap > 10 && r.joints.scap < 30 && r.joints.stand < 3,
+    `${breed}: shoulder blade swings ${r.joints.scap.toFixed(0)}° (real: ~25°); stifle straight standing (${r.joints.stand.toFixed(1)}°)`,
   );
   for (const [name, t] of Object.entries(r.turns))
     ok(

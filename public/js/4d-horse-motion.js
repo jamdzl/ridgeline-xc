@@ -273,6 +273,47 @@ function hindFlex(L) {
   L.knee.rotation.x = -c * RECIP;
   L.fet.rotation.x = hx + kx + fx - th - c + c * RECIP;
 }
+// The foreleg's pose is likewise worked out with one bone from the elbow area to the knee; this re-poses it on the
+// real limb, with the knee and everything below exactly where they were. The shoulder blade swings on the chest wall
+// with the leg (about a point near its top, a share of the leg's swing, within a real blade's range), and the upper
+// arm and forearm reach from the point of shoulder to the knee, bending at the elbow (whose point is behind): so as
+// the knee comes up and forward towards the chest, the elbow folds and the forearm lifts towards level, as a horse's
+// does in a big stride or over a fence.
+const SCAP_K = 0.4; // the shoulder blade's share of the leg's swing
+function foreFlex(L) {
+  const A = L.fa,
+    ang = (y, z) => Math.atan2(z, y),
+    wrap = a => Math.atan2(Math.sin(a), Math.cos(a)),
+    rot = (y, z, a) => [y * Math.cos(a) - z * Math.sin(a), y * Math.sin(a) + z * Math.cos(a)],
+    th = L.hip.rotation.x,
+    kn = L.knee.rotation.x,
+    // the knee where the one-bone pose put it
+    [ry, rz] = rot(A.K[0] - A.J0[0], A.K[1] - A.J0[1], th),
+    ky = A.J0[0] + ry,
+    kz = A.J0[1] + rz,
+    sc = clamp(SCAP_K * wrap(th), -0.3, 0.2),
+    [sy, sz] = rot(A.S[0] - A.P[0], A.S[1] - A.P[1], sc),
+    shy = A.P[0] + sy, // point of shoulder, carried by the blade
+    shz = A.P[1] + sz,
+    hy = A.E[0] - A.S[0], // upper arm and forearm at rest
+    hz = A.E[1] - A.S[1],
+    fy = A.K[0] - A.E[0],
+    fz = A.K[1] - A.E[1],
+    lh = Math.hypot(hy, hz),
+    lf = Math.hypot(fy, fz),
+    d = clamp(Math.hypot(ky - shy, kz - shz), Math.abs(lh - lf) + 0.005, lh + lf - 0.005),
+    side = Math.sign(wrap(ang(hy, hz) - ang(A.K[0] - A.S[0], A.K[1] - A.S[1])) || 1),
+    ha =
+      ang(ky - shy, kz - shz) +
+      side * Math.acos(clamp((lh * lh + d * d - lf * lf) / (2 * lh * d), -1, 1)) -
+      ang(hy, hz),
+    [ey, ez] = rot(hy, hz, ha),
+    fr = ang(ky - shy - ey, kz - shz - ez) - ang(fy, fz);
+  L.scap.rotation.x = sc;
+  L.hum.rotation.x = wrap(ha - sc);
+  L.hip.rotation.x = wrap(fr - ha);
+  L.knee.rotation.x = wrap(th + kn - fr);
+}
 function animHorse(rig, dt, s, onStep) {
   // s:{speed,air,vy,v0,time,rear,stumble,idle,steer}
   const g = gp(s.speed, rig.B && rig.B.gt === 'iceland' ? GT_ICE : GT),
@@ -473,12 +514,14 @@ function animHorse(rig, dt, s, onStep) {
       ly = dy * cl + dz * sl;
       lz = -dy * sl + dz * cl;
     }
-    ly -= L.hip.position.y;
-    lz -= L.hip.position.z;
+    ly -= L.o0[0];
+    lz -= L.o0[1];
     // the leg swings out sideways from the hip to reach its hoof's place: solve the bend in the leg's own (tilted)
     // plane, where the hoof is that much further away
-    const ab = Math.atan2(rig.lat[i], Math.max(0.3, -ly));
-    ly /= Math.cos(ab);
+    // (forelegs swing out from the shoulder blade's pivot, abH above the solver's pivot)
+    const dep = Math.max(0.3, -ly) + L.abH,
+      ab = Math.atan2(rig.lat[i], dep);
+    ly = -(Math.hypot(rig.lat[i], dep) - L.abH);
     // a standing horse locks its forelegs: small shortfalls are taken up by the hoof settling, not by bending the knee
     if (L.front && s.speed < 0.5 && !s.air) {
       const D0 = Math.hypot(ly, lz),
@@ -561,7 +604,8 @@ function animHorse(rig, dt, s, onStep) {
     L.knee.rotation.x = lerp(kn, jkn, bl);
     L.fet.rotation.x = lerp(fe, jfe, bl);
     if (L.stifle) hindFlex(L);
-    L.hip.rotation.z = (i >= 2 ? -rig.loin.rotation.z : 0) + ab;
+    else foreFlex(L);
+    L.ab.rotation.z = (i >= 2 ? -rig.loin.rotation.z : 0) + ab;
   });
   // head and neck as a damped pendulum, kicked by the front hooves; stretched forward over a fence
   rig.na = rig.na || 0;

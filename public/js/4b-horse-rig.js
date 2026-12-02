@@ -20,27 +20,45 @@ function makeBones() {
     tail = mk(BW.tail, loin);
   const bones = [body, neck, head, e0, e1, tail],
     stifles = [],
+    scaps = [],
+    hums = [],
     legs = LEGJ.map((J, i) => {
-      // hind legs have three bones above the fetlock: thigh (hip to stifle), gaskin (stifle to hock) and cannon
-      const hip = mk(J[0], i < 2 ? body : loin),
-        stifle = i < 2 ? null : mk(J[3], hip),
+      // hind legs have three bones above the fetlock: thigh (hip to stifle), gaskin (stifle to hock) and cannon.
+      // Forelegs have four: the shoulder blade (which swings on the chest wall: a horse has no collarbone), the upper
+      // arm (point of shoulder to elbow), the forearm (elbow to knee) and the cannon. For the forelegs 'hip' is the
+      // forearm, so every leg's hip/knee/fet are the three bones above the hoof
+      const front = i < 2,
+        scap = front ? mk(J[5], body) : null,
+        hum = front ? mk(J[4], scap) : null,
+        hip = front ? mk(J[3], hum) : mk(J[0], loin),
+        stifle = front ? null : mk(J[3], hip),
         knee = mk(J[1], stifle || hip),
         fet = mk(J[2], knee);
       bones.push(hip, knee, fet);
       if (stifle) stifles.push(stifle);
-      // bend the leg in its own plane first, then swing that plane out sideways from the hip (so the leg solver's
-      // sideways reach is exact)
-      hip.rotation.order = 'ZXY';
+      if (front) scaps.push(scap), hums.push(hum);
+      // the leg swings out sideways from the top of the limb (forelegs: the shoulder blade's pivot): bend it in its
+      // own plane first, then swing that plane out (so the leg solver's sideways reach is exact)
+      const ab = scap || hip;
+      ab.rotation.order = 'ZXY';
       // rest geometry for the leg solver, in the (y,z) plane: ang(v) is the rotation.x that turns 'straight down' into v
       const ang = (y, z) => Math.atan2(-z, -y),
         hz = Wp([0, 0.02, i < 2 ? KA.hoofZ[0] : KA.hoofZ[1]], 'b')[2],
         d3y = -J[2][1],
         d3z = hz - J[2][2];
+      const yz = p => [p[1], p[2]];
       return {
         hip,
         knee,
         fet,
-        front: i < 2,
+        scap,
+        hum,
+        ab,
+        // where the leg solver's pivot (J[0]) sits in its parent's frame (forelegs: the body; hind: the loin)
+        o0: front ? [J[0][1] - BW.body[1], J[0][2] - BW.body[2]] : [hip.position.y, hip.position.z],
+        abH: front ? J[5][1] - J[0][1] : 0, // how far above the solver's pivot the sideways swing pivots
+        fa: front && { P: yz(J[5]), S: yz(J[4]), E: yz(J[3]), K: yz(J[1]), J0: yz(J[0]) },
+        front,
         lastP: 0,
         J,
         hz,
@@ -58,6 +76,7 @@ function makeBones() {
     });
   bones.push(loin); // bone 18
   bones.push(...stifles); // bones 19, 20: the hind stifles
+  bones.push(...scaps, ...hums); // bones 21, 22: shoulder blades; 23, 24: upper arms
   return { body, loin, neck, head, ears: [e0, e1], tail, bones, legs };
 }
 // The hind leg's reciprocal apparatus: tendons tie the stifle and hock together so they always flex as one (a horse
