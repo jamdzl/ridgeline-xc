@@ -28,6 +28,13 @@ let lastHud='';
 // ground height under a point given in the horse's own frame (x across, z forward), relative to the horse's origin
 // direction to the next fence (or the finish) relative to where the horse faces
 function lookAngle(){if(!(mode==='run'||mode==='count'||mode==='replay'))return null;const t=FENCES[st.next]||START;let a=Math.atan2(t.c.x-st.x,t.c.z-st.z)-st.yaw;return Math.atan2(Math.sin(a),Math.cos(a))}
+// the horse's voice: now and then a snort or a soft nicker while standing or walking, occasionally a full whinny;
+// sometimes a call at the start box, and one after the finish
+const VOICE={t:8+Math.random()*10,last:'',fin:false,cnt:false};
+function voiceTick(dt){if(typeof AC==='undefined'||!AC||mode==='pause'||mode==='photo'||mode==='replay')return;const calm=st.speed<2.2&&!st.air;
+  if(mode==='count'&&!VOICE.cnt){VOICE.cnt=true;if(Math.random()<.35)setTimeout(()=>snd('whinny'),400+Math.random()*900)}if(mode!=='count')VOICE.cnt=false;
+  if(st.finished&&!VOICE.fin){VOICE.fin=true;setTimeout(()=>snd(Math.random()<.6?'whinny':'snort'),1200+Math.random()*1500)}if(!st.finished)VOICE.fin=false;
+  if(!calm)return;VOICE.t-=dt;if(VOICE.t>0)return;const r=Math.random(),k=r<.55?'snort':r<.85?'nicker':'whinny';snd(k);VOICE.t=(k==='whinny'?30:12)+Math.random()*25}
 function groundFn(x,z,yaw,y0){const sy=Math.sin(yaw),cy=Math.cos(yaw);return(lx,lz)=>groundAt(x+sy*lz+cy*lx,z+cy*lz-sy*lx)-y0}
 function frame(now){requestAnimationFrame(frame);const rdt=(now-last)/1000,dt=Math.min(.05,rdt);last=now;T+=dt;U_TIME.value=T;qualityTick(rdt);
   const pad=pollPad();
@@ -58,7 +65,7 @@ function frame(now){requestAnimationFrame(frame);const rdt=(now-last)/1000,dt=Ma
   if(riding&&showGhost&&ghostSrc&&mode!=='count'&&!((mode==='replay'||mode==='photo'&&PH.from==='replay')&&RP.last&&RP.last.selfGhost)){const g=ghostAt(st.time);ghost.root.visible=!!g;if(g){ghost.root.position.set(g.x,g.y,g.z);ghost.roll=lerp(ghost.roll||0,-clamp(Math.atan2(g.speed*g.omega,9.8)*.8,-.3,.3),1-Math.exp(-adt*6));ghost.root.rotation.set(0,g.yaw,ghost.roll,'YXZ');
     if(!frozen)animHorse(ghost,adt,{speed:g.speed,air:g.jy>0,vy:g.vy,v0:7,time:T,rear:0,stumble:0,steer:0,gnd:g.jy>0?null:groundFn(g.x,g.z,g.yaw,g.y)})}}else ghost.root.visible=false;
   if(!frozen){stepParticles(adt);stepApples(adt)}
-  lifeTick(adt,riding);railTick(adt);
+  lifeTick(adt,riding);railTick(adt);voiceTick(adt);
   audioTick(dt,st.speed,st.speed<.3&&(mode==='run'||mode==='menu'||mode==='custom'),mode==='run'||mode==='replay'&&!frozen);
   // camera
   const hp=horse.root.position;
@@ -93,7 +100,7 @@ function frame(now){requestAnimationFrame(frame);const rdt=(now-last)/1000,dt=Ma
     const tgt=FENCES[st.next]||START,dx=tgt.c.x-st.x,dz=tgt.c.z-st.z,ang=Math.atan2(dx,dz)-st.yaw;
     $('#arrow').style.transform='rotate('+(-ang)+'rad)';$('#dist').textContent=Math.round(Math.hypot(dx,dz))+' m';
     const h=st.next+'|'+st.pen+'|'+st.jf+'|'+st.gear+'|'+(st.blown?1:0);
-    if(h!==lastHud){lastHud=h;$('#fence').textContent=st.next<NF?'Fence '+FENCES[st.next].label+' ('+(st.next+1)+' of '+NF+') · '+FENCES[st.next].type:'To the finish!';
+    if(h!==lastHud){lastHud=h;$('#fence').textContent=st.next<NF?'Fence '+FENCES[st.next].label+' ('+(st.next+1)+' of '+NF+') · '+FENCES[st.next].type.replace('triple','triple bar'):'To the finish!';
       $('#pen').textContent=EV()?'Faults '+st.jf+' · optimum '+fmtS(OT()):'Penalties '+st.pen+' s';[...$('#gears').children].forEach((e,i)=>{e.classList.toggle('on',i===st.gear);e.style.textDecoration=st.blown&&i===4?'line-through':''})}
     $('#stam').style.width=st.stam+'%';$('#stam').style.background=st.blown?'#ff7a7a':'';$('#spd').textContent=Math.round(st.speed*3.6)+' km/h'+(st.inWater?' · water':'');
     // jump timing bar: shows where to take off for a clean jump at current speed

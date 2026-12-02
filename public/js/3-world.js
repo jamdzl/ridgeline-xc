@@ -134,6 +134,9 @@ function buildFence(type,h,W){const g=new THREE.Group(),hw=W/2;
   const post=(x,ph)=>{const p=box(.2,ph+1,.2,wood,x,(ph-1)/2,0);g.add(p)};
   if(type==='log'){const l=cyl(h/2,h/2*.92,W,barkM,14);l.rotation.z=Math.PI/2;l.position.y=h/2;g.add(l);
     for(const s of[-1,1]){const e=new THREE.Mesh(new THREE.CircleGeometry(h/2,14),wood2);e.position.set(s*hw,h/2,0);e.rotation.y=s*Math.PI/2;g.add(e)}}
+  // triple bar: three rails stepping up from front to back over a spread, like a staircase the horse jumps in one go
+  else if(type==='triple'){const D=[-.75,0,.75],Hs=[h*.45,h*.72,h];D.forEach((z,k)=>{for(const x of[-hw,hw]){const p=cyl(.07,.08,Hs[k]+.12,wood,8);p.position.set(x,(Hs[k]+.12)/2,z);g.add(p)}
+      const r=cyl(.085,.085,W+.3,wood2,8);r.rotation.z=Math.PI/2;r.position.set(0,Hs[k],z);r.userData.rail=Hs[k]+k*.001;g.add(r)})}
   else if(type==='rails'){for(const x of[-hw,-hw/3,hw/3,hw])post(x,h+.1);for(const y of[h,h*.55]){const r=cyl(.09,.09,W+.3,wood2,8);r.rotation.z=Math.PI/2;r.position.y=y;r.userData.rail=y;g.add(r)}}
   else if(type==='hedge'){g.add(box(W,h+.2,1.3,hedgeM,0,(h-.2)/2,0));g.add(box(W-.3,.2,.9,hedgeM,0,h+.02,0))}
   else if(type==='wall'){g.add(box(W,h+.4,.75,stoneM,0,(h-.4)/2,0));g.add(box(W+.1,.14,.85,capM,0,h-.02,0))}

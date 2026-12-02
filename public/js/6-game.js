@@ -66,6 +66,14 @@ function refreshMenu(){refreshCourseUI();renderQual();if(NET.kind==='crew'&&crew
 // the last distance before a fence from which a jump could still clear it at this speed: no take-off by then, the horse stops
 function refuseAt(o){const v=st.speed,hm=jumpPlan(v,o.need),v0=Math.sqrt(2*G*hm),D=v0*v0-2*G*Math.max(0,o.need);if(D<0||v<1)return 1.6*(horse.S||1);
   return clamp(v*(v0-Math.sqrt(D))/G+.08,1.6*(horse.S||1),3.2)}
+// fences are solid: other than the one you're riding at (which has its own jump / refusal rules), the horse can't walk
+// through any fence, from either side, unless it's in the air high enough to clear it. Checked at the horse's chest.
+const SOLID=/^(log|rails|coop|hedge|barrels|table|wall|brush|arrow|triple)$/;
+function solidFences(){if(st.air&&st.jy>.5)return;const S=horse.S||1,fx=Math.sin(st.yaw),fz=Math.cos(st.yaw),r=1.15*S,ax=st.px+fx*r,az=st.pz+fz*r,bx=st.x+fx*r,bz=st.z+fz*r;
+  FENCES.forEach((f,i)=>{for(const o of f.opts){if(!SOLID.test(o.type))continue;const c=crossed(o,ax,az,bx,bz);if(!((c.a<0)!==(c.b<0))||c.lat>o.W/2+.25)continue;
+    if(i===st.next&&c.a<0)continue;   // riding at the current fence the right way: its own rules apply
+    if(st.jy>=o.need-.05)continue;
+    st.x=st.px;st.z=st.pz;if(st.speed>2&&!(st.bumpT>st.time-1)){st.bumpT=st.time;snd('knock',.6);toast('Fence in the way','#ffcf3f')}st.speed=0;return}})}
 const FALLEN=[];
 function dropRail(o){if(!o.g)return false;const r=o.g.children.filter(m=>m.userData.rail&&!m.userData.down).sort((a,b)=>b.userData.rail-a.userData.rail)[0];if(!r)return false;
   r.userData.down=true;r.userData.p0=r.position.clone();r.userData.r0=r.rotation.clone();FALLEN.push({r,vy:0,vz:(Math.random()<.5?1:-1)*.2+1.2,y:r.position.y,z:r.position.z,spin:0,t:0});return true}
@@ -192,7 +200,7 @@ function ride(dt,steerIn){
           if(clean&&o.type!=='bank'&&spare>=.15&&st.speed>5){toast('Perfect!','#9ef0a8');snd('go',.5);if(Math.random()<.55)snd('applause')}
           else if(clean){toast(o.alt?'Clear — long route':'Clear!','#9ef0a8');snd('go',.5)}
           else{st.pen+=3;st.jf+=4;st.speed*=.45+.4*B.power;st.stumble=.7*(1-.5*B.power);st.stam=Math.max(0,st.stam-8);   // hitting a fence costs pace, rhythm and breath
-            const rail=o.type==='rails'&&dropRail(o);toast((EV()?'Knocked it — 4 faults':'Clipped it +3 s')+(rail?' (rail down)':''),'#ffcf3f');
+            const rail=(o.type==='rails'||o.type==='triple')&&dropRail(o);toast((EV()?'Knocked it — 4 faults':'Clipped it +3 s')+(rail?' (rail down)':''),'#ffcf3f');
             snd(rail?'rail':o.type==='wall'?'stone':o.type==='hedge'||o.type==='brush'?'brushHit':'knock',1.1)}}
         const sp=st.time+(EV()?0:st.pen);st.splits[st.next]=sp;const bs=best&&best.splits&&best.splits[st.next];if(bs!=null){const d=sp-bs;split((d<0?'−':'+')+Math.abs(d).toFixed(2)+' vs best',d<0?'#9ef0a8':'#ff9c9c')}
         st.next++;done=true;break}}
@@ -200,6 +208,7 @@ function ride(dt,steerIn){
     if(!done){const o=f.opts[0],c=crossed(o,st.px,st.pz,st.x,st.z);
       if(c.a<0&&c.b>=0&&c.lat>=o.W/2+.4){if(o.narrow&&c.lat<o.W/2+3.5)fault('runout',o);else if(c.lat<30&&f.type!=='drop')toast('Missed fence '+f.label+' — circle back','#ffcf3f'),snd('bad')}}}
   else if(!st.finished){const c=crossed(START,st.px,st.pz,st.x,st.z);if(c.a<0&&c.b>=0&&c.lat<START.W/2+1)finish()}
+  solidFences();
   // water splashes
   // record ghost
   while(!st.finished&&st.time>=st.rec.length/7*.05)st.rec.push(+st.x.toFixed(2),+(groundAt(st.x,st.z)+st.jy).toFixed(2),+st.z.toFixed(2),+st.yaw.toFixed(3),+st.speed.toFixed(2),+st.jy.toFixed(2),+st.vy.toFixed(2));

@@ -297,17 +297,21 @@ function buildHorse(ghost){const B=breed(),S=SH.S;
     sh.fragmentShader='uniform float uSweat;varying float vSweat;\n'+sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nfloat wet=smoothstep(.2,.7,vSweat*uSweat*1.2);diffuseColor.rgb*=1.-.3*wet;\nCoat cz=coat(vBase,vKind,vViewPosition.z);diffuseColor.rgb*=cz.tint;')
       .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(cz.rough,.3,wet*.85);   // damp coat: a satin sheen, not wet glass')
       .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=coatBump(normal,-vViewPosition,cz.h,cz.bump*(1.-wet*.7));')};mat.customProgramCacheKey=()=>'horse-sweat'}
-  const hairM=ghost?mat:new THREE.MeshStandardMaterial({color:'#141110',roughness:.55,side:THREE.DoubleSide,map:HAIRTEX,alphaTest:.5});
+  const hairM=ghost?mat:new THREE.MeshStandardMaterial({color:'#141110',roughness:.86,side:THREE.DoubleSide,map:HAIRTEX,alphaTest:.5});   // hair: a soft sheen, not gloss
   const dark=ghost?mat:new THREE.MeshStandardMaterial({color:'#0a0807',roughness:.12,metalness:.1});
   const R=makeBones(),mesh=new THREE.SkinnedMesh(HGEO,mat);mesh.add(R.body);mesh.castShadow=!ghost;mesh.receiveShadow=!ghost;mesh.frustumCulled=false;
   const at=(bone,obj,w)=>{const b=bone.userData.w;obj.position.set(w[0]-b[0],w[1]-b[1],w[2]-b[2]);obj.castShadow=!ghost;bone.add(obj);return obj};
   const eyes=[];for(const e of EYES){const m=new THREE.Mesh(new THREE.SphereGeometry(.026*SH.headL*S*(SH.dish?1.15:1),16,12),dark);m.scale.set(.75,1,1.1);at(R.head,m,e);m.userData.sy=m.scale.y;eyes.push(m)}
   const maneS=[];MANE.forEach((m,i)=>{const s=new THREE.Mesh(bladeGeo,hairM);s.scale.set(m.w*.075*S,m.len,1);s.quaternion.copy(m.q);s.rotateX((hash3(m.p[2]*999|0,1,1)-.5)*.12);at(m.head?R.head:R.neck,s,m.p);
     if(!ghost){s.userData.q0=s.quaternion.clone();s.userData.wf=Math.sign(new V3(1,0,0).applyQuaternion(s.quaternion).z)||1;s.userData.c=Math.min(MANE_CL-1,Math.floor(i/MANE.length*MANE_CL));s.userData.r=hash3(i,8,8);maneS.push(s)}});
-  for(let i=0;i<4;i++){const s=new THREE.Mesh(strandGeo,hairM);s.scale.set(.5*S,(.15+i*.012)*S*(B.maneK>1.5?1.6:1),.8*S);s.rotation.set(-.9+i*.05,0,(i-1.5)*.12);at(R.head,s,[FORELOCK[0]+(i-1.5)*.02,FORELOCK[1],FORELOCK[2]])}
+  // the forelock: a fringe of fine locks lying down the forehead between the eyes
+  {const fx=new V3(1,0,0),fy=new V3(0,.89,-.46),fz=new V3().crossVectors(fx,fy),fq=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(fx,fy,fz)),NF=16;
+   for(let i=0;i<NF;i++){const u=i/(NF-1)-.5,s=new THREE.Mesh(bladeGeo,hairM),len=(.13+.07*hash3(i,4,9)-.04*Math.abs(u))*S*(B.maneK>1.5?1.5:1);
+     s.scale.set(.032*S,len,1);s.quaternion.copy(fq);s.rotateZ(u*.5+(hash3(i,2,5)-.5)*.12);s.rotateX(-.12-.1*hash3(i,7,3));
+     at(R.head,s,[FORELOCK[0]+u*.07*S,FORELOCK[1]+.005,FORELOCK[2]+.012*S])}}
   // tail: chain of groups hanging from the dock, each carrying a fan of strands
   const tail=[R.tail];let par=new THREE.Group();at(R.tail,par,TAILROOT);tail.push(par);
-  const TR0=[.042,.058,.072,.082,.088,.088,.082,.068,.045],TR=[...Array(NTS+1)].map((_,k)=>{const t=k/NTS*8,a=Math.min(7,Math.floor(t));return lerp(TR0[a],TR0[a+1],t-a)*S*(B.feather?1.15:1)*(B.tailBush||1)}),seg=.12*8/NTS*S*(B.tailK||1);
+  const TR0=[.034,.039,.047,.062,.078,.086,.082,.068,.045],TR=[...Array(NTS+1)].map((_,k)=>{const t=k/NTS*8,a=Math.min(7,Math.floor(t));return lerp(TR0[a],TR0[a+1],t-a)*S*(B.feather?1.15:1)*(B.tailBush||1)}),seg=.12*8/NTS*S*(B.tailK||1);
   for(let k=0;k<NTS;k++){if(k){const g=new THREE.Group();g.position.y=-seg;par.add(g);par=g;tail.push(g)}
     const cg=new THREE.CylinderGeometry(TR[k],TR[k+1],seg+.005,14,1,true).translate(0,-seg/2,0),uv=cg.attributes.uv;for(let j=0;j<uv.count;j++)uv.setXY(j,uv.getX(j)*2,.75+.2*uv.getY(j));const sl=new THREE.Mesh(cg,hairM);sl.scale.z=.65;sl.userData.cyl=1;sl.castShadow=!ghost;par.add(sl);
     const NSt=Math.round(7*(B.tailBush||1)**2);if(k>=DOCK-1)for(let j=0;j<(k<DOCK?Math.ceil(NSt/2):NSt);j++){const a=j/NSt*TAU+k*1.3,rr=TR[k]*(.55+.4*hash3(j,k,3)),s=new THREE.Mesh(hairGeo,hairM);s.position.set(Math.cos(a)*rr,0,Math.sin(a)*rr*.65);
@@ -407,7 +411,7 @@ function tailHair(rig,dt,T){const G_=rig.tail,n=G_.length,seg=-G_[n-1].position.
     R[j*3]=R[j*3-3]+ux/L*seg;R[j*3+1]=R[j*3-2]+uy/L*seg;R[j*3+2]=R[j*3-1]+uz/L*seg}
   for(let s=0;s<steps;s++){const e=(s+1)/steps;P[0]=P0[0]+(pin.x-P0[0])*e;P[1]=P0[1]+(pin.y-P0[1])*e;P[2]=P0[2]+(pin.z-P0[2])*e;   // the dock moves smoothly through the sub-stepsV[0]=PV[0];V[1]=PV[1];V[2]=PV[2];
     const O=P.slice();
-    for(let j=1;j<=m;j++){const f=j/m,kd=lerp(.55,1.0,f),i=j*3,ks=lerp(2.5,60,Math.pow(1-f,2.2)),pa=i-3;
+    for(let j=1;j<=m;j++){const f=j/m,kd=lerp(.55,1.0,f),i=j*3,ks=lerp(2.5,170,Math.pow(1-f,3)),pa=i-3;
       const tx=W[0]+Math.sin(T*6.3+j*1.7)*.7*fl,ty=Math.sin(T*4.7+j*2.3)*.4*fl,tz=W[2]+Math.sin(T*5.6+j*1.1)*.7*fl;
       V[i]+=(kd*(tx-V[i])+ks*(R[i]-P[i])-9*(V[i]-V[pa]))*h;
       V[i+1]+=(-9.8+kd*(ty-V[i+1])+ks*(R[i+1]-P[i+1])-9*(V[i+1]-V[pa+1])-4*(V[i+1]-PV[1]))*h;
@@ -441,7 +445,9 @@ function animHorse(rig,dt,s,onStep){// s:{speed,air,vy,v0,time,rear,stumble,idle
   if(rr>0){pitch-=rr*.5;bob+=rr*.3}
   if(sk>0){pitch-=sk*.07;bob-=sk*.07}   // skidding stop: sits back on the haunches, forehand up
   if(s.stumble>0)pitch+=Math.sin(s.stumble*12)*.06*s.stumble;
-  rig.body.rotation.x=pitch;rig.body.position.y=rig.by+bob-(s.speed>0?.02:0);rig.camBob=s.air?0:bob;rig.camPitch=s.air?0:Math.sin(ph)*.045*g.gal;
+  // when a planted leg can't quite reach (hoof out in front or behind), the body settles down onto it, as a real horse's does
+  {const nd=s.air?0:Math.min(.09*(rig.S||1),rig.need||0);rig.drop=Math.max(nd,(rig.drop||0)*Math.exp(-dt*5))}rig.need=0;
+  rig.body.rotation.x=pitch;rig.body.position.y=rig.by+bob-(s.speed>0?.02:0)-rig.drop;rig.camBob=s.air?0:bob;rig.camPitch=s.air?0:Math.sin(ph)*.045*g.gal;
   // standing a while: rest a hind hoof on its toe and let that hip drop
   const still=s.idle&&s.speed<.05&&!s.air&&rr<=0;rig.idleT=still?(rig.idleT||0)+dt:0;if(!still)rig.restLeg=null;else if(rig.restLeg==null)rig.restLeg=Math.random()<.5?2:3;
   const rw=still?sstep(3,4.2,rig.idleT):0,rl=rig.restLeg;
@@ -457,7 +463,7 @@ function animHorse(rig,dt,s,onStep){// s:{speed,air,vy,v0,time,rear,stumble,idle
   const flex=rig.flex,cl=Math.cos(flex),sl=Math.sin(flex);
   // a planted hoof must stay put: the ground it covers in stance (speed x stance time) can't exceed what the leg
   // can reach, so as speed rises each hoof spends a smaller part of the stride on the ground (more time in the air)
-  const fs=g.f*(Bs.stride||1),SS=rig.S||1,du=fs>0&&s.speed>0?Math.min(g.duty,1.05*SS*fs/s.speed):g.duty,Ls=fs>0?s.speed*du/fs:0,cp=Math.cos(pitch),sp=Math.sin(pitch),
+  const fs=g.f*(Bs.stride||1),SS=rig.S||1,du=fs>0&&s.speed>0?Math.min(g.duty,.78*SS*fs/s.speed):g.duty,Ls=fs>0?s.speed*du/fs:0,cp=Math.cos(pitch),sp=Math.sin(pitch),
     byy=rig.body.position.y,bzz=rig.body.position.z,lf=sstep(.3,4,s.speed);
   rig.legs.forEach((L,i)=>{const p=frac(rig.phase+g.off[i]),st=p<du,q=st?p/du:(p-du)/(1-du);
     const strike=L.lastP>p;if(onStep&&s.speed>.3&&!s.air&&strike)onStep(i,g);L.lastP=p;
@@ -476,6 +482,7 @@ function animHorse(rig,dt,s,onStep){// s:{speed,air,vy,v0,time,rear,stumble,idle
     if(!L.front){const dy=ly-rig.loin.position.y,dz=lz-rig.loin.position.z;ly=dy*cl+dz*sl;lz=-dy*sl+dz*cl}ly-=L.hip.position.y;lz-=L.hip.position.z;
     // a standing horse locks its forelegs: small shortfalls are taken up by the hoof settling, not by bending the knee
     if(L.front&&s.speed<.5&&!s.air){const D0=Math.hypot(ly,lz),df=(L.l1+L.l2)*.998-D0;if(df>0&&df<.015){ly*=(D0+df)/D0;lz*=(D0+df)/D0}}
+    if(st&&!s.air){const sh=Math.hypot(ly,lz)-(L.l1+L.l2)*.995;if(sh>0)rig.need=Math.max(rig.need||0,(rig.drop||0)+sh*1.05)}
     const sg=L.front?1:-1,l1=L.l1,l2=L.l2,D=clamp(Math.hypot(ly,lz),Math.abs(l1-l2)+.01,(l1+l2)*.999),tau=Math.atan2(-lz,-ly);
     const al=Math.acos(clamp((l1*l1+D*D-l2*l2)/(2*l1*D),-1,1)),be=Math.PI-Math.acos(clamp((l1*l1+l2*l2-D*D)/(2*l1*l2),-1,1));
     const t1=tau-sg*al,bk=sg*be,th=t1-L.p1,kn=bk+L.p1-L.p2,fe=(a3-pitch-(L.front?0:flex))-L.p3-t1-bk+L.p2;

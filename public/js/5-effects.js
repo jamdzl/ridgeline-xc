@@ -101,23 +101,32 @@ function waterStep(t,v,r=1,pan=0){
 function tone(t,type,f0,f1,peak,dec,pan=0,wet=.3,a=.004){const o=AC.createOscillator();o.type=type;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+a+dec);
   const g=AC.createGain();o.connect(g);out(g,wet,pan);env(g,t,a,peak,dec);o.start(t);o.stop(t+a+dec+.05)}
 // one hoof strike: deep body thump + surface layer (packed dirt crunch, soft turf, or water)
-function hoof(surface,I,front){if(!AC||muted)return;const t=AC.currentTime+Math.random()*.012,r=1+(Math.random()-.5)*.16,v=I*(.85+Math.random()*.3),pan=(Math.random()-.5)*.2;
+function hoof(surface,I,front){if(!AC||muted)return;const mw=typeof SH!=='undefined'?(SH.S**3)*(SH.bulk||1)*(SH.legT||1):1,hw=Math.pow(mw,-.45);   // a heavy horse lands deeper and harder
+  const t=AC.currentTime+Math.random()*.012,r=(1+(Math.random()-.5)*.16)*hw,v=I*(.85+Math.random()*.3)*Math.pow(mw,.25),pan=(Math.random()-.5)*.2;
   if(surface==='water'){waterStep(t,v,r,pan);return}
-  tone(t,'sine',(front?96:84)*r,(front?48:42),.95*v,.15,pan,.25);           // chest-deep thump
+  tone(t,'sine',(front?96:84)*r,(front?48:42)*hw,.95*v,.15/hw,pan,.25);           // chest-deep thump
   tone(t,'triangle',190*r,110,.18*v,.06,pan,.2);
   if(surface==='dirt'){noiseHit(t,'bandpass',420*r,1.1,.55*v,.09,pan);noiseHit(t,'highpass',2600*r,.5,.1*v,.03,pan,.2)}   // packed track: knock + grit
   else{noiseHit(t,'bandpass',260*r,.9,.45*v,.11,pan);noiseHit(t+.008,'bandpass',1300*r,.6,.05*v,.07,pan,.2)}            // turf: soft thud + grass swish
 }
 // breathing locked to the stride at canter/gallop (horses exhale once per stride)
-function breath(I,exhale){if(!AC||muted)return;const t=AC.currentTime;
+function breath(I,exhale){if(!AC||muted)return;const t=AC.currentTime;if(typeof camMode!=='undefined'&&camMode===3)I*=1.9;   // right there, between the ears
   if(exhale){noiseHit(t,'bandpass',360,.8,.3*I,.22,0,.15,.025);noiseHit(t,'bandpass',950,1.4,.09*I,.15,0,.1,.02);
     if(I>.9){tone(t,'sine',96,58,.16*(I-.6),.1,0,.1,.01);noiseHit(t+.02,'bandpass',600,3,.05*I,.08,0,.05,.005)}}   // chest grunt + nostril flutter at full gallop
   else noiseHit(t,'bandpass',1150,1.2,.07*I,.12,0,.1,.04)}
 function snort(){if(!AC||muted)return;const t=AC.currentTime;for(let i=0;i<6;i++)noiseHit(t+i*.035,'bandpass',520+Math.random()*200,1,.22*(1-i/7),.05,0,.3,.005);noiseHit(t+.2,'bandpass',300,.7,.15,.35,0,.3,.02)}
+function whinny(kind){if(!AC||muted)return;const t=AC.currentTime+.02,mw=typeof SH!=='undefined'?(SH.S**3)*(SH.bulk||1):1,p=Math.pow(mw,-.3)*(.92+Math.random()*.16);
+  const neigh=kind!=='nicker',dur=neigh?1.1+Math.random()*.5:.55,N=64,cv=new Float32Array(N);
+  for(let i=0;i<N;i++){const u=i/(N-1),base=neigh?(u<.12?lerp(700,1150,u/.12):lerp(1150,520,Math.pow((u-.12)/.88,.8))-60*Math.floor(u*5)):lerp(170,120,u),vib=neigh?(1+.07*Math.sin(u*dur*TAU*9.5)):(1+.25*Math.max(0,Math.sin(u*dur*TAU*11)));cv[i]=base*vib*p}
+  const o=AC.createOscillator();o.type='sawtooth';o.frequency.setValueCurveAtTime(cv,t,dur);const f1=AC.createBiquadFilter(),f2=AC.createBiquadFilter(),g=AC.createGain(),m=AC.createGain();
+  f1.type='bandpass';f1.frequency.value=(neigh?1050:420)*p;f1.Q.value=2.2;f2.type='bandpass';f2.frequency.value=(neigh?2500:900)*p;f2.Q.value=3;o.connect(f1);o.connect(f2);f1.connect(m);f2.connect(m);m.gain.value=.6;m.connect(g);out(g,.4,(Math.random()-.5)*.2);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(neigh?.22:.16,t+.05);g.gain.setValueAtTime(neigh?.22:.16,t+dur*.6);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.start(t);o.stop(t+dur+.05);
+  noiseHit(t,'bandpass',neigh?1400:500,1,neigh?.05:.08,dur*.8,0,.3,.05)}   // and the breath through it
 function bird(){if(!AC||muted)return;const t=AC.currentTime,pan=(Math.random()-.5)*1.6,b=2600+Math.random()*1600,n=2+Math.random()*4|0;
   for(let i=0;i<n;i++)tone(t+i*.11,'sine',b*(1+(i%2)*.18),b*(.85+Math.random()*.4),.025,.07,pan,.6,.01)}
 function audioTick(dt,speed,idle,riding){if(!AC)return;MASTER.gain.value=muted?0:.9;const t=AC.currentTime;
-  windG.gain.setTargetAtTime(riding?.007+sstep(2,15,speed)*.06:0,t,riding?.3:.15);   // rushing air only while actually riding: silent when paused or after the finishwindF.frequency.setTargetAtTime(250+speed*55,t,.3);
+  windG.gain.setTargetAtTime(riding?.007+sstep(2,15,speed)*.06:0,t,riding?.3:.15);   // rushing air only while actually riding: silent when paused or after the finish
+  windF.frequency.setTargetAtTime(250+speed*55,t,.3);
   if(T>nextBird){nextBird=T+3+Math.random()*7;if(!riding||speed<9)bird()}
   if(idle&&T>nextSnort){if(nextSnort)snort();nextSnort=T+7+Math.random()*8}}
 // UI / event sounds
@@ -135,6 +144,7 @@ function snd(type,vol=1){if(!AC||muted)return;const t=AC.currentTime;
   else if(type==='knock'){tone(t,'triangle',210,150,.5*vol,.12);noiseHit(t,'bandpass',900,2,.4*vol,.08);tone(t+.04,'sine',70,40,.8*vol,.2)}
   else if(type==='splash'){waterStep(t,1.6*vol,.8);waterStep(t+.06,1.1*vol,1);noiseHit(t,'lowpass',700,.6,.45*vol,.6,0,.6,.01)}   // landing in water: a big double splash
   else if(type==='snort')snort();
+  else if(type==='whinny')whinny('neigh');else if(type==='nicker')whinny('nicker');
   else if(type==='plop'){tone(t,'sine',150,70,.35*vol,.09,0,.2);noiseHit(t,'lowpass',500,.7,.18*vol,.08,0,.2)}
   else{const f=type==='go'?880:type==='win'?660:type==='bad'?180:440,L=type==='win'?.5:.18;tone(t,'triangle',f,f*(type==='bad'?.8:1),.22*vol,L,0,.2,.01);
     if(type==='win'){tone(t+.15,'triangle',880,880,.2,.3,0,.3);tone(t+.3,'triangle',1100,1100,.2,.45,0,.3)}}}

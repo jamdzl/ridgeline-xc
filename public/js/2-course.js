@@ -10,19 +10,25 @@ const DIFF={easy:{n:8,R:125,h:[.6,.85],minR:26,combos:0,alts:1,bank:.55,label:'E
 function genCourse(seed,dk){const D=DIFF[dk]||DIFF.normal;
   for(let at=0;at<60;at++){const rnd=mulberry(seed*7919+at*1013+dk.length*31);
     // course shape, from its own draw: a flowing loop, a twisty loop with more bends, or a figure-8 that crosses itself
-    const sv=mulberry(seed*97+3)(),SHAPE=at>=30?'loop':sv<.5?'loop':sv<.78?'twisty':'figure-8';   // a shape that won't fit falls back to a loop
+    const sv=mulberry(seed*97+3)(),SHAPE=at>=30?'loop':sv<.34?'loop':sv<.52?'twisty':sv<.7?'figure-8':'meandering';   // a shape that won't fit falls back to a loop
     const N=SHAPE==='twisty'?(rnd()<.6?8:10):SHAPE==='figure-8'?18:10+(rnd()*6|0),rot=rnd()*TAU;let CP;
-    if(SHAPE==='figure-8'){const A=D.R*(.92+.12*rnd()),B=D.R*(1.0+.15*rnd());CP=[];for(let i=0;i<N;i++){const t=i/N*TAU,j=1+(rnd()-.5)*.1,x=A*Math.sin(t)*j,z=B*Math.sin(t)*Math.cos(t)*j*1.5;
+    if(SHAPE==='meandering'){   // layered waves round a loop: hairpins, inner loops, S-bends, the track crossing itself
+      const K=[[1,.85],[2,.22+.22*rnd()],[3,.1+.14*rnd()],[4,.03+.06*rnd()],[5,.01+.03*rnd()]],ph=K.map(()=>[rnd()*TAU,rnd()*TAU]);CP=[];const NN=26;
+      for(let i=0;i<NN;i++){const t=i/NN*TAU;let x=0,z=0;K.forEach(([k,a],j)=>{x+=a*Math.cos(k*t+ph[j][0]);z+=a*Math.sin(k*t+ph[j][1])});CP.push([x,z])}
+      const mx=Math.max(...CP.map(p=>Math.hypot(p[0],p[1]))),sc=Math.min(D.R*1.3,226)/mx;CP=CP.map(p=>[p[0]*sc*Math.cos(rot)-p[1]*sc*Math.sin(rot),p[0]*sc*Math.sin(rot)+p[1]*sc*Math.cos(rot)])}
+    else if(SHAPE==='figure-8'){const A=D.R*(.92+.12*rnd()),B=D.R*(1.0+.15*rnd());CP=[];for(let i=0;i<N;i++){const t=i/N*TAU,j=1+(rnd()-.5)*.1,x=A*Math.sin(t)*j,z=B*Math.sin(t)*Math.cos(t)*j*1.5;
       CP.push([x*Math.cos(rot)-z*Math.sin(rot),x*Math.sin(rot)+z*Math.cos(rot)])}}
     else{const tw=SHAPE==='twisty';let rad=[];for(let i=0;i<N;i++)rad.push(D.R*(tw?(i%2?(N>8?.8:.74):1.12)+(rnd()-.5)*.1:.68+.64*rnd()));   // twisty: in and out around the course, a clover of S-bends
       if(!tw)rad=rad.map((r,i)=>(r*2+rad[(i+1)%N]+rad[(i+N-1)%N])/4);
       CP=rad.map((r,i)=>{const a=rot+i/N*TAU+(rnd()-.5)*(tw?.2:.3);return[Math.cos(a)*r,Math.sin(a)*r]})}
-    if(Math.max(...CP.map(p=>Math.hypot(p[0],p[1])))>232)continue;
+    if(Math.max(...CP.map(p=>Math.hypot(p[0],p[1])))>232)continue
     const cv=new THREE.CatmullRomCurve3(CP.map(p=>new V3(p[0],0,p[1])),true,'centripetal'),L=cv.getLength(),M=Math.ceil(L/4),P=[];
     for(let i=0;i<M;i++)P.push(cv.getPointAt(i/M));
     const RC=P.map((b,i)=>{const a=P[(i+M-2)%M],c=P[(i+2)%M],ab=a.distanceTo(b),bc=b.distanceTo(c),ca=c.distanceTo(a),q=(ab+bc+ca)/2;return ab*bc*ca/(4*Math.sqrt(Math.max(1e-9,q*(q-ab)*(q-bc)*(q-ca))))});
-    if(Math.min(...RC)<D.minR)continue;
-    const nearX=u=>SHAPE==='figure-8'&&(()=>{const p=P[Math.floor(frac(u)*M)%M];return Math.hypot(p.x,p.z)<34})();
+    if(Math.min(...RC)<D.minR*(SHAPE==='meandering'?.7:1))continue   // meandering courses may have real hairpins
+    const CX=P.map((p,i)=>{let m=1e9;for(let j=0;j<M;j++){const d=Math.min(Math.abs(i-j),M-Math.abs(i-j));if(d*4<60)continue;m=Math.min(m,Math.hypot(p.x-P[j].x,p.z-P[j].z))}return m});
+    if(SHAPE==='loop'&&Math.min(...CX)<26)continue
+    const nearX=u=>CX[Math.floor(frac(u)*M)%M]<30;
     const rcAt=u=>RC[Math.floor(frac(u)*M)%M],straight=(u,len)=>{let m=1e9;for(let d=-8;d<=len;d+=4){if(nearX(u+d/L))return 0;m=Math.min(m,rcAt(u+d/L))}return m};
     // jump "units": a single fence, an a/b combination, a bank (up + drop), a ditch, or a fence with a long-route option
     const units=D.n-D.combos,u0=75/L,u1=1-60/L,FD=[],FU=[],LB=[];let prevT='';const kind=new Array(units).fill('single');
@@ -32,9 +38,10 @@ function genCourse(seed,dk){const D=DIFF[dk]||DIFF.normal;
     for(let c=0;c<D.alts;c++){const k=free();if(k!=null)kind[k]='alt'}
     let ok=true,num=0;
     for(let k=0;k<units;k++){let u=u0+(k+.5)/units*(u1-u0),bestU=u,bestS=-1;const K=kind[k],need=K==='combo'?20:K==='bank'?26:K==='alt'?30:4;
-      const span=SHAPE==='figure-8'?40:14;for(let d=-span;d<=span;d+=2){const uu=u+d/L,sc=straight(uu,need);if(sc>bestS){bestS=sc;bestU=uu}}
+      const span=SHAPE==='figure-8'||SHAPE==='meandering'?40:14;for(let d=-span;d<=span;d+=2){const uu=u+d/L,sc=straight(uu,need);if(sc>bestS){bestS=sc;bestU=uu}}
       if(bestS<(K==='bank'||K==='alt'?45:30)){if(K==='single'||K==='ditch'){ok=false;break}kind[k]='single';k--;continue}num++;
-      const pick=(wide)=>{let t;do t=FTYPES[rnd()*FTYPES.length|0];while(t===prevT||(wide&&t==='barrels'));prevT=t;return t};
+      // about three quarters of the rail fences become triple bars (its own draw, so the rest of the course is unchanged)
+      const pick=(wide)=>{let t;do t=FTYPES[rnd()*FTYPES.length|0];while(t===prevT||(wide&&t==='barrels'));prevT=t;return t==='rails'&&mulberry(seed*53+k*7+FD.length)()<.75?'triple':t};
       const hh=()=>Math.round(lerp(D.h[0],D.h[1],Math.min(1,k/units*.6+rnd()*.45))*20)/20;
       if(K==='combo'){const t=rnd()<.5?'rails':pick(),h=hh();FD.push([t,h],[rnd()<.5?t:'log',h]);FU.push(bestU,bestU+16/L);LB.push(num+'a',num+'b')}
       else if(K==='bank'){const h=D.bank;FD.push(['bank',h],['drop',h]);FU.push(bestU,bestU+9/L);LB.push(num+'a',num+'b')}
