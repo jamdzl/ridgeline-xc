@@ -154,3 +154,4 @@ kbd{font:700 13px 'Barlow Condensed',sans-serif;background:#e7ebe5;border-radius
 #fxList small{opacity:.7;flex-basis:100%;padding-left:42px;margin-top:-2px}
 .fx-perfect i{color:#2f9b4f}.fx-clear i{color:#2f6b45}.fx-knock i{color:#c98a00}.fx-refusal i,.fx-run-out i{color:#d7263d}
 #fxTip{margin:8px 0 2px;font-size:14px}
+.credits{font-size:11px;opacity:.65;margin-top:8px}.credits a{color:inherit}

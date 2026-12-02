@@ -337,13 +337,14 @@ function frame(now) {
     horse.ears[1].getWorldPosition(tmp);
     want.add(tmp).multiplyScalar(0.5);
     const S = horse.S || 1;
-    want.addScaledVector(fw, -0.38 * S);
-    want.y += 0.2 * S;
+    // (a little above and behind the ears, so the head and neck don't fill the view)
+    want.addScaledVector(fw, -0.5 * S);
+    want.y += 0.36 * S;
     // a rider's head soaks up most of the horse's bounce: follow the ears closely across and along, but settle
     // their up-and-down over about a quarter of a second, and aim from that steadied height (no nodding view)
     if (camSnap) camBase.copy(want);
     else {
-      const k = 1 - Math.exp(-dt * 22);
+      const k = 1 - Math.exp(-dt * 12);
       camBase.x += (want.x - camBase.x) * k;
       camBase.z += (want.z - camBase.z) * k;
       camBase.y += (want.y - camBase.y) * (1 - Math.exp(-dt * 4.5));

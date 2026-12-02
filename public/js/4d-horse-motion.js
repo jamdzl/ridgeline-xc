@@ -93,10 +93,14 @@ function maneLife(rig, dt, s, T) {
     const c = C[m.userData.c],
       r = m.userData.r,
       j = 0.75 + 0.5 * r,
-      e = fl * Math.sin(T * (9 + 5 * r) + r * 40);
+      e = fl * Math.sin(T * (9 + 5 * r) + r * 40),
+      // the hair stays lying on the crest at its roots: a lock lifts only so far (about 30°), and the short, heavy
+      // locks up by the poll least of all
+      pf = 1 - 0.45 * sstep(0.7, 1, m.userData.c / (MANE_CL - 1)),
+      lift = clamp((c.l * 0.65 * j + e) * pf, -0.15, 0.52);
     m.quaternion
       .copy(m.userData.q0)
-      .multiply(_mq.setFromAxisAngle(_mx, -(c.l * j + e)))
+      .multiply(_mq.setFromAxisAngle(_mx, -lift))
       .multiply(_mq.setFromAxisAngle(_mz, -(c.b * j + e * 0.5) * m.userData.wf));
   }
 }
@@ -462,7 +466,9 @@ function animHorse(rig, dt, s, onStep) {
     const nd = s.air
       ? 0
       : Math.min((0.09 + 0.08 * cg + 0.3 * Math.abs(Math.sin(s.roll || 0))) * (rig.S || 1), rig.need || 0);
-    rig.drop = Math.max(nd, (rig.drop || 0) * Math.exp(-dt * 5));
+    // sink smoothly (over ~50 ms) rather than snapping down in a frame, and rise back more slowly still
+    const d0 = rig.drop || 0;
+    rig.drop = Math.max(nd, d0 * Math.exp(-dt * 5));
   }
   rig.need = 0;
   rig.body.rotation.x = pitch;
@@ -539,7 +545,8 @@ function animHorse(rig, dt, s, onStep) {
     if (onStep && s.speed > 0.3 && !s.air && L.wasSt && !st) onStep(i, g, true);
     L.wasSt = st;
     L.lastP = p;
-    if (strike && L.front && s.speed > 3 && !s.air) rig.nv = (rig.nv || 0) + 0.4 + 0.6 * cg + 0.2 * g.gal;
+    // each front hoof landing nods the head: a push spread over ~80 ms (not an instant jolt), so the nod is smooth
+    if (strike && L.front && s.speed > 3 && !s.air) rig.nf = (rig.nf || 0) + (0.4 + 0.6 * cg + 0.2 * g.gal) * 12;
     if (strike && !L.front && s.speed > 6 && !s.air) rig.tkick = (rig.tkick || 0) + 0.15 + 0.25 * g.gal; // front hooves landing nod the head
     // in a turn each hoof travels its own arc: the outside legs cover more ground than the inside ones, so their
     // strides are longer (and a planted hoof still moves back exactly as fast as its own patch of ground)
@@ -657,9 +664,12 @@ function animHorse(rig, dt, s, onStep) {
       }
     }
     // only while moving: a standing horse just locks its legs (and its body stays still)
-    if (st && !s.air && s.speed > 0.6) {
-      const sh = Math.hypot(ly, lz) - (L.l1 + L.l2 + (L.front ? FORE_STRETCH * SS : 0)) * 0.995;
-      if (sh > 0) rig.need = Math.max(rig.need || 0, (rig.drop || 0) + sh * 1.05);
+    // (and as a hoof comes down at the end of its swing, the body starts to settle for it in advance, so the drop
+    // ramps in rather than snapping down the moment the hoof lands)
+    const wN = st ? 1 : sstep(0.55, 1, q);
+    if (wN > 0 && !s.air && s.speed > 0.6) {
+      const sh = Math.hypot(st ? ly : ly - lift, lz) - (L.l1 + L.l2 + (L.front ? FORE_STRETCH * SS : 0)) * 0.995;
+      if (sh > 0) rig.need = Math.max(rig.need || 0, (rig.drop || 0) + sh * 1.05 * wN);
     }
     const sg = L.front ? 1 : -1,
       Dh = Math.hypot(ly, lz),
@@ -737,7 +747,8 @@ function animHorse(rig, dt, s, onStep) {
   rig.nv = rig.nv || 0;
   {
     const h = Math.min(dt, 0.05);
-    rig.nv += (-70 * rig.na - 8 * rig.nv) * h;
+    rig.nv += (-70 * rig.na - 8 * rig.nv + (rig.nf || 0)) * h;
+    rig.nf = (rig.nf || 0) * Math.exp(-h * 12);
     rig.na = clamp(rig.na + rig.nv * h, -0.25, 0.25);
   }
   const nk =

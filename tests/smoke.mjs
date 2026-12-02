@@ -206,6 +206,36 @@ ok(
   );
   ok(rf.jumped && rf.pen === rf.a.pen, 'taken away and re-presented at a canter: jumps it, no further penalty');
 }
+// recorded sounds: every take decodes, and the sounds that use them play recordings (not the synthesised fallback)
+{
+  const au = await page.evaluate(async () => {
+    audio();
+    for (let i = 0; i < 40 && Object.keys(SAMPLES).some(k => (SBUF[k] || []).length < SAMPLES[k].length); i++)
+      await new Promise(r => setTimeout(r, 100));
+    const n = {};
+    for (const k of Object.keys(SAMPLES)) n[k] = [(SBUF[k] || []).length, SAMPLES[k].length];
+    return { n, played: ['snort', 'neigh', 'applause', 'splash', 'hawk'].every(k => playSample(k, { gain: 0 })) };
+  });
+  ok(
+    Object.values(au.n).every(([a, b]) => a === b) && au.played,
+    'recorded sounds decode and play (' +
+      Object.entries(au.n)
+        .map(([k, [a, b]]) => k + ' ' + a + '/' + b)
+        .join(', ') +
+      ')',
+  );
+}
+// offline play: every script the page loads is in the service worker's offline list
+{
+  const fs = await import('node:fs'),
+    html = fs.readFileSync(new globalThis.URL('../public/index.html', import.meta.url), 'utf8'),
+    sw = fs.readFileSync(new globalThis.URL('../public/sw.js', import.meta.url), 'utf8'),
+    miss = [...html.matchAll(/<script src="(js\/[^"]+)"/g)].map(m => m[1]).filter(j => !sw.includes("'" + j + "'"));
+  ok(
+    !miss.length,
+    'every script is cached for offline play' + (miss.length ? ' (missing: ' + miss.join(', ') + ')' : ''),
+  );
+}
 r = await sk('step', 0, 30, 14.5, 4, 70, false);
 ok(/too fast|heavily/i.test(r.toast) && r.dConf < 0, `galloping off the water step jars the horse (${r.toast})`);
 

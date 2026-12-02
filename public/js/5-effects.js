@@ -399,6 +399,7 @@ function audio() {
     vg.gain.value = 0.16;
     VERB.connect(vg);
     vg.connect(MASTER);
+    decodeSamples();
     // wind bed, rises with speed
     const ws = AC.createBufferSource();
     ws.buffer = noiseBuf;
@@ -500,7 +501,11 @@ function hoof(surface, I, front) {
     v = I * (0.85 + Math.random() * 0.3) * Math.pow(mw, 0.25),
     pan = (Math.random() - 0.5) * 0.2;
   if (surface === 'water') {
-    waterStep(t, v, r, pan);
+    // a recorded splash, pitched down for a heavy hoof (the synthesised one is the fallback)
+    if (
+      !playSample('splash', { gain: 0.35 + 0.45 * Math.min(1, v), rate: 0.82 * r, pan, vary: 0.08, at: t, wet: 0.35 })
+    )
+      waterStep(t, v, r, pan);
     return;
   }
   tone(t, 'sine', (front ? 96 : 84) * r, (front ? 48 : 42) * hw, 0.95 * v, 0.15 / hw, pan, 0.25); // chest-deep thump
@@ -529,8 +534,47 @@ function breath(I, exhale) {
   } // chest grunt + nostril flutter at full gallop
   else noiseHit(t, 'bandpass', 1150, 1.2, 0.07 * I, 0.12, 0, 0.1, 0.04);
 }
+// recorded sounds (see 5s-samples and tools/sounds): decoded once when audio starts, then played with a little
+// variation each time (pitch, level), lower for a bigger horse, so a repeated clip never sounds identical
+const SBUF = {},
+  SLAST = {};
+function decodeSamples() {
+  if (typeof SAMPLES === 'undefined') return;
+  for (const [k, takes] of Object.entries(SAMPLES)) {
+    SBUF[k] = [];
+    takes.forEach(b64 => {
+      const bin = atob(b64),
+        u = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      AC.decodeAudioData(u.buffer).then(
+        b => SBUF[k].push(b),
+        () => {},
+      );
+    });
+  }
+}
+// play one take of a recorded sound (never the same take twice running), a little different every time
+function playSample(name, { gain = 1, pan = 0, wet = 0.3, vary = 0.06, rate = 1, at = 0 } = {}) {
+  const T = SBUF[name];
+  if (!AC || !T || !T.length) return false;
+  let i = (Math.random() * T.length) | 0;
+  if (T.length > 1 && i === SLAST[name]) i = (i + 1) % T.length;
+  SLAST[name] = i;
+  const b = T[i],
+    s = AC.createBufferSource(),
+    g = AC.createGain(),
+    big = typeof SH !== 'undefined' ? Math.pow(SH.S ** 3 * (SH.bulk || 1), -0.12) : 1;
+  s.buffer = b;
+  s.playbackRate.value = rate * big * (1 + (Math.random() * 2 - 1) * vary);
+  g.gain.value = gain * (0.85 + Math.random() * 0.3);
+  s.connect(g);
+  out(g, wet, pan);
+  s.start(Math.max(AC.currentTime + 0.005, at));
+  return true;
+}
 function snort() {
   if (!AC || muted) return;
+  if (playSample('snort', { gain: 0.75 })) return; // a real snort; the synthesised one below is the fallback
   const t = AC.currentTime;
   for (let i = 0; i < 6; i++)
     noiseHit(t + i * 0.035, 'bandpass', 520 + Math.random() * 200, 1, 0.22 * (1 - i / 7), 0.05, 0, 0.3, 0.005);
@@ -538,6 +582,8 @@ function snort() {
 }
 function whinny(kind) {
   if (!AC || muted) return;
+  // a neigh is a recording (a real horse's two-toned call); the soft nicker is synthesised
+  if (kind !== 'nicker' && playSample('neigh', { gain: 0.6, rate: 0.95, vary: 0.05, wet: 0.4 })) return;
   const t = AC.currentTime + 0.02,
     mw = typeof SH !== 'undefined' ? SH.S ** 3 * (SH.bulk || 1) : 1,
     // (the neigh sits about five semitones below a pony's: a big horse's voice; its resonances drop with it)
@@ -603,6 +649,16 @@ function audioTick(dt, speed, idle, riding) {
     nextBird = T + 3 + Math.random() * 7;
     if (!riding || speed < 9) bird();
   }
+  // now and then a red-tailed hawk calls, high and far off over the hills (somewhere off to one side)
+  if (T > (audioTick.hawk || (audioTick.hawk = T + 20 + Math.random() * 30))) {
+    audioTick.hawk = T + 40 + Math.random() * 60;
+    playSample('hawk', {
+      gain: 0.2,
+      wet: 0.75,
+      vary: 0.04,
+      pan: (Math.random() < 0.5 ? -1 : 1) * (0.4 + Math.random() * 0.5),
+    });
+  }
   if (idle && T > nextSnort) {
     if (nextSnort) snort();
     nextSnort = T + 7 + Math.random() * 8;
@@ -634,6 +690,8 @@ function snd(type, vol = 1) {
     noiseHit(t, 'bandpass', 1800, 0.7, 0.5 * vol, 0.25);
     noiseHit(t + 0.05, 'highpass', 3000, 0.5, 0.25 * vol, 0.2);
     tone(t, 'sine', 80, 50, 0.5 * vol, 0.12);
+  } else if (type === 'applause' && playSample('applause', { gain: 0.45 * vol, vary: 0.03, wet: 0.35 })) {
+    // a real crowd (the synthesised clapping below is the fallback)
   } else if (type === 'applause') {
     // a crowd applauding: each person claps at their own steady pace with their own hand tone; they join, then drop out
     for (let c = 0; c < 26; c++) {
@@ -665,8 +723,9 @@ function snd(type, vol = 1) {
     noiseHit(t, 'bandpass', 900, 2, 0.4 * vol, 0.08);
     tone(t + 0.04, 'sine', 70, 40, 0.8 * vol, 0.2);
   } else if (type === 'splash') {
-    waterStep(t, 1.6 * vol, 0.8);
-    waterStep(t + 0.06, 1.1 * vol, 1);
+    if (!playSample('splash', { gain: 0.9 * vol, rate: 0.7, at: t, wet: 0.5 })) waterStep(t, 1.6 * vol, 0.8);
+    if (!playSample('splash', { gain: 0.7 * vol, rate: 0.85, at: t + 0.07, wet: 0.5 }))
+      waterStep(t + 0.06, 1.1 * vol, 1);
     noiseHit(t, 'lowpass', 700, 0.6, 0.45 * vol, 0.6, 0, 0.6, 0.01);
   } // landing in water: a big double splash
   else if (type === 'snort') snort();

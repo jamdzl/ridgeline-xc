@@ -1,0 +1,60 @@
+{
+  "snort": {
+    "files": [
+      "src/snort.wav"
+    ],
+    "channels": 1,
+    "credit": "\"Horse(snort)_3.wav\" by o_ciz, https://freesound.org/s/475483/",
+    "license": "CC0 1.0",
+    "note": "first 0.62 s of the original (the rest is silence)"
+  },
+  "neigh": {
+    "files": [
+      "src/neigh_1.flac",
+      "src/neigh_2.flac",
+      "src/neigh_3.flac"
+    ],
+    "channels": 1,
+    "credit": "\"horse.mp3\" by 3bagbrew, https://freesound.org/s/59569/",
+    "license": "CC0 1.0",
+    "note": "its three calls: 0.02-2.02 s (a full whinny), 3.42-4.20 s and 4.92-5.40 s (short calls)"
+  },
+  "applause": {
+    "files": [
+      "src/applause_1.flac",
+      "src/applause_2.flac",
+      "src/applause_3.flac"
+    ],
+    "channels": 2,
+    "bitrate": "80k",
+    "credit": "\"applause cheer medium crowd ext close outdoor festival performance.flac\" by kyles, https://freesound.org/s/629852/",
+    "license": "CC0 1.0",
+    "note": "three takes: 1.3-5.5 s, 8.3-11.6 s, 12.0-15.6 s"
+  },
+  "splash": {
+    "files": [
+      "src/splash_1.flac",
+      "src/splash_2.flac",
+      "src/splash_3.flac",
+      "src/splash_4.flac",
+      "src/splash_5.flac",
+      "src/splash_6.flac"
+    ],
+    "channels": 1,
+    "credit": "\"splashing footsteps.mp3\" by soundmary, https://freesound.org/s/194993/",
+    "license": "CC BY 4.0 (attribution required: credited in the game and README)",
+    "note": "six single splashes cut from the steps at ~0.3-4.2 s"
+  },
+  "hawk": {
+    "files": [
+      "src/hawk_1.flac",
+      "src/hawk_2.flac",
+      "src/hawk_3.flac"
+    ],
+    "channels": 1,
+    "bitrate": "80k",
+    "credit": "\"210227 Red Tailed Hawk, eq isolated calls, roof 77mel 10am.wav\" by TRP, https://freesound.org/s/616926/",
+    "license": "CC0 1.0",
+    "note": "its three main calls: 4.52-5.27 s, 6.66-7.41 s, 11.52-12.67 s"
+  }
+}

@@ -12,6 +12,7 @@ const CORE = [
   'js/1-core.js',
   'js/2-course.js',
   'js/3-world.js',
+  'js/3h-horsefield.js',
   'js/4-horse.js',
   'js/4a-horse-shape.js',
   'js/4b-horse-rig.js',
@@ -19,9 +20,14 @@ const CORE = [
   'js/4d-horse-motion.js',
   'js/4e-horse-init.js',
   'js/5-effects.js',
+  'js/5a-atmos.js',
+  'js/5s-samples.js',
   'js/6-game.js',
   'js/6b-approach.js',
   'js/7-online.js',
+  'js/7a-analysis.js',
+  'js/7r-replay.js',
+  'js/7s-stable.js',
   'js/8-main.js',
 ];
 self.addEventListener('install', e => {
