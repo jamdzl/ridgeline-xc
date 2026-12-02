@@ -64,8 +64,10 @@ function maneLife(rig, dt, s, T) {
     wg = Math.hypot(W[0], W[2]);
   const steps = Math.max(1, Math.ceil(dt / 0.01)),
     h = Math.min(dt, 0.05) / steps,
-    // how heavy the hair feels (gravity plus the neck's own up-and-down acceleration): ~0 while airborne
-    ge = clamp(9.8 + (rig.mna = lerp(rig.mna || 0, a, 1 - Math.exp(-dt * 12))), 0, 25),
+    // the stride's bounce, smoothed (a gentle sway, not a flap every beat), and whether the horse is in the air over a
+    // fence (the hair goes weightless and floats; on landing it settles back down in one soft fall)
+    sa = (rig.mna = lerp(rig.mna || 0, a, 1 - Math.exp(-dt * 6))),
+    fly = (rig.mair = lerp(rig.mair || 0, s.air ? 1 : 0, 1 - Math.exp(-dt * (s.air ? 5 : 3)))),
     ry = rig.root.rotation.y,
     cw = W[0] * Math.cos(ry) - W[2] * Math.sin(ry); // crosswind, across the horse
   for (let k = 0; k < MANE_CL; k++) {
@@ -73,27 +75,29 @@ function maneLife(rig, dt, s, T) {
       f = k / (MANE_CL - 1);
     // lift: the moving air and the wind (gusting along the crest), plus how heavy the hair feels: weightless while
     // the horse is airborne it floats up, pressed flat on take-off, slapped down on landing (ge, below)
+    // (the ripple runs from the poll back along the crest, as the air flowing past carries it: k is highest at the poll)
     const tl =
         air * 0.36 +
         wg * 0.09 +
-        (0.1 * air + 0.06 * wg) * Math.sin(T * (5 + 5 * air + 2 * wg) - k * 0.8) +
-        0.55 * (1 - ge / 9.8) * (0.6 + 0.4 * f),
+        (0.06 * air + 0.05 * wg) * Math.sin(T * (2.6 + 1.6 * air + wg) + k * 0.7) +
+        0.5 * fly * (0.6 + 0.4 * f),
       // flow: streaming back with the air, and blown over to one side by a crosswind
-      tb = air * 0.32 + 0.05 * air * Math.sin(T * 4 - k * 0.6) + cw * 0.07 * (0.7 + 0.3 * Math.sin(T * 2.3 - k * 0.5));
-    // a softer spring, kicked hard by each stride's up-and-down: the mane flops and settles with every beat
+      tb =
+        air * 0.32 + 0.04 * air * Math.sin(T * 2.2 + k * 0.6) + cw * 0.07 * (0.7 + 0.3 * Math.sin(T * 1.6 + k * 0.5));
+    // well-damped springs, nudged gently by the stride's (smoothed) bounce
     for (let i = 0; i < steps; i++) {
-      c.vl += (26 * (tl - c.l) - 2 * Math.sqrt(26) * 0.16 * c.vl - a * 0.22 * (0.5 + 0.5 * f)) * h;
+      c.vl += (26 * (tl - c.l) - 2 * Math.sqrt(26) * 0.42 * c.vl - sa * 0.07 * (0.5 + 0.5 * f)) * h;
       c.l += c.vl * h;
-      c.vb += (22 * (tb - c.b) - 2 * Math.sqrt(22) * 0.22 * c.vb + a * 0.06) * h;
+      c.vb += (22 * (tb - c.b) - 2 * Math.sqrt(22) * 0.45 * c.vb + sa * 0.02) * h;
       c.b += c.vb * h;
     }
   }
-  const fl = 0.03 + 0.08 * air + 0.06 * wg; // each lock also flutters on its own
+  const fl = 0.012 + 0.03 * air + 0.025 * wg; // each lock also stirs a little on its own (slowly: hair, not paper)
   for (const m of M) {
     const c = C[m.userData.c],
       r = m.userData.r,
       j = 0.75 + 0.5 * r,
-      e = fl * Math.sin(T * (9 + 5 * r) + r * 40),
+      e = fl * Math.sin(T * (3.5 + 2.5 * r) + r * 40),
       // the hair stays rooted on the crest: the lock bends (more and more towards its tip) rather than swinging up
       // from its root, and the short, heavy locks up by the poll lift least
       pf = 1 - 0.45 * sstep(0.7, 1, m.userData.c / (MANE_CL - 1)),
