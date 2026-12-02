@@ -38,7 +38,7 @@ await lowGfx();
 // autopilot: lines up straight on each fence from well back (as a rider would), jumps at the ideal take-off point,
 // then heads for the finish
 const AUTOPILOT = `(()=>{const g=__game,st=g.st;g.startRide();for(let i=0;i<16000;i++){const f=g.FENCES[st.next];let tx,tz;
-  if(f){const s=(st.x-f.c.x)*f.t.x+(st.z-f.c.z)*f.t.z,lead=s<-12?s*.5:6;tx=f.c.x+f.t.x*lead;tz=f.c.z+f.t.z*lead;if(st.gear<3&&g.mode==='run')g.gearUp();
+  if(f){const s=(st.x-f.c.x)*f.t.x+(st.z-f.c.z)*f.t.z,lead=st.rearm?-16:s<-12?s*.5:6;tx=f.c.x+f.t.x*lead;tz=f.c.z+f.t.z*lead;if(st.gear<3&&g.mode==='run')g.gearUp();
     const hm=g.jumpPlan(st.speed,f.opts[0].need),v0=Math.sqrt(40*hm),ds=st.speed*v0/20;if(!st.air&&s>-ds-.25&&s<-ds+.25)g.jump()}
   else{let bi=0,bd=1e9;g.SAMP.forEach((p,j)=>{const d=(p[0]-st.x)**2+(p[1]-st.z)**2;if(d<bd){bd=d;bi=j}});const q=g.SAMP[(bi+8)%g.SAMP.length];tx=q[0];tz=q[1]}
   let a=Math.atan2(tx-st.x,tz-st.z)-st.yaw;while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;
@@ -141,6 +141,71 @@ ok(
   r.res === 'refusal' && /late/.test(r.toast),
   `pulling up in the last strides makes a nervous horse stop (${r.toast})`,
 );
+// refusing: the horse decides a few strides out, stops short of the fence and stays there (no reset); it can't be
+// pushed through, isn't penalised again until it's been taken away, and jumps when re-presented properly
+{
+  const rf = await page.evaluate(() => {
+    const g = __game,
+      st = g.st;
+    g.startRide();
+    st.count = 0;
+    g.setMode('run');
+    const i = g.FENCES.findIndex(f => f.type === 'rails'),
+      o = g.FENCES[i].opts[0],
+      ahead = () => -((st.x - o.c.x) * o.t.x + (st.z - o.c.z) * o.t.z);
+    st.next = i;
+    const put = (back, v, gear) => {
+      st.x = o.c.x - o.t.x * back;
+      st.z = o.c.z - o.t.z * back;
+      st.yaw = Math.atan2(o.t.x, o.t.z);
+      st.speed = v;
+      st.gear = gear;
+      st.air = false;
+      st.jy = 0;
+    };
+    // 1. walking at it: refuses for want of pace, stops short, smoothly
+    put(12, 1.8, 1);
+    let jump = 0,
+      px = st.x,
+      pz = st.z;
+    for (let n = 0; n < 400; n++) {
+      g.ride(0.02, 0);
+      jump = Math.max(jump, Math.hypot(st.x - px, st.z - pz));
+      px = st.x;
+      pz = st.z;
+    }
+    const a = {
+      pen: st.pen,
+      toast: document.querySelector('#toast').textContent,
+      ahead: ahead(),
+      speed: st.speed,
+      jump,
+    };
+    // 2. kicked on straight at it from where it stopped: no new penalty, can't get through
+    st.gear = 3;
+    for (let n = 0; n < 300; n++) g.ride(0.02, 0);
+    const b = { pen: st.pen, ahead: ahead(), next: st.next };
+    // 3. taken away and re-presented straight at a canter: jumps it
+    put(40, 8.5, 3);
+    st.conf = 80;
+    for (let n = 0; n < 600 && st.next === i; n++) {
+      const s2 = -ahead(),
+        ds = (st.speed * Math.sqrt(40 * g.jumpPlan(st.speed, o.need))) / 20;
+      if (!st.air && s2 > -ds - 0.25 && s2 < -ds + 0.25) g.jump();
+      g.ride(0.02, 0);
+    }
+    return { a, b, jumped: st.next !== i, pen: st.pen };
+  });
+  ok(
+    /Refusal/.test(rf.a.toast) && /pace/.test(rf.a.toast) && rf.a.ahead > 0.6 && rf.a.speed < 0.1 && rf.a.jump < 0.2,
+    `walking at a fence: refused (${rf.a.toast}), stopped ${rf.a.ahead.toFixed(1)} m short, no jump cut (${rf.a.jump.toFixed(2)} m/step)`,
+  );
+  ok(
+    rf.b.pen === rf.a.pen && rf.b.ahead > 0,
+    `pushed straight at it again: no new penalty, can't go through (${rf.b.ahead.toFixed(1)} m short)`,
+  );
+  ok(rf.jumped && rf.pen === rf.a.pen, 'taken away and re-presented at a canter: jumps it, no further penalty');
+}
 r = await sk('step', 0, 30, 14.5, 4, 70, false);
 ok(/too fast|heavily/i.test(r.toast) && r.dConf < 0, `galloping off the water step jars the horse (${r.toast})`);
 
