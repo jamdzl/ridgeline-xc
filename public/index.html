@@ -23,7 +23,8 @@
   <canvas id="map" width="300" height="300"></canvas>
   <div class="bl">
     <div id="gears"></div>
-    <div id="stamWrap"><div id="stam"></div></div>
+    <div class="meter"><span>Breath</span><div id="stamWrap"><div id="stam"></div></div></div>
+    <div class="meter"><span>Confidence</span><div id="confWrap"><div id="conf"></div></div></div>
     <div id="spd">0 km/h</div>
   </div>
   <div id="hudBtns"><button id="bCam" title="Camera (C)">Cam</button><button id="bGhost" title="Ghost (G)">Ghost</button><button id="bSnd" title="Sound (M)">Sound</button><button id="bPause" title="Pause (Esc)">II</button></div>
@@ -83,6 +84,7 @@
   <svg class="rosette" viewBox="0 0 64 64" aria-hidden="true"><g fill="#2f6b45"><path d="M22 40 L14 62 L22 57 L27 63 L30 42Z"/><path d="M42 40 L50 62 L42 57 L37 63 L34 42Z"/></g><circle cx="32" cy="27" r="24" fill="#2f6b45"/><circle cx="32" cy="27" r="17" fill="#fbfaf5"/><circle cx="32" cy="27" r="12" fill="#d7263d"/></svg>
   <h2 id="doneTitle">Finished!</h2><p id="doneSub"></p>
   <div class="res"><span>Course time</span><b id="rTime"></b><span id="lPen">Penalties</span><b id="rPen"></b><span>Road apples dropped</span><b id="rApples"></b><span class="tot" id="lTot">Final</span><b class="tot" id="rTot"></b><span>Personal best</span><b id="rBest"></b></div>
+  <div id="fxRep" class="hide"><div class="lbhead">Fence by fence</div><ol id="fxList"></ol><p id="fxTip"></p><p id="fxConf" class="hint"></p></div>
   <div id="ana" class="hide"><div class="lbhead">Ride analysis</div><div id="anaLegend" class="analeg"></div><div id="anaWrap"><div id="anaChart"></div><div id="anaTip"></div></div><div id="anaCall"></div></div>
   <p id="netMsg" class="hint"></p>
   <div id="lbDone"><div class="lbhead">Leaderboard</div><div id="lbSlotDone"></div></div>
@@ -136,6 +138,7 @@
 <script src="js/5-effects.js"></script>
 <script src="js/5a-atmos.js"></script>
 <script src="js/6-game.js"></script>
+<script src="js/6b-approach.js"></script>
 <script src="js/7-online.js"></script>
 <script src="js/7a-analysis.js"></script>
 <script src="js/7r-replay.js"></script>

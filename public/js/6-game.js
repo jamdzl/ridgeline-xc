@@ -56,6 +56,13 @@ function resetRide() {
     count: 3.2,
     finished: false,
     missWarn: -1,
+    conf: 70, // the horse's confidence, 0–100 (see 6b-approach)
+    ub: 0,
+    tk: null,
+    fx: [],
+    lastF: null,
+    wasWet: false,
+    hardT: -9,
   });
   horse.root.position.set(st.x, H(st.x, st.z), st.z);
   horse.root.rotation.set(0, st.yaw, 0);
@@ -80,9 +87,10 @@ const gearV = i => {
   const B = breed().st;
   return i === 4 ? B.speed : i === 3 ? (8.5 * B.speed) / 15 : i === 2 && B.tolt ? B.tolt : GEARS[i].v;
 };
-// a horse sizes its jump to the fence: about 22 cm more lift than the fence needs, up to what it can manage at this
-// speed; away from fences, a modest hop
-const jumpPlan = (v, need) => (need > 0 ? Math.min(jumpH(v), need + 0.22) : Math.min(jumpH(v), 0.6));
+// a horse sizes its jump to the fence: some spare lift over what the fence needs (more when it's confident, see
+// jumpMargin), up to what it can manage at this speed; away from fences, a modest hop
+const HPIV = () => 0.6 * ((typeof horse !== 'undefined' && horse && horse.S) || 1);
+const jumpPlan = (v, need) => (need > 0 ? Math.min(jumpH(v), need + jumpMargin()) : Math.min(jumpH(v), 0.6));
 function fenceAhead() {
   const f = FENCES[st.next];
   if (!f) return null;
@@ -96,8 +104,17 @@ function fenceAhead() {
 }
 function jump() {
   if (mode !== 'run' || st.air || st.rear > 0 || st.speed < 1.2) return;
-  const fa = fenceAhead(),
-    hmax = jumpPlan(st.speed, fa ? fa.need : 0);
+  const fa = fenceAhead();
+  st.tk = null;
+  // asked to jump: the horse weighs up the approach, and either goes or stops (with a reason)
+  if (fa && !fa.noRefuse && fa.need > 0) {
+    const no = takeoff(fa);
+    if (no) {
+      const dist = -((st.x - fa.c.x) * fa.t.x + (st.z - fa.c.z) * fa.t.z);
+      return fault(fa.narrow && no.a > 25 ? 'runout' : 'refusal', fa, dist, no.why);
+    }
+  }
+  const hmax = jumpPlan(st.speed, fa ? fa.need : 0);
   st.v0 = Math.sqrt(2 * G * hmax);
   st.vy = st.v0;
   st.air = true;
@@ -780,7 +797,13 @@ function ride(dt, steerIn) {
     }
   }
   if (st.stumble > 0) st.stumble -= dt;
-  if (!st.air) st.speed += clamp(target - st.speed, -9 * dt, (st.speed < 8 ? 4.5 : 2.8) * B.accel * dt);
+  // a galloping horse takes a few strides to come back (and the rider who leaves it late unbalances it: approachTick)
+  let dv = 0;
+  if (!st.air) {
+    dv = clamp(target - st.speed, -(st.speed > 9 ? 5 : 7) * dt, (st.speed < 8 ? 4.5 : 2.8) * B.accel * dt);
+    st.speed += dv;
+  }
+  approachTick(dt, dv);
   // steering
   const rate = (st.speed < 0.4 ? 1.3 : lerp(1.75, 0.95, st.speed / 15)) * B.turn; // a horse carries momentum: the turn builds and unwinds over a moment, more slowly the faster it's going
   {
@@ -792,8 +815,11 @@ function ride(dt, steerIn) {
   const g0 = groundAt(st.x, st.z);
   st.px = st.x;
   st.pz = st.z;
-  st.x += Math.sin(st.yaw) * st.speed * dt;
-  st.z += Math.cos(st.yaw) * st.speed * dt;
+  // a horse steers with its front end: it turns about its hindquarters (as a bicycle turns about its back wheel), so
+  // its middle swings towards the inside of the turn as it goes. HPIV: how far behind the middle that pivot is
+  const sw = st.omega * HPIV();
+  st.x += (Math.sin(st.yaw) * st.speed + Math.cos(st.yaw) * sw) * dt;
+  st.z += (Math.cos(st.yaw) * st.speed - Math.sin(st.yaw) * sw) * dt;
   // trees
   const bx = Math.floor(st.x / TB),
     bz = Math.floor(st.z / TB);
@@ -863,26 +889,11 @@ function ride(dt, steerIn) {
         snd('splash');
         toast('Splash!', '#bfe6ff');
       }
+      landed(wet);
     }
   }
   // fences: any of a fence's options counts (the direct line or the long route)
   const f = FENCES[st.next];
-  const fault = (kind, o, dist) => {
-    const ev = EV();
-    st.rear = 1.6;
-    st.pen += 5;
-    st.jf += 20;
-    st.gear = Math.min(st.gear, 2);
-    st.rdec = Math.max(8, (st.speed * st.speed) / (2 * Math.max(0.18, (dist || 1.8) - 1.45 * (horse.S || 1))));
-    st.refO = o; // stop within about a metre: abrupt from a gallop, gentler from a trot
-    toast((kind === 'runout' ? 'Run-out' : 'Refusal') + (ev ? ' — 20 faults' : ' +5 s'), '#ff8a8a');
-    snd('bad');
-    snd('snort');
-    if (st.speed > 5) snd('skid', Math.min(1.2, st.speed / 9));
-    st.jy = 0;
-    st.air = false;
-    st.vy = 0;
-  };
   if (f) {
     let done = false;
     for (const o of f.opts) {
@@ -898,21 +909,25 @@ function ride(dt, steerIn) {
         st.rear <= 0 &&
         !(st.time - (st.landT || -9) < 0.7)
       ) {
-        fault('refusal', o, -c.b);
+        const q = approachDoubt(o);
+        fault('refusal', o, -c.b, q.d > q.tol ? q.why : 'never asked to jump');
         done = true;
         break;
       }
       if (c.a < 0 && c.b >= 0 && inW) {
-        const clean = o.type === 'bank' || o.need <= 0 || st.jy >= o.need;
+        // an angled or flat (too fast) jump needs more height than the fence itself
+        const req = o.need + (st.tk && st.tk.o === o ? st.tk.extra : 0),
+          clean = o.type === 'bank' || o.need <= 0 || st.jy >= req,
+          vd = fenceVerdict(o, clean, f.label);
+        st.lastF = { type: o.type, t: st.time };
         if (o.need > 0) {
-          const spare = st.jy - o.need;
-          // a tidy jump (clean, not wasting height, with real pace) is a "perfect" one; the crowd sometimes applauds
-          if (clean && o.type !== 'bank' && spare >= 0.15 && st.speed > 5) {
+          // a perfect jump is straight, balanced, at the right pace and from a good take-off spot
+          if (vd.perfect) {
             toast('Perfect!', '#9ef0a8');
             snd('go', 0.5);
             if (Math.random() < 0.55) snd('applause');
           } else if (clean) {
-            toast(o.alt ? 'Clear — long route' : 'Clear!', '#9ef0a8');
+            toast((o.alt ? 'Clear — long route' : 'Clear') + (vd.note ? ' · ' + vd.note : '!'), '#9ef0a8');
             snd('go', 0.5);
           } else {
             st.pen += 3;
@@ -921,7 +936,12 @@ function ride(dt, steerIn) {
             st.stumble = 0.7 * (1 - 0.5 * B.power);
             st.stam = Math.max(0, st.stam - 8); // hitting a fence costs pace, rhythm and breath
             const rail = (o.type === 'rails' || o.type === 'triple') && dropRail(o);
-            toast((EV() ? 'Knocked it — 4 faults' : 'Clipped it +3 s') + (rail ? ' (rail down)' : ''), '#ffcf3f');
+            toast(
+              (EV() ? 'Knocked it — 4 faults' : 'Clipped it +3 s') +
+                (rail ? ' (rail down)' : '') +
+                (vd.note ? ' · ' + vd.note : ''),
+              '#ffcf3f',
+            );
             snd(
               rail
                 ? 'rail'
@@ -947,14 +967,14 @@ function ride(dt, steerIn) {
       }
     }
     if (!done && bumped && f.type === 'bank' && st.rear <= 0) {
-      fault('refusal', f.opts[0]);
+      fault('refusal', f.opts[0], 1.8, 'never asked to jump');
       done = true;
     }
     if (!done) {
       const o = f.opts[0],
         c = crossed(o, st.px, st.pz, st.x, st.z);
       if (c.a < 0 && c.b >= 0 && c.lat >= o.W / 2 + 0.4) {
-        if (o.narrow && c.lat < o.W / 2 + 3.5) fault('runout', o);
+        if (o.narrow && c.lat < o.W / 2 + 3.5) fault('runout', o, 1.8, 'missed the skinny');
         else if (c.lat < 30 && f.type !== 'drop')
           toast('Missed fence ' + f.label + ' — circle back', '#ffcf3f'), snd('bad');
       }
@@ -979,6 +999,28 @@ function ride(dt, steerIn) {
   if (st.finished) {
     st.gear = Math.min(st.gear, 1);
   }
+}
+function fault(kind, o, dist, why) {
+  const ev = EV();
+  st.refFade = false; // each refusal walks back from where it happened (never from an earlier one)
+  st.refFrom = null;
+  st.rear = 1.6;
+  st.pen += 5;
+  st.jf += 20;
+  st.gear = Math.min(st.gear, 2);
+  st.rdec = Math.max(8, (st.speed * st.speed) / (2 * Math.max(0.18, (dist || 1.8) - 1.45 * (horse.S || 1))));
+  st.refO = o; // stop within about a metre: abrupt from a gallop, gentler from a trot
+  toast(
+    (kind === 'runout' ? 'Run-out' : 'Refusal') + (why ? ' — ' + why : '') + (ev ? ' · 20 faults' : ' · +5 s'),
+    '#ff8a8a',
+  );
+  refusalNoted(kind === 'runout' ? 'run-out' : 'refusal', FENCES[st.next] ? FENCES[st.next].label : '', why);
+  snd('bad');
+  snd('snort');
+  if (st.speed > 5) snd('skid', Math.min(1.2, st.speed / 9));
+  st.jy = 0;
+  st.air = false;
+  st.vy = 0;
 }
 function finish() {
   const fx = Math.sin(st.yaw) * 0.3,
@@ -1038,6 +1080,11 @@ function finish() {
     $('#lTot').textContent = ev ? 'Score' : 'Final';
     $('#rTot').textContent = fmtTotal(total);
     $('#rBest').textContent = fmtTotal(best.total);
+    try {
+      fenceReport();
+    } catch (e) {
+      console.warn(e);
+    }
     try {
       anaRender();
     } catch (e) {

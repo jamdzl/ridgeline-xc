@@ -127,6 +127,57 @@ function voiceTick(dt) {
   snd(k);
   VOICE.t = (k === 'whinny' ? 30 : 12) + Math.random() * 25;
 }
+// chase camera: its heading lags the horse's (see the camera code in frame); 1 = normal, 0.5 = tighter, 1.5 = looser
+const CAM_LAG = 1,
+  _cf = new THREE.Vector3();
+let camYaw = 0;
+// contact shadows: a soft dark patch under each hoof, darkest when it's planted and fading as it lifts. The sun's
+// shadow is too soft to show a hoof touching the ground; this is what makes it read as standing on it
+const CONTACT = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const x = c.getContext('2d'),
+    gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(0,0,0,1)');
+  gr.addColorStop(0.45, 'rgba(0,0,0,0.55)');
+  gr.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = gr;
+  x.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c),
+    geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  return [0, 1, 2, 3].map(() => {
+    const m = new THREE.Mesh(
+      geo,
+      new THREE.MeshBasicMaterial({
+        map: tex,
+        color: 0x000000,
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+      }),
+    );
+    m.renderOrder = 2;
+    scene.add(m);
+    return m;
+  });
+})();
+const _sole = new THREE.Vector3();
+function contactShadows(rig, show) {
+  rig.legs.forEach((L, i) => {
+    const m = CONTACT[i];
+    m.visible = show && rig.root.visible;
+    if (!m.visible) return;
+    L.fet.localToWorld(_sole.set(0, 0.005 - L.J[2][1], L.hz - L.J[2][2]));
+    const g = groundAt(_sole.x, _sole.z),
+      h = Math.max(0, _sole.y - g),
+      S = rig.S || 1;
+    m.position.set(_sole.x, g + 0.012, _sole.z);
+    m.rotation.y = rig.root.rotation.y;
+    m.scale.set(0.3 * S * (1 + h * 1.6), 1, 0.36 * S * (1 + h * 1.6));
+    m.material.opacity = 0.42 * (1 - sstep(0, 0.35, h)) * (st.inWater ? 0.3 : 1);
+  });
+}
 function groundFn(x, z, yaw, y0) {
   const sy = Math.sin(yaw),
     cy = Math.cos(yaw);
@@ -192,13 +243,23 @@ function frame(now) {
         slope: -Math.atan2(hf - hb, 2.2),
         gnd: groundFn(st.x, st.z, st.yaw, gy + st.jy),
         omega: st.omega,
+        pivot: HPIV(),
+        roll: horse.root.rotation.z,
         look: lookAngle(),
         tired: Math.max(1 - st.stam / 100, SWEAT * 0.8),
       },
-      (i, g) => {
+      (i, g, off) => {
         const v = g.v > 11 ? 1 : g.v > 6 ? 0.8 : g.v > 3 ? 0.55 : 0.35,
           surf = st.inWater ? 'water' : trackDist(st.x, st.z) < 3.8 && COND.wx !== 'snow' ? 'dirt' : 'grass';
         if (quiet) return;
+        // push-off: at a canter or gallop the hind toes flick a little dirt back as they drive
+        if (off) {
+          if (i >= 2 && g.v > 6 && !st.inWater && mode !== 'replay') {
+            const tp = horse.legs[i].fet.getWorldPosition(_hv);
+            kick(tp.x, groundAt(tp.x, tp.z) + 0.02, tp.z, g.v * 0.5, surf, fw.x, fw.z);
+          }
+          return;
+        }
         hoof(surf, v * (i < 2 ? 1 : 0.85) * (pivot > st.speed ? 0.6 : 1), i < 2);
         {
           const tired = 1 - st.stam / 100;
@@ -210,10 +271,11 @@ function frame(now) {
         if (!st.inWater && mode !== 'replay')
           hoofPrint(hp.x + fw.x * 0.03, hp.z + fw.z * 0.03, st.yaw, surf === 'dirt' ? 0.62 : 0.3);
         if (st.inWater) splash(hp.x, hp.z, g.v, false);
-        else if (g.v > 2.5) kick(hp.x, gy + 0.02, hp.z, g.v, surf, fw.x, fw.z);
+        else if (g.v > 2.5) kick(hp.x, groundAt(hp.x, hp.z) + 0.02, hp.z, g.v, surf, fw.x, fw.z);
       },
     );
   }
+  contactShadows(horse, true);
   // sweat builds as stamina is spent and dries off slowly
   if (mode === 'run' || mode === 'replay') {
     const tg = clamp((1 - st.stam / 100) * 1.4, 0, 1);
@@ -248,6 +310,9 @@ function frame(now) {
           rear: 0,
           stumble: 0,
           steer: 0,
+          omega: g.omega || 0,
+          pivot: HPIV(),
+          roll: ghost.roll || 0,
           gnd: g.jy > 0 ? null : groundFn(g.x, g.z, g.yaw, g.y),
         });
     }
@@ -294,9 +359,19 @@ function frame(now) {
       [10.5, 3.8, 55],
       [3.9, 1.95, 64],
     ][camMode];
-    want.copy(hp).addScaledVector(fw, -(C[0] + st.speed * 0.13));
+    // the camera rides on a lagging arm: it follows the horse's direction of travel a moment behind (longer at
+    // speed, as a following rider would), and looks where the horse is heading. So in a turn the horse swings out
+    // across the frame and shows its side before the camera comes round after it. CAM_LAG scales the lag
+    if (camSnap) camYaw = st.yaw;
+    else {
+      let d = st.yaw - camYaw;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      camYaw += d * (1 - Math.exp(-dt * (lerp(4.2, 2.4, clamp(st.speed / 15, 0, 1)) / CAM_LAG)));
+    }
+    _cf.set(Math.sin(camYaw), 0, Math.cos(camYaw));
+    want.copy(hp).addScaledVector(_cf, -(C[0] + st.speed * 0.13));
     want.y = hp.y + C[1] + st.jy * -0.2;
-    tmp.copy(hp).addScaledVector(fw, 6);
+    tmp.copy(hp).addScaledVector(_cf, 2.4).addScaledVector(fw, 3.6);
     tmp.y = hp.y + 1.4;
     const k = camSnap ? 1 : 1 - Math.exp(-dt * 5);
     if (camSnap) camBase.copy(want);
@@ -390,6 +465,7 @@ function frame(now) {
     }
     $('#stam').style.width = st.stam + '%';
     $('#stam').style.background = st.blown ? '#ff7a7a' : '';
+    $('#conf').style.width = st.conf + '%';
     $('#spd').textContent = Math.round(st.speed * 3.6) + ' km/h' + (st.inWater ? ' · water' : '');
     // jump timing bar: shows where to take off for a clean jump at current speed
     {
@@ -422,14 +498,18 @@ function frame(now) {
           if (D < 0) {
             z.className = 'bad';
             jb.querySelector('span').textContent = 'Too slow to clear — speed up!';
+            jb.querySelector('span').className = 'warn';
           } else {
             const d2 = (st.speed * (v0 + Math.sqrt(D))) / G,
               d1 = (st.speed * (v0 - Math.sqrt(D))) / G;
             z.className = '';
             z.style.left = X(Math.min(R, d2)) + '%';
             z.style.width = Math.max(2, X(d1) - X(Math.min(R, d2))) + '%';
-            const inZ = -sd <= d2 && -sd >= d1;
-            jb.querySelector('span').textContent = inZ ? 'JUMP!' : 'Jump zone';
+            const inZ = -sd <= d2 && -sd >= d1,
+              hint = approachHint(f),
+              sp = jb.querySelector('span');
+            sp.textContent = hint || (inZ ? 'JUMP!' : 'Jump zone');
+            sp.className = hint ? 'warn' : '';
           }
         }
       }
@@ -477,6 +557,8 @@ window.__game = {
   groundAt,
   jumpH,
   jumpPlan,
+  approachDoubt,
+  approachAngle,
   HGEO_count: () => HGEO.attributes.position.count,
   get horseRig() {
     return horse;

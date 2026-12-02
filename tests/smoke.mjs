@@ -35,9 +35,10 @@ ok(errors.length === 0, 'page loads without errors ' + (errors[0] || ''));
 const lowGfx = async () => page.evaluate(() => document.querySelector('#cQual [data-q="0"]').click());
 await lowGfx();
 
-// autopilot: aims through each fence, jumps at the ideal take-off point, then heads for the finish
+// autopilot: lines up straight on each fence from well back (as a rider would), jumps at the ideal take-off point,
+// then heads for the finish
 const AUTOPILOT = `(()=>{const g=__game,st=g.st;g.startRide();for(let i=0;i<16000;i++){const f=g.FENCES[st.next];let tx,tz;
-  if(f){const s=(st.x-f.c.x)*f.t.x+(st.z-f.c.z)*f.t.z,lead=s<-8?-6:6;tx=f.c.x+f.t.x*lead;tz=f.c.z+f.t.z*lead;if(st.gear<3&&g.mode==='run')g.gearUp();
+  if(f){const s=(st.x-f.c.x)*f.t.x+(st.z-f.c.z)*f.t.z,lead=s<-12?s*.5:6;tx=f.c.x+f.t.x*lead;tz=f.c.z+f.t.z*lead;if(st.gear<3&&g.mode==='run')g.gearUp();
     const hm=g.jumpPlan(st.speed,f.opts[0].need),v0=Math.sqrt(40*hm),ds=st.speed*v0/20;if(!st.air&&s>-ds-.25&&s<-ds+.25)g.jump()}
   else{let bi=0,bd=1e9;g.SAMP.forEach((p,j)=>{const d=(p[0]-st.x)**2+(p[1]-st.z)**2;if(d<bd){bd=d;bi=j}});const q=g.SAMP[(bi+8)%g.SAMP.length];tx=q[0];tz=q[1]}
   let a=Math.atan2(tx-st.x,tz-st.z)-st.yaw;while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;
@@ -108,6 +109,41 @@ ok(/Run-out/.test((await sc('arrow', 0, 25, 2.4, 12, true)).toast), 'missing the
 ok((await sc('bank', 0, 20, 0, 8, false)).refused, 'riding at a bank without jumping is a refusal');
 ok((await sc('bank', 0, 20, 0, 9, true)).passed, 'jumping up onto a bank clears it');
 ok((await sc('ditch', 0, 20, 0, 10, true)).passed, 'jumping a ditch clears it');
+// riding skill: line, pace, balance and confidence decide how the horse jumps (deterministic, with a stated reason)
+const SK = `([type,ang,back,v,gear,conf,jump])=>{const g=__game,st=g.st;g.startRide();st.count=0;g.setMode('run');
+  const i=g.FENCES.findIndex(f=>f.type===type),o=g.FENCES[i].opts[0];st.next=i;const a=ang*Math.PI/180,
+    dx=o.t.x*Math.cos(a)+o.n.x*Math.sin(a),dz=o.t.z*Math.cos(a)+o.n.z*Math.sin(a);
+  st.x=o.c.x-dx*back;st.z=o.c.z-dz*back;st.yaw=Math.atan2(dx,dz);st.speed=v;st.gear=gear;st.conf=conf;st.air=false;st.jy=0;st.fx=[];
+  let jumped=false,hint='',c0=st.conf;for(let n=0;n<600;n++){const s=-((st.x-o.c.x)*dx+(st.z-o.c.z)*dz),hm=g.jumpPlan(st.speed,o.need),ds=st.speed*Math.sqrt(40*hm)/20;
+    if(s<8&&s>5)hint=document.querySelector('#jbar span').textContent;
+    if(jump&&!jumped&&!st.air&&s<ds+.2&&s>ds-.2){g.jump();jumped=true}g.ride(.02,0);if(st.next!==i&&!st.air&&st.time-(st.lastF?st.lastF.t:0)>1.5||st.rear>0)break}
+  const f=st.fx[st.fx.length-1]||{};return{res:f.res,note:f.note,dConf:st.conf-c0,toast:document.querySelector('#toast').textContent,hint}}`;
+const sk = async (...a) => page.evaluate(`(${SK})(${JSON.stringify(a)})`);
+let r = await sk('rails', 0, 40, 8.5, 3, 70, true);
+ok(
+  r.res === 'perfect' && r.dConf > 0,
+  `a straight, balanced canter jump is perfect and builds confidence (${r.res}, ${r.dConf.toFixed(0)})`,
+);
+r = await sk('arrow', 40, 30, 8.5, 3, 40, true);
+ok(
+  /run-out/.test(r.res) && /straight/.test(r.toast),
+  `a crooked line at a skinny on a nervous horse is a run-out (${r.toast})`,
+);
+r = await sk('rails', 40, 30, 8.5, 3, 95, true);
+ok(
+  r.res && r.res !== 'refusal' && /angle/.test(r.note),
+  `a confident horse jumps an angled line, but it's noted (${r.res}: ${r.note})`,
+);
+r = await sk('rails', 0, 40, 14.5, 4, 70, true);
+ok(/fast/.test(r.note) && r.res !== 'perfect', `galloping at an upright jumps flat (${r.res}: ${r.note})`);
+r = await sk('rails', 0, 18, 15, 3, 30, true);
+ok(
+  r.res === 'refusal' && /late/.test(r.toast),
+  `pulling up in the last strides makes a nervous horse stop (${r.toast})`,
+);
+r = await sk('step', 0, 30, 14.5, 4, 70, false);
+ok(/too fast|heavily/i.test(r.toast) && r.dConf < 0, `galloping off the water step jars the horse (${r.toast})`);
+
 await page.evaluate(() => __game.changeCourse({ mode: 'classic' }));
 await page.waitForTimeout(2500);
 

@@ -21,6 +21,7 @@ public/              the website (what players load)
     4e-horse-init    the player and ghost horses
     5-effects        particles, hoofprints, road apples, audio
     6-game           game state, controls, menus, minimap, riding physics
+    6b-approach      riding skill: horse confidence, approach line / pace / balance, fence-by-fence report
     7-online         leaderboards, ghosts, crews
     5a-atmos         time of day, weather, deer, hawk, start box, spectators
     7a-analysis      ride analysis chart on the results screen

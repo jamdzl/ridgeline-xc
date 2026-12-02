@@ -20,6 +20,7 @@ const CORE = [
   'js/4e-horse-init.js',
   'js/5-effects.js',
   'js/6-game.js',
+  'js/6b-approach.js',
   'js/7-online.js',
   'js/8-main.js',
 ];

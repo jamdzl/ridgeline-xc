@@ -13,40 +13,130 @@ function makeBones() {
   // the loin: hindquarters, hind legs and tail hang from it, so the back can round and lengthen through the stride
   const body = mk(BW.body),
     loin = mk(BW.loin, body),
+    // the neck: three bones (base, middle, upper) so it bends as an S, not a hinge
     neck = mk(BW.neck, body),
-    head = mk(BW.head, neck),
+    neck1 = mk(BW.neck1, neck),
+    neck2 = mk(BW.neck2, neck1),
+    head = mk(BW.head, neck2),
     e0 = mk(BW.ear0, head),
     e1 = mk(BW.ear1, head),
     tail = mk(BW.tail, loin);
   const bones = [body, neck, head, e0, e1, tail],
+    stifles = [],
+    scaps = [],
+    hums = [],
     legs = LEGJ.map((J, i) => {
-      const hip = mk(J[0], i < 2 ? body : loin),
-        knee = mk(J[1], hip),
+      // hind legs have three bones above the fetlock: thigh (hip to stifle), gaskin (stifle to hock) and cannon.
+      // Forelegs have four: the shoulder blade (which swings on the chest wall: a horse has no collarbone), the upper
+      // arm (point of shoulder to elbow), the forearm (elbow to knee) and the cannon. For the forelegs 'hip' is the
+      // forearm, so every leg's hip/knee/fet are the three bones above the hoof
+      const front = i < 2,
+        scap = front ? mk(J[5], body) : null,
+        hum = front ? mk(J[4], scap) : null,
+        hip = front ? mk(J[3], hum) : mk(J[0], loin),
+        stifle = front ? null : mk(J[3], hip),
+        knee = mk(J[1], stifle || hip),
         fet = mk(J[2], knee);
       bones.push(hip, knee, fet);
+      if (stifle) stifles.push(stifle);
+      if (front) scaps.push(scap), hums.push(hum);
+      // the leg swings out sideways from the top of the limb (forelegs: the shoulder blade's pivot): bend it in its
+      // own plane first, then swing that plane out (so the leg solver's sideways reach is exact)
+      const ab = scap || hip;
+      ab.rotation.order = 'ZXY';
       // rest geometry for the leg solver, in the (y,z) plane: ang(v) is the rotation.x that turns 'straight down' into v
       const ang = (y, z) => Math.atan2(-z, -y),
         hz = Wp([0, 0.02, i < 2 ? KA.hoofZ[0] : KA.hoofZ[1]], 'b')[2],
         d3y = -J[2][1],
         d3z = hz - J[2][2];
+      const yz = p => [p[1], p[2]];
       return {
         hip,
         knee,
         fet,
-        front: i < 2,
+        scap,
+        hum,
+        ab,
+        // where the leg solver's pivot (J[0]) sits in its parent's frame (forelegs: the body; hind: the loin)
+        o0: front ? [J[0][1] - BW.body[1], J[0][2] - BW.body[2]] : [hip.position.y, hip.position.z],
+        abH: front ? J[5][1] - J[0][1] : 0, // how far above the solver's pivot the sideways swing pivots
+        fa: front && { P: yz(J[5]), S: yz(J[4]), E: yz(J[3]), K: yz(J[1]), J0: yz(J[0]) },
+        front,
         lastP: 0,
         J,
         hz,
-        l1: Math.hypot(knee.position.y, knee.position.z),
+        stifle,
+        cpl: stifle && reciprocal(J),
+        v1: [J[1][1] - J[0][1], J[1][2] - J[0][2]],
+        v2: [fet.position.y, fet.position.z],
+        l1: Math.hypot(J[1][1] - J[0][1], J[1][2] - J[0][2]),
         l2: Math.hypot(fet.position.y, fet.position.z),
         l3: Math.hypot(d3y, d3z),
-        p1: ang(knee.position.y, knee.position.z),
+        p1: ang(J[1][1] - J[0][1], J[1][2] - J[0][2]),
         p2: ang(fet.position.y, fet.position.z),
         p3: ang(d3y, d3z),
       };
     });
   bones.push(loin); // bone 18
-  return { body, loin, neck, head, ears: [e0, e1], tail, bones, legs };
+  bones.push(...stifles); // bones 19, 20: the hind stifles
+  bones.push(...scaps, ...hums); // bones 21, 22: shoulder blades; 23, 24: upper arms
+  bones.push(neck1, neck2); // bones 25, 26: middle and upper neck
+  return { body, loin, neck, necks: [neck, neck1, neck2], head, ears: [e0, e1], tail, bones, legs };
+}
+// The hind leg's reciprocal apparatus: tendons tie the stifle and hock together so they always flex as one (a horse
+// can't bend one without the other), keeping the cannon parallel to the thigh bone. The stifle is the true knee: as it
+// flexes the hock swings back and up, while the hock flexes the cannon forward by the same angle. So the leg has one
+// flex, c. For a flex c the
+// leg from hip to fetlock is a fixed shape; this tabulates its length and direction, so the leg solver can find the
+// flex that reaches a target and then aim the whole leg at it from the hip.
+// the neck bone a point (e.g. a lock of mane) rides on: the segment it lies beside, base to poll
+function neckBoneAt(R, p) {
+  const N = R.necks,
+    pts = [...N, R.head].map(b => b.userData.w);
+  let best = 0,
+    bd = 1e9;
+  for (let k = 0; k < 3; k++) {
+    const a = pts[k],
+      b = pts[k + 1],
+      vy = b[1] - a[1],
+      vz = b[2] - a[2],
+      t = clamp(((p[1] - a[1]) * vy + (p[2] - a[2]) * vz) / (vy * vy + vz * vz), 0, 1),
+      d = Math.hypot(p[1] - a[1] - vy * t, p[2] - a[2] - vz * t);
+    if (d < bd) (bd = d), (best = k);
+  }
+  return N[best];
+}
+const RECIP = 1.0; // hock bend per unit of stifle bend
+function reciprocal(J) {
+  const rot = (y, z, a) => [y * Math.cos(a) - z * Math.sin(a), y * Math.sin(a) + z * Math.cos(a)],
+    A = [J[3][1] - J[0][1], J[3][2] - J[0][2]],
+    Bv = [J[1][1] - J[3][1], J[1][2] - J[3][2]],
+    V = [J[2][1] - J[1][1], J[2][2] - J[1][2]],
+    c = [],
+    d = [],
+    phi = [];
+  for (let k = 0; k <= 120; k++) {
+    const f = -0.3 + (2.3 * k) / 120,
+      [cy, cz] = rot(V[0], V[1], -f * RECIP),
+      [by, bz] = rot(Bv[0] + cy, Bv[1] + cz, f),
+      ey = A[0] + by,
+      ez = A[1] + bz,
+      D = Math.hypot(ey, ez);
+    c.push(f);
+    d.push(D);
+    phi.push(Math.atan2(ez, ey));
+  }
+  // keep only the part where more flex always means a shorter leg (from fully straight on), so each length has one flex
+  let i0 = d.indexOf(Math.max(...d)),
+    i1 = i0;
+  while (i1 + 1 < d.length && d[i1 + 1] < d[i1]) i1++;
+  c.splice(i1 + 1);
+  d.splice(i1 + 1);
+  phi.splice(i1 + 1);
+  c.splice(0, i0);
+  d.splice(0, i0);
+  phi.splice(0, i0);
+  return { c, d, phi };
 }
 // coat detail, in the horse's own (base) coordinates so it moves with the skin: fine hair laid along the coat's
 // natural flow, a soft bump from it, lighter belly/darker topline, mottled skin on the muzzle, growth rings on hooves
@@ -173,7 +263,7 @@ function buildHorse(ghost) {
     s.scale.set(m.w * 0.075 * S, m.len, 1);
     s.quaternion.copy(m.q);
     s.rotateX((hash3((m.p[2] * 999) | 0, 1, 1) - 0.5) * 0.12);
-    at(m.head ? R.head : R.neck, s, m.p);
+    at(m.head ? R.head : neckBoneAt(R, m.p), s, m.p);
     if (!ghost) {
       s.userData.q0 = s.quaternion.clone();
       s.userData.wf = Math.sign(new V3(1, 0, 0).applyQuaternion(s.quaternion).z) || 1;
@@ -275,6 +365,7 @@ function buildHorse(ghost) {
     loin: R.loin,
     by: R.body.position.y,
     neck: R.neck,
+    necks: R.necks,
     head: R.head,
     ears: R.ears,
     legs: R.legs,
