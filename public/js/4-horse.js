@@ -62,7 +62,7 @@ const breed=()=>BREEDS[cfg.breed]||BREEDS.thoroughbred;let SWEAT=0;
 const SCULPT=typeof HFIELD!=='undefined'&&!/horse=classic/.test(location.search);
 const LEG_Y=1.02,NECK0=SCULPT?[0,1.35,.45]:[0,1.3,.55],POLL=SCULPT?[0,2.10,1.0]:[0,1.98,.98];let SH=BREEDS.thoroughbred.sh;
 // base-coordinate landmarks that differ between the two horses
-const KA=SCULPT?{earY:[2.12,2.18],headZ:[.92,1.02],nk0:[1.35,.45],nkD:[.806,.591],nkL:.93,eye:[.09,1.975,1.09],earTip:[2.2,2.27],
+const KA=SCULPT?{earY:[2.12,2.18],headZ:[.92,1.02],nk0:[1.35,.45],nkD:[.806,.591],nkL:.93,eye:[.09,1.975,1.09],earTip:[2.19,2.26],
     mane:[.12,1.0,1.6,2.14,.94],eyeP:[.25,1.975,1.09],fore:[0,2.14,1.05],tailR:[0,1.46,-.95],hoofZ:[.462,-.665],FP:[0,2.09,1.02],FM:[0,1.72,1.29]}
   :{earY:[2.05,2.11],headZ:[.9,1.02],nk0:[1.3,.55],nkD:[.6,.4],nkL:.524,eye:[.09,1.935,1.105],earTip:[2.17,2.25],
     mane:[.38,.98,1.62,2.06,.93],eyeP:[.25,1.935,1.105],fore:[0,2.05,1.0],tailR:[0,1.47,-.92],hoofZ:[.59,-.66],FP:[0,1.99,1.0],FM:[0,1.61,1.46]};
@@ -181,7 +181,7 @@ function skinW(x,y,z,tag){const W=[],add=(b,w)=>{if(w>1e-3)W.push([b,w])},p=tag.
       const w=i<2?(1-sstep(.08,.2,Math.abs(z-J[2])))*sstep(1.06,.86,y)*.45*sstep(.1,.17,Math.abs(x))
         :(1-sstep(.12,.34,Math.abs(z-J[2])))*sstep(1.42,1.02,y)*.75*sstep(.08,.16,Math.abs(x));   /* the thigh and quarter muscles swing with the hind leg */if(w>0){add(6+i*3,w*rest);rest-=w*rest}}const wl=sstep(-.16,-.52,z);add(0,rest*(1-wl));add(18,rest*wl)}
   W.sort((a,b)=>b[1]-a[1]);W.length=Math.min(4,W.length);const s=W.reduce((a,b)=>a+b[1],0);return W.map(w=>[w[0],w[1]/s])}
-function buildHorseGeo(){const h=.02,bb=[1e9,1e9,1e9,-1e9,-1e9,-1e9];if(SCULPT){const S=SH.S;bb.splice(0,6,-.4*S*SH.wid,0,-1.02*S*SH.len,.4*S*SH.wid,2.36*S,1.42*S*SH.len*Math.max(1,SH.neckL))}else for(const g of GRP)for(let i=0;i<3;i++){bb[i]=Math.min(bb[i],g.bb[i]);bb[i+3]=Math.max(bb[i+3],g.bb[i+3])}
+function buildHorseGeo(){const h=.02,bb=[1e9,1e9,1e9,-1e9,-1e9,-1e9];if(SCULPT){const S=SH.S,hx=Math.ceil(.4*S*SH.wid/h)*h;bb.splice(0,6,-hx,0,-1.02*S*SH.len,hx,2.36*S,1.42*S*SH.len*Math.max(1,SH.neckL))}else for(const g of GRP)for(let i=0;i<3;i++){bb[i]=Math.min(bb[i],g.bb[i]);bb[i+3]=Math.max(bb[i+3],g.bb[i+3])}
   const x0=bb[0]-.06,y0=-.02,z0=bb[2]-.06,nx=Math.ceil((bb[3]+.06-x0)/h)+1,ny=Math.ceil((bb[4]+.06-y0)/h)+1,nz=Math.ceil((bb[5]+.06-z0)/h)+1,N=nx*ny*nz,F=new Float32Array(N);
   let i=0;for(let k=0;k<nz;k++)for(let j=0;j<ny;j++)for(let a=0;a<nx;a++)F[i++]=SDF(x0+a*h,y0+j*h,z0+k*h);
   const I=(a,j,k)=>a+nx*(j+ny*k),vid=new Int32Array(N).fill(-1),P=[];
@@ -331,14 +331,18 @@ function faceWhite(p,face,s){if(face==='none')return false;
   if(face==='bald')return t>-.02&&t<1.4&&x<.1;return false}
 const _c=new THREE.Color(),_p=new V3(),NOSC=new THREE.Color('#2a1d17'),PINK=new THREE.Color('#d9b8aa');
 function hairColor(cfg){const hc=HAIRS[cfg.hair]&&HAIRS[cfg.hair][1];return new THREE.Color(hc||(COATS[cfg.coat]||COATS.bay).hair)}
-function horseColor(p,part,leg,cfg,out,hair){const C=COATS[cfg.coat]||COATS.bay,s=cfg.seed*7.13;
+// the finished coat, then the hair: a thin band of mane colour along the roots, the skin under the locks shaded a
+// little darker (the shadow real hair casts), and tail colour on the dock only, not the buttocks around it
+function horseColor(p,part,leg,cfg,out,hair){
+  if(part==='tail'){const w=sstep(-.925,-.955,p.z)*sstep(.068,.045,Math.hypot(p.x,p.y-1.44));if(w>.99)return out.copy(hair);horseColor0(p,'body',leg,cfg,out,hair);return out.lerp(hair,w)}
+  horseColor0(p,part,leg,cfg,out,hair);
+  if((part==='neck'||part==='head'||part==='body')&&p.y>1.2&&MANEB.length){let d=1,dr=1;for(const[a,b]of MANEB){const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],L2=ux*ux+uy*uy+uz*uz||1,t=clamp(((p.x-a[0])*ux+(p.y-a[1])*uy+(p.z-a[2])*uz)/L2,0,1);
+      const e=Math.hypot(p.x-a[0]-ux*t,p.y-a[1]-uy*t,p.z-a[2]-uz*t);if(e<d)d=e;const r=Math.hypot(p.x-a[0],p.y-a[1],p.z-a[2]);if(r<dr)dr=r}
+    if(d<.08)out.multiplyScalar(1-.3*sstep(.08,.03,d));if(dr<.05)out.lerp(hair,sstep(.05,.028,dr))}
+  return out}
+function horseColor0(p,part,leg,cfg,out,hair){const C=COATS[cfg.coat]||COATS.bay,s=cfg.seed*7.13;
   if(part==='nostril'){out.copy(NOSC);return out}
   if(part==='hoof'){out.copy(cfg.legs[leg]>0||cfg.pattern==='leopard'?HOOF_L:HOOF_D);out.multiplyScalar(.9+.2*noise3(p.x*40,p.y*90,p.z*40));return out}
-  if(part==='tail'){out.copy(hair);return out}
-  // the skin along the crest where the mane grows is hair-coloured, so no skin shows between the strands
-  if((part==='neck'||part==='head'||part==='body')&&p.y>1.2){let d=1;for(const[a,b]of MANEB){const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],L2=ux*ux+uy*uy+uz*uz||1,t=clamp(((p.x-a[0])*ux+(p.y-a[1])*uy+(p.z-a[2])*uz)/L2,0,1);
-      const e=Math.hypot(p.x-a[0]-ux*t,p.y-a[1]-uy*t,p.z-a[2]-uz*t)+t*.03;if(e<d)d=e}
-    if(d<.09){const w=sstep(.09,.045,d);if(w>.99){out.copy(hair);return out}out.copy(C.body).lerp(hair,w);return out}}
   out.copy(C.body).multiplyScalar(.9+.2*fbm(p.x*3+s,p.y*3,p.z*3));
   if(part==='head'||part==='muzzle'){const t=_p.subVectors(p,FP).dot(FA)/FL;out.lerp(C.muzzle,sstep(.85,1.1,t)*.55+sstep(1.05,1.3,t)*.25);
     const ex=Math.abs(p.x)-KA.eye[0],ey=p.y-KA.eye[1],ez=p.z-KA.eye[2];if(ex*ex+ey*ey+ez*ez<.0016)out.lerp(C.muzzle,.35)}

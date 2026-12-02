@@ -71,8 +71,8 @@ def details():
     both(cap, (.165, .072, .491), (.165, .012, .513), .043, .062, .008, 'hoof0')
     both(cap, (.18, .072, -.678), (.18, .012, -.66), .043, .062, .008, 'hoof2')
     # head: cheek (jaw) plates, jaw edge, brow over the eye, facial crest, chin; ears
-    both(eseg, (.058, 2.11, 1.03), (.072, 2.21, 1.035), .036, .02, .018, 'ear', side=(1, 0, 0))   # ear, broad part
-    both(cap, (.068, 2.18, 1.035), (.076, 2.265, 1.04), .022, .004, .01, 'ear', sx=.55)             # ear tip
+    both(eseg, (.058, 2.11, 1.03), (.072, 2.21, 1.035), .038, .027, .02, 'ear', side=(1, 0, 0))    # ear, broad part (thick enough to mesh cleanly)
+    both(cap, (.068, 2.18, 1.035), (.075, 2.25, 1.04), .024, .011, .012, 'ear', sx=.62)            # ear tip: rounded, not a spike
     cap((0, 1.50, -.86), (0, 1.43, -.98), .055, .042, .04, 'tail')
 
 
