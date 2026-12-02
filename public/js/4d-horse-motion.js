@@ -347,9 +347,40 @@ function animHorse(rig, dt, s, onStep) {
   const lp = clamp(rig.landT / (LANDT * (rig.landK || 1)), 0, 1);
   const cg = sstep(5, 11, s.speed) * (rig.B && rig.B.gt === 'iceland' && s.speed < 8 ? 0.25 : 1);
   rig.cg = cg; // canter and gallop: the rocking gaits (the tölt stays level)
-  let pitch =
-      Math.sin(ph) * 0.06 * cg - air * k * 0.28 + (s.slope || 0) + 0.12 * (1 - sstep(0.2, 1, lp)) * (lp < 1 ? 1 : 0),
-    bob = Math.abs(Math.sin(ph * (g.gal > 0.5 ? 1 : 2))) * g.bob * (Bs.bob || 1);
+  // the body rides on its legs: how much weight each hoof is taking right now (rising through its stance and easing
+  // off as it lifts; the forehand carries about 58% of a horse's weight). The body sinks as the hooves load, is
+  // thrown up as they push off and floats in the moment when none is down; it tips onto the forehand as the front
+  // hooves land and rises as the hind ones drive; at the walk it sways over whichever side is holding it up.
+  const sup = (() => {
+    const fs0 = g.f * (Bs.stride || 1),
+      du0 = fs0 > 0 && s.speed > 0 ? Math.min(g.duty, (0.78 * (rig.S || 1) * fs0) / s.speed) : g.duty;
+    let F = 0,
+      Hn = 0,
+      side = 0;
+    rig.legs.forEach((L, i) => {
+      const p = frac(rig.phase + g.off[i]),
+        w = p < du0 ? Math.sin((Math.PI * p) / du0) * (L.front ? 0.58 : 0.42) : 0;
+      if (L.front) F += w;
+      else Hn += w;
+      side += w * Math.sign(L.J[0][0]);
+    });
+    return { F, H: Hn, t: F + Hn, side };
+  })();
+  {
+    const e = 1 - Math.exp(-dt * 1.2);
+    rig.lm = rig.lm == null ? sup.t : lerp(rig.lm, sup.t, e);
+    rig.pm = rig.pm == null ? sup.F - sup.H : lerp(rig.pm, sup.F - sup.H, e);
+  }
+  const moving = mv * (1 - air) * (s.speed > 0.3 ? 1 : 0),
+    bT = -1.3 * g.bob * (Bs.bob || 1) * ((sup.t - rig.lm) / Math.max(rig.lm, 0.3)) * moving,
+    pT = 0.09 * (0.3 + 0.7 * cg) * (sup.F - sup.H - rig.pm) * moving,
+    wT = 0.025 * (rig.S || 1) * (1 - cg) * sstep(0.3, 1.2, s.speed) * (sup.side / Math.max(sup.t, 0.25)) * moving,
+    eS = 1 - Math.exp(-dt * 18);
+  rig.bs = lerp(rig.bs || 0, bT, eS);
+  rig.ps = lerp(rig.ps || 0, pT, eS);
+  rig.sw = lerp(rig.sw || 0, wT, 1 - Math.exp(-dt * 8));
+  let pitch = rig.ps - air * k * 0.28 + (s.slope || 0) + 0.12 * (1 - sstep(0.2, 1, lp)) * (lp < 1 ? 1 : 0),
+    bob = rig.bs + 0.6 * g.bob * (Bs.bob || 1);
   if (rr > 0) {
     pitch -= rr * 0.5;
     bob += rr * 0.3;
@@ -368,8 +399,9 @@ function animHorse(rig, dt, s, onStep) {
   rig.need = 0;
   rig.body.rotation.x = pitch;
   rig.body.position.y = rig.by + bob - (s.speed > 0 ? 0.02 : 0) - rig.drop;
+  rig.body.position.x = rig.sw;
   rig.camBob = s.air ? 0 : bob;
-  rig.camPitch = s.air ? 0 : Math.sin(ph) * 0.045 * g.gal;
+  rig.camPitch = s.air ? 0 : rig.ps * 0.7;
   // standing a while: rest a hind hoof on its toe and let that hip drop
   const still = s.idle && s.speed < 0.05 && !s.air && rr <= 0;
   rig.idleT = still ? (rig.idleT || 0) + dt : 0;
@@ -432,6 +464,9 @@ function animHorse(rig, dt, s, onStep) {
       q = st ? p / du : (p - du) / (1 - du);
     const strike = L.lastP > p;
     if (onStep && s.speed > 0.3 && !s.air && strike) onStep(i, g);
+    // and as it leaves the ground (push-off): onStep(i, g, true)
+    if (onStep && s.speed > 0.3 && !s.air && L.wasSt && !st) onStep(i, g, true);
+    L.wasSt = st;
     L.lastP = p;
     if (strike && L.front && s.speed > 3 && !s.air) rig.nv = (rig.nv || 0) + 0.4 + 0.6 * cg + 0.2 * g.gal;
     if (strike && !L.front && s.speed > 6 && !s.air) rig.tkick = (rig.tkick || 0) + 0.15 + 0.25 * g.gal; // front hooves landing nod the head
@@ -483,7 +518,9 @@ function animHorse(rig, dt, s, onStep) {
     const blE = Math.max(air, rr, !L.front && lp < 1 ? 1 - sstep(0.7, 1, lp) : 0);
     {
       const Tst = fs > 0 ? du / fs : 0.5,
-        half = -L.hz * om * Tst * 0.5, // the body turns about its root: a hoof sweeps sideways by its distance from it
+        // the body turns about its hindquarters (s.pivot behind the root): a planted hoof sweeps sideways by its
+        // distance from that pivot, so the hind hooves barely shift and the forelegs step round
+        half = -(L.hz + (s.pivot || 0)) * om * Tst * 0.5,
         lim = 0.24 * SS,
         // a planted hoof stays put while the body swings round above it: in the body's frame it drifts sideways
         // through the stance (front and hind legs opposite ways), then the swing steps it back under
@@ -519,9 +556,11 @@ function animHorse(rig, dt, s, onStep) {
     // the leg swings out sideways from the hip to reach its hoof's place: solve the bend in the leg's own (tilted)
     // plane, where the hoof is that much further away
     // (forelegs swing out from the shoulder blade's pivot, abH above the solver's pivot)
-    const dep = Math.max(0.3, -ly) + L.abH,
-      ab = Math.atan2(rig.lat[i], dep);
-    ly = -(Math.hypot(rig.lat[i], dep) - L.abH);
+    // (and the body may have swayed sideways over its supporting legs: the hoof stays where it is on the ground)
+    const lx = rig.lat[i] - rig.body.position.x,
+      dep = Math.max(0.3, -ly) + L.abH,
+      ab = Math.atan2(lx, dep);
+    ly = -(Math.hypot(lx, dep) - L.abH);
     // a standing horse locks its forelegs: small shortfalls are taken up by the hoof settling, not by bending the knee
     if (L.front && s.speed < 0.5 && !s.air) {
       const D0 = Math.hypot(ly, lz),

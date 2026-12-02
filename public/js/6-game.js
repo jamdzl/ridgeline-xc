@@ -89,6 +89,7 @@ const gearV = i => {
 };
 // a horse sizes its jump to the fence: some spare lift over what the fence needs (more when it's confident, see
 // jumpMargin), up to what it can manage at this speed; away from fences, a modest hop
+const HPIV = () => 0.6 * ((typeof horse !== 'undefined' && horse && horse.S) || 1);
 const jumpPlan = (v, need) => (need > 0 ? Math.min(jumpH(v), need + jumpMargin()) : Math.min(jumpH(v), 0.6));
 function fenceAhead() {
   const f = FENCES[st.next];
@@ -814,8 +815,11 @@ function ride(dt, steerIn) {
   const g0 = groundAt(st.x, st.z);
   st.px = st.x;
   st.pz = st.z;
-  st.x += Math.sin(st.yaw) * st.speed * dt;
-  st.z += Math.cos(st.yaw) * st.speed * dt;
+  // a horse steers with its front end: it turns about its hindquarters (as a bicycle turns about its back wheel), so
+  // its middle swings towards the inside of the turn as it goes. HPIV: how far behind the middle that pivot is
+  const sw = st.omega * HPIV();
+  st.x += (Math.sin(st.yaw) * st.speed + Math.cos(st.yaw) * sw) * dt;
+  st.z += (Math.cos(st.yaw) * st.speed - Math.sin(st.yaw) * sw) * dt;
   // trees
   const bx = Math.floor(st.x / TB),
     bz = Math.floor(st.z / TB);

@@ -44,8 +44,10 @@ await page.evaluate(() => {
       h.root.rotation.set(0, yaw, roll, 'YXZ');
       for (let k = 0; k < steps; k++) {
         const y = h.root.rotation.y;
-        h.root.position.x += Math.sin(y) * speed * 0.016;
-        h.root.position.z += Math.cos(y) * speed * 0.016;
+        // turning about the hindquarters, as the game does: the middle swings to the inside of the turn
+        const sw = om * 0.6 * (h.S || 1);
+        h.root.position.x += (Math.sin(y) * speed + Math.cos(y) * sw) * 0.016;
+        h.root.position.z += (Math.cos(y) * speed - Math.sin(y) * sw) * 0.016;
         h.root.rotation.y += om * 0.016;
         h.root.updateMatrixWorld(true);
         animHorse(h, 0.016, {
@@ -58,6 +60,7 @@ await page.evaluate(() => {
           stumble: 0,
           steer: 0,
           omega: om,
+          pivot: 0.6 * (h.S || 1),
           roll,
           idle: speed < 0.3,
           gnd: () => 0,
