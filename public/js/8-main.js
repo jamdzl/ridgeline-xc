@@ -1,118 +1,542 @@
 // Ridgeline Cross-Country — Graphics quality, main loop, start-up.
 // Scripts load in order (1-…8) and share one scope; see README.
 /* ---------- graphics quality: Auto steps down until the frame rate is smooth ---------- */
-const QUAL=[{n:'Low',dpr:.75,grass:.12,shadow:0},{n:'Medium',dpr:1,grass:.35,shadow:1024},{n:'High',dpr:1.5,grass:.7,shadow:2048},{n:'Ultra',dpr:2,grass:1,shadow:2048}];
-let qualPref='auto';try{qualPref=localStorage.getItem('xc-quality')||'auto'}catch(e){}
-let qLevel=qualPref==='auto'?(matchMedia('(pointer:coarse)').matches?2:3):+qualPref;
-function applyQuality(){const q=QUAL[qLevel];renderer.setPixelRatio(Math.min(devicePixelRatio,q.dpr));if(typeof resize==='function')resize();
-  if(GRASS)GRASS.count=Math.floor(GRASS.userData.full*q.grass);
-  const sh=q.shadow>0;sun.castShadow=sh;if(sh&&sun.shadow.mapSize.x!==q.shadow){sun.shadow.mapSize.set(q.shadow,q.shadow);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}}
-  renderQual()}
-function renderQual(){const el=$('#cQual');if(!el)return;[...el.children].forEach(b=>{b.classList.toggle('on',b.dataset.q===qualPref);if(b.dataset.q==='auto')b.textContent=qualPref==='auto'?'Auto ('+QUAL[qLevel].n+')':'Auto'})}
-$('#cQual').onclick=e=>{const b=e.target.closest('button');if(!b)return;qualPref=b.dataset.q;try{localStorage.setItem('xc-quality',qualPref)}catch(e){}
-  if(qualPref!=='auto')qLevel=+qualPref;else qLevel=matchMedia('(pointer:coarse)').matches?2:3;fpsWin={t:0,n:0,bad:0};applyQuality()};
-let fpsWin={t:0,n:0,bad:0};
-function qualityTick(realDt){if(qualPref!=='auto'||qLevel===0||document.hidden)return;if(realDt>3){fpsWin={t:0,n:0,bad:0};return}
-  fpsWin.t+=realDt;fpsWin.n++;if(fpsWin.t<2.5)return;const fps=fpsWin.n/fpsWin.t;fpsWin.bad=fps<42?fpsWin.bad+1:0;fpsWin.t=0;fpsWin.n=0;
-  if(fpsWin.bad>=2){qLevel--;fpsWin.bad=0;applyQuality()}}
-window.__qready=true;applyQuality();
+const QUAL = [
+  { n: 'Low', dpr: 0.75, grass: 0.12, shadow: 0 },
+  { n: 'Medium', dpr: 1, grass: 0.35, shadow: 1024 },
+  { n: 'High', dpr: 1.5, grass: 0.7, shadow: 2048 },
+  { n: 'Ultra', dpr: 2, grass: 1, shadow: 2048 },
+];
+let qualPref = 'auto';
+try {
+  qualPref = localStorage.getItem('xc-quality') || 'auto';
+} catch (e) {}
+let qLevel = qualPref === 'auto' ? (matchMedia('(pointer:coarse)').matches ? 2 : 3) : +qualPref;
+function applyQuality() {
+  const q = QUAL[qLevel];
+  renderer.setPixelRatio(Math.min(devicePixelRatio, q.dpr));
+  if (typeof resize === 'function') resize();
+  if (GRASS) GRASS.count = Math.floor(GRASS.userData.full * q.grass);
+  const sh = q.shadow > 0;
+  sun.castShadow = sh;
+  if (sh && sun.shadow.mapSize.x !== q.shadow) {
+    sun.shadow.mapSize.set(q.shadow, q.shadow);
+    if (sun.shadow.map) {
+      sun.shadow.map.dispose();
+      sun.shadow.map = null;
+    }
+  }
+  renderQual();
+}
+function renderQual() {
+  const el = $('#cQual');
+  if (!el) return;
+  [...el.children].forEach(b => {
+    b.classList.toggle('on', b.dataset.q === qualPref);
+    if (b.dataset.q === 'auto') b.textContent = qualPref === 'auto' ? 'Auto (' + QUAL[qLevel].n + ')' : 'Auto';
+  });
+}
+$('#cQual').onclick = e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  qualPref = b.dataset.q;
+  try {
+    localStorage.setItem('xc-quality', qualPref);
+  } catch (e) {}
+  if (qualPref !== 'auto') qLevel = +qualPref;
+  else qLevel = matchMedia('(pointer:coarse)').matches ? 2 : 3;
+  fpsWin = { t: 0, n: 0, bad: 0 };
+  applyQuality();
+};
+let fpsWin = { t: 0, n: 0, bad: 0 };
+function qualityTick(realDt) {
+  if (qualPref !== 'auto' || qLevel === 0 || document.hidden) return;
+  if (realDt > 3) {
+    fpsWin = { t: 0, n: 0, bad: 0 };
+    return;
+  }
+  fpsWin.t += realDt;
+  fpsWin.n++;
+  if (fpsWin.t < 2.5) return;
+  const fps = fpsWin.n / fpsWin.t;
+  fpsWin.bad = fps < 42 ? fpsWin.bad + 1 : 0;
+  fpsWin.t = 0;
+  fpsWin.n = 0;
+  if (fpsWin.bad >= 2) {
+    qLevel--;
+    fpsWin.bad = 0;
+    applyQuality();
+  }
+}
+window.__qready = true;
+applyQuality();
 // installable + offline when served from its own site
-if(HOSTED&&isSecureContext&&'serviceWorker' in navigator)try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
+if (HOSTED && isSecureContext && 'serviceWorker' in navigator)
+  try {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  } catch (e) {}
 
 /* ---------- loop ---------- */
-let last=performance.now(),T=0;const look=new V3(),want=new V3(),tmp=new V3(),camBase=new V3();
+let last = performance.now(),
+  T = 0;
+const look = new V3(),
+  want = new V3(),
+  tmp = new V3(),
+  camBase = new V3();
 // the chase camera rides the horse's motion: a lift with each beat of the gait, a nod at the canter, a dip on landing
-const CAMF={y:0,v:0,air:false,off:0,still:matchMedia('(prefers-reduced-motion: reduce)').matches};
-function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}addEventListener('resize',resize);resize();
-let lastHud='';
+const CAMF = { y: 0, v: 0, air: false, off: 0, still: matchMedia('(prefers-reduced-motion: reduce)').matches };
+function resize() {
+  const w = innerWidth,
+    h = innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+let lastHud = '';
 // ground height under a point given in the horse's own frame (x across, z forward), relative to the horse's origin
 // direction to the next fence (or the finish) relative to where the horse faces
-function lookAngle(){if(!(mode==='run'||mode==='count'||mode==='replay'))return null;const t=FENCES[st.next]||START;let a=Math.atan2(t.c.x-st.x,t.c.z-st.z)-st.yaw;return Math.atan2(Math.sin(a),Math.cos(a))}
-function groundFn(x,z,yaw,y0){const sy=Math.sin(yaw),cy=Math.cos(yaw);return(lx,lz)=>groundAt(x+sy*lz+cy*lx,z+cy*lz-sy*lx)-y0}
-function frame(now){requestAnimationFrame(frame);const rdt=(now-last)/1000,dt=Math.min(.05,rdt);last=now;T+=dt;U_TIME.value=T;qualityTick(rdt);
-  const pad=pollPad();
-  const steerIn=clamp((keys.a||keys.arrowleft?1:0)-(keys.d||keys.arrowright?1:0)+steerTouch+pad,-1,1);
-  if(mode==='run'||mode==='count')ride(dt,steerIn);
-  const adt=mode==='replay'?rpTick(dt):mode==='pause'||mode==='photo'?0:dt,frozen=adt===0;
-  const riding=mode==='run'||mode==='count'||mode==='pause'||mode==='done'||mode==='replay'||mode==='photo';
+function lookAngle() {
+  if (!(mode === 'run' || mode === 'count' || mode === 'replay')) return null;
+  const t = FENCES[st.next] || START;
+  let a = Math.atan2(t.c.x - st.x, t.c.z - st.z) - st.yaw;
+  return Math.atan2(Math.sin(a), Math.cos(a));
+}
+// the horse's voice: now and then a snort or a soft nicker while standing or walking, occasionally a full whinny;
+// sometimes a call at the start box, and one after the finish
+const VOICE = { t: 8 + Math.random() * 10, last: '', fin: false, cnt: false };
+function voiceTick(dt) {
+  if (typeof AC === 'undefined' || !AC || mode === 'pause' || mode === 'photo' || mode === 'replay') return;
+  const calm = st.speed < 2.2 && !st.air;
+  if (mode === 'count' && !VOICE.cnt) {
+    VOICE.cnt = true;
+    if (Math.random() < 0.35) setTimeout(() => snd('whinny'), 400 + Math.random() * 900);
+  }
+  if (mode !== 'count') VOICE.cnt = false;
+  if (st.finished && !VOICE.fin) {
+    VOICE.fin = true;
+    setTimeout(() => snd(Math.random() < 0.6 ? 'whinny' : 'snort'), 1200 + Math.random() * 1500);
+  }
+  if (!st.finished) VOICE.fin = false;
+  if (!calm) return;
+  VOICE.t -= dt;
+  if (VOICE.t > 0) return;
+  const r = Math.random(),
+    k = r < 0.55 ? 'snort' : r < 0.85 ? 'nicker' : 'whinny';
+  snd(k);
+  VOICE.t = (k === 'whinny' ? 30 : 12) + Math.random() * 25;
+}
+function groundFn(x, z, yaw, y0) {
+  const sy = Math.sin(yaw),
+    cy = Math.cos(yaw);
+  return (lx, lz) => groundAt(x + sy * lz + cy * lx, z + cy * lz - sy * lx) - y0;
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  const rdt = (now - last) / 1000,
+    dt = Math.min(0.05, rdt);
+  last = now;
+  T += dt;
+  U_TIME.value = T;
+  qualityTick(rdt);
+  const pad = pollPad();
+  const steerIn = clamp(
+    (keys.a || keys.arrowleft ? 1 : 0) - (keys.d || keys.arrowright ? 1 : 0) + steerTouch + pad,
+    -1,
+    1,
+  );
+  if (mode === 'run' || mode === 'count') ride(dt, steerIn);
+  const adt = mode === 'replay' ? rpTick(dt) : mode === 'pause' || mode === 'photo' ? 0 : dt,
+    frozen = adt === 0;
+  const riding =
+    mode === 'run' || mode === 'count' || mode === 'pause' || mode === 'done' || mode === 'replay' || mode === 'photo';
   // horse transform
-  const gy=groundAt(st.x,st.z);fw.set(Math.sin(st.yaw),0,Math.cos(st.yaw));
-  const hf=H(st.x+fw.x*1.1,st.z+fw.z*1.1),hb=H(st.x-fw.x*1.1,st.z-fw.z*1.1);
-  {const want=-clamp(Math.atan2(st.speed*(st.omega||0),9.8)*.8,-.3,.3);st.roll=lerp(st.roll||0,mode==='run'||mode==='done'||mode==='replay'||mode==='photo'?want:0,1-Math.exp(-adt*6))}
-  horse.root.position.set(st.x,gy+st.jy,st.z);horse.root.rotation.set(0,st.yaw,st.roll,'YXZ');
+  const gy = groundAt(st.x, st.z);
+  fw.set(Math.sin(st.yaw), 0, Math.cos(st.yaw));
+  const hf = H(st.x + fw.x * 1.1, st.z + fw.z * 1.1),
+    hb = H(st.x - fw.x * 1.1, st.z - fw.z * 1.1);
+  {
+    const want = -clamp(Math.atan2(st.speed * (st.omega || 0), 9.8) * 0.8, -0.3, 0.3);
+    st.roll = lerp(
+      st.roll || 0,
+      mode === 'run' || mode === 'done' || mode === 'replay' || mode === 'photo' ? want : 0,
+      1 - Math.exp(-adt * 6),
+    );
+  }
+  horse.root.position.set(st.x, gy + st.jy, st.z);
+  horse.root.rotation.set(0, st.yaw, st.roll, 'YXZ');
   // after the finish the horse pulls up and stands; turning on the spot steps the legs round
-  if(mode==='done')st.speed=Math.max(0,st.speed-dt*3);
-  const pivot=st.speed<1.2&&!st.air&&st.rear<=0&&(mode==='run'||mode==='count'||mode==='replay')?Math.abs(st.omega||0)*1.5:0,aspd=Math.max(st.speed,pivot);
-  const quiet=mode==='done'||(st.finished&&mode==='run');
-  if(!frozen){animHorse(horse,adt,{lift:st.poop>0?sstep(0,.45,2.4-st.poop)*sstep(0,.5,st.poop):0,speed:aspd,air:st.air,vy:st.vy,v0:st.v0,time:T,rear:st.rear,stumble:st.stumble,steer:st.steer,idle:aspd<.3,slope:-Math.atan2(hf-hb,2.2),gnd:groundFn(st.x,st.z,st.yaw,gy+st.jy),omega:st.omega,look:lookAngle(),tired:Math.max(1-st.stam/100,SWEAT*.8)},
-     (i,g)=>{const v=g.v>11?1:g.v>6?.8:g.v>3?.55:.35,surf=st.inWater?'water':trackDist(st.x,st.z)<3.8&&COND.wx!=='snow'?'dirt':'grass';if(quiet)return;hoof(surf,v*(i<2?1:.85)*(pivot>st.speed?.6:1),i<2);
-        {const tired=1-st.stam/100;if(g.v>6&&i===0)breath(.75+g.gal*.75+tired*.6,true);else if(g.v>6&&i===2)breath(.6+g.gal*.6+tired*.4,false);
-         else if(g.v<=6&&i===0&&st.stam<70&&st.speed>.5)breath(.25+tired*.6,true)}
-        const hp=horse.legs[i].fet.getWorldPosition(_hv);if(!st.inWater&&mode!=='replay')hoofPrint(hp.x+fw.x*.03,hp.z+fw.z*.03,st.yaw,surf==='dirt'?.62:.3);
-        if(st.inWater)splash(hp.x,hp.z,g.v,false);else if(g.v>2.5)kick(hp.x,gy+.02,hp.z,g.v,surf,fw.x,fw.z)});
+  if (mode === 'done') st.speed = Math.max(0, st.speed - dt * 3);
+  const pivot =
+      st.speed < 1.2 && !st.air && st.rear <= 0 && (mode === 'run' || mode === 'count' || mode === 'replay')
+        ? Math.abs(st.omega || 0) * 1.5
+        : 0,
+    aspd = Math.max(st.speed, pivot);
+  const quiet = mode === 'done' || (st.finished && mode === 'run');
+  if (!frozen) {
+    animHorse(
+      horse,
+      adt,
+      {
+        lift: st.poop > 0 ? sstep(0, 0.45, 2.4 - st.poop) * sstep(0, 0.5, st.poop) : 0,
+        speed: aspd,
+        air: st.air,
+        vy: st.vy,
+        v0: st.v0,
+        time: T,
+        rear: st.rear,
+        stumble: st.stumble,
+        steer: st.steer,
+        idle: aspd < 0.3,
+        slope: -Math.atan2(hf - hb, 2.2),
+        gnd: groundFn(st.x, st.z, st.yaw, gy + st.jy),
+        omega: st.omega,
+        look: lookAngle(),
+        tired: Math.max(1 - st.stam / 100, SWEAT * 0.8),
+      },
+      (i, g) => {
+        const v = g.v > 11 ? 1 : g.v > 6 ? 0.8 : g.v > 3 ? 0.55 : 0.35,
+          surf = st.inWater ? 'water' : trackDist(st.x, st.z) < 3.8 && COND.wx !== 'snow' ? 'dirt' : 'grass';
+        if (quiet) return;
+        hoof(surf, v * (i < 2 ? 1 : 0.85) * (pivot > st.speed ? 0.6 : 1), i < 2);
+        {
+          const tired = 1 - st.stam / 100;
+          if (g.v > 6 && i === 0) breath(0.75 + g.gal * 0.75 + tired * 0.6, true);
+          else if (g.v > 6 && i === 2) breath(0.6 + g.gal * 0.6 + tired * 0.4, false);
+          else if (g.v <= 6 && i === 0 && st.stam < 70 && st.speed > 0.5) breath(0.25 + tired * 0.6, true);
+        }
+        const hp = horse.legs[i].fet.getWorldPosition(_hv);
+        if (!st.inWater && mode !== 'replay')
+          hoofPrint(hp.x + fw.x * 0.03, hp.z + fw.z * 0.03, st.yaw, surf === 'dirt' ? 0.62 : 0.3);
+        if (st.inWater) splash(hp.x, hp.z, g.v, false);
+        else if (g.v > 2.5) kick(hp.x, gy + 0.02, hp.z, g.v, surf, fw.x, fw.z);
+      },
+    );
   }
   // sweat builds as stamina is spent and dries off slowly
-  if(mode==='run'||mode==='replay'){const tg=clamp((1-st.stam/100)*1.4,0,1);SWEAT+=(tg-SWEAT)*Math.min(1,adt*(tg>SWEAT?.35:.03))}else if(mode==='menu'||mode==='custom')SWEAT=Math.max(0,SWEAT-dt*.3);
-  if(horse.sweatU)horse.sweatU.value=SWEAT;
+  if (mode === 'run' || mode === 'replay') {
+    const tg = clamp((1 - st.stam / 100) * 1.4, 0, 1);
+    SWEAT += (tg - SWEAT) * Math.min(1, adt * (tg > SWEAT ? 0.35 : 0.03));
+  } else if (mode === 'menu' || mode === 'custom') SWEAT = Math.max(0, SWEAT - dt * 0.3);
+  if (horse.sweatU) horse.sweatU.value = SWEAT;
   // ghost
-  if(riding&&showGhost&&ghostSrc&&mode!=='count'&&!((mode==='replay'||mode==='photo'&&PH.from==='replay')&&RP.last&&RP.last.selfGhost)){const g=ghostAt(st.time);ghost.root.visible=!!g;if(g){ghost.root.position.set(g.x,g.y,g.z);ghost.roll=lerp(ghost.roll||0,-clamp(Math.atan2(g.speed*g.omega,9.8)*.8,-.3,.3),1-Math.exp(-adt*6));ghost.root.rotation.set(0,g.yaw,ghost.roll,'YXZ');
-    if(!frozen)animHorse(ghost,adt,{speed:g.speed,air:g.jy>0,vy:g.vy,v0:7,time:T,rear:0,stumble:0,steer:0,gnd:g.jy>0?null:groundFn(g.x,g.z,g.yaw,g.y)})}}else ghost.root.visible=false;
-  if(!frozen){stepParticles(adt);stepApples(adt)}
-  lifeTick(adt,riding);railTick(adt);
-  audioTick(dt,st.speed,st.speed<.3&&(mode==='run'||mode==='menu'||mode==='custom'),mode==='run'||mode==='replay'&&!frozen);
+  if (
+    riding &&
+    showGhost &&
+    ghostSrc &&
+    mode !== 'count' &&
+    !((mode === 'replay' || (mode === 'photo' && PH.from === 'replay')) && RP.last && RP.last.selfGhost)
+  ) {
+    const g = ghostAt(st.time);
+    ghost.root.visible = !!g;
+    if (g) {
+      ghost.root.position.set(g.x, g.y, g.z);
+      ghost.roll = lerp(
+        ghost.roll || 0,
+        -clamp(Math.atan2(g.speed * g.omega, 9.8) * 0.8, -0.3, 0.3),
+        1 - Math.exp(-adt * 6),
+      );
+      ghost.root.rotation.set(0, g.yaw, ghost.roll, 'YXZ');
+      if (!frozen)
+        animHorse(ghost, adt, {
+          speed: g.speed,
+          air: g.jy > 0,
+          vy: g.vy,
+          v0: 7,
+          time: T,
+          rear: 0,
+          stumble: 0,
+          steer: 0,
+          gnd: g.jy > 0 ? null : groundFn(g.x, g.z, g.yaw, g.y),
+        });
+    }
+  } else ghost.root.visible = false;
+  if (!frozen) {
+    stepParticles(adt);
+    stepApples(adt);
+  }
+  lifeTick(adt, riding);
+  railTick(adt);
+  voiceTick(adt);
+  audioTick(
+    dt,
+    st.speed,
+    st.speed < 0.3 && (mode === 'run' || mode === 'menu' || mode === 'custom'),
+    mode === 'run' || (mode === 'replay' && !frozen),
+  );
   // camera
-  const hp=horse.root.position;
-  const chase=riding&&!(mode==='photo'||mode==='replay'&&RP.cam!==1);
-  if(!chase&&riding)rpCamera(dt);
-  else if(riding&&camMode===3){   // between the ears: a rider's-eye view over the horse's head, moving with its neck
-    horse.ears[0].getWorldPosition(tmp);want.copy(tmp);horse.ears[1].getWorldPosition(tmp);want.add(tmp).multiplyScalar(.5);
-    const S=horse.S||1;tmp.copy(want).addScaledVector(fw,14);tmp.y=want.y-1.1;want.addScaledVector(fw,-.38*S);want.y+=.2*S;
-    if(camSnap)camBase.copy(want);else camBase.lerp(want,1-Math.exp(-dt*22));look.lerp(tmp,camSnap?1:1-Math.exp(-dt*10));camera.position.copy(camBase);
-    camera.fov=lerp(camera.fov,70+st.speed*.6,1-Math.exp(-dt*3));camera.updateProjectionMatrix();camSnap=false;CAMF.off=0}
-  else if(riding){const C=[[6.6,2.5,58],[10.5,3.8,55],[3.9,1.95,64]][camMode];
-    want.copy(hp).addScaledVector(fw,-(C[0]+st.speed*.13));want.y=hp.y+C[1]+st.jy*-.2;
-    tmp.copy(hp).addScaledVector(fw,6);tmp.y=hp.y+1.4;
-    const k=camSnap?1:1-Math.exp(-dt*5);if(camSnap)camBase.copy(want);else camBase.lerp(want,k);look.lerp(tmp,camSnap?1:1-Math.exp(-dt*8));
-    const mg=H(camBase.x,camBase.z)+.8;if(camBase.y<mg)camBase.y=mg;
-    if(CAMF.air&&!st.air)CAMF.v-=Math.min(1,(st.v0||6)/8)*1.5;CAMF.air=st.air;
-    CAMF.v+=(-140*CAMF.y-15*CAMF.v)*dt;CAMF.y+=CAMF.v*dt;if(camSnap){CAMF.y=CAMF.v=0}
-    const amp=CAMF.still?0:[1,.8,1.4][camMode];CAMF.off=((horse.camBob||0)*1.15+CAMF.y)*amp;camera.position.copy(camBase);camera.position.y+=CAMF.off;
-    camera.fov=lerp(camera.fov,C[2]+st.speed*1.0,1-Math.exp(-dt*3));camera.updateProjectionMatrix();camSnap=false}
-  else{const portrait=innerWidth<700,r=mode==='custom'?(portrait?10:5.4):8.5,a=orbitA+(drag===null?T*.12:0)+(mode==='custom'?.95:2.6);
-    const off=mode==='custom'&&innerWidth>700?-.9:0;
-    camera.position.set(hp.x+Math.sin(st.yaw+a)*r,hp.y+(mode==='custom'?1.6:2.6),hp.z+Math.cos(st.yaw+a)*r);
-    look.set(hp.x,hp.y+(mode==='custom'?(portrait?-.9:1.15):1.1),hp.z);
-    if(off){tmp.subVectors(look,camera.position).normalize();const side=new V3(tmp.z,0,-tmp.x);look.addScaledVector(side,off)}
-    camera.fov=mode==='custom'?45:55;camera.updateProjectionMatrix();camSnap=true}
-  if(window.__camOv){const o=window.__camOv,h=horse.root.position;camera.position.set(h.x+o[0],h.y+o[1],h.z+o[2]);look.set(h.x+o[3],h.y+o[4],h.z+o[5]);camera.fov=o[6]||30;camera.updateProjectionMatrix()}
-  if(chase&&!window.__camOv&&camMode===3){camera.lookAt(look);camera.rotateZ(-(st.roll||0)*.8)}
-  else if(chase&&!window.__camOv){look.y+=CAMF.off*.45;camera.lookAt(look);look.y-=CAMF.off*.45;camera.rotateZ(-(st.roll||0)*.3);if(!CAMF.still)camera.rotateX((horse.camPitch||0)*.22*[1,.8,1.4][camMode])}else camera.lookAt(look);
-  sun.position.copy(hp).addScaledVector(SUN_DIR,90);sun.target.position.copy(hp);sun.target.updateMatrixWorld();
+  const hp = horse.root.position;
+  const chase = riding && !(mode === 'photo' || (mode === 'replay' && RP.cam !== 1));
+  if (!chase && riding) rpCamera(dt);
+  else if (riding && camMode === 3) {
+    // between the ears: a rider's-eye view over the horse's head, moving with its neck
+    horse.ears[0].getWorldPosition(tmp);
+    want.copy(tmp);
+    horse.ears[1].getWorldPosition(tmp);
+    want.add(tmp).multiplyScalar(0.5);
+    const S = horse.S || 1;
+    tmp.copy(want).addScaledVector(fw, 14);
+    tmp.y = want.y - 1.1;
+    want.addScaledVector(fw, -0.38 * S);
+    want.y += 0.2 * S;
+    if (camSnap) camBase.copy(want);
+    else camBase.lerp(want, 1 - Math.exp(-dt * 22));
+    look.lerp(tmp, camSnap ? 1 : 1 - Math.exp(-dt * 10));
+    camera.position.copy(camBase);
+    camera.fov = lerp(camera.fov, 70 + st.speed * 0.6, 1 - Math.exp(-dt * 3));
+    camera.updateProjectionMatrix();
+    camSnap = false;
+    CAMF.off = 0;
+  } else if (riding) {
+    const C = [
+      [6.6, 2.5, 58],
+      [10.5, 3.8, 55],
+      [3.9, 1.95, 64],
+    ][camMode];
+    want.copy(hp).addScaledVector(fw, -(C[0] + st.speed * 0.13));
+    want.y = hp.y + C[1] + st.jy * -0.2;
+    tmp.copy(hp).addScaledVector(fw, 6);
+    tmp.y = hp.y + 1.4;
+    const k = camSnap ? 1 : 1 - Math.exp(-dt * 5);
+    if (camSnap) camBase.copy(want);
+    else camBase.lerp(want, k);
+    look.lerp(tmp, camSnap ? 1 : 1 - Math.exp(-dt * 8));
+    const mg = H(camBase.x, camBase.z) + 0.8;
+    if (camBase.y < mg) camBase.y = mg;
+    if (CAMF.air && !st.air) CAMF.v -= Math.min(1, (st.v0 || 6) / 8) * 1.5;
+    CAMF.air = st.air;
+    CAMF.v += (-140 * CAMF.y - 15 * CAMF.v) * dt;
+    CAMF.y += CAMF.v * dt;
+    if (camSnap) {
+      CAMF.y = CAMF.v = 0;
+    }
+    const amp = CAMF.still ? 0 : [1, 0.8, 1.4][camMode];
+    CAMF.off = ((horse.camBob || 0) * 1.15 + CAMF.y) * amp;
+    camera.position.copy(camBase);
+    camera.position.y += CAMF.off;
+    camera.fov = lerp(camera.fov, C[2] + st.speed * 1.0, 1 - Math.exp(-dt * 3));
+    camera.updateProjectionMatrix();
+    camSnap = false;
+  } else {
+    const portrait = innerWidth < 700,
+      r = mode === 'custom' ? (portrait ? 10 : 5.4) : 8.5,
+      a = orbitA + (drag === null ? T * 0.12 : 0) + (mode === 'custom' ? 0.95 : 2.6);
+    const off = mode === 'custom' && innerWidth > 700 ? -0.9 : 0;
+    camera.position.set(
+      hp.x + Math.sin(st.yaw + a) * r,
+      hp.y + (mode === 'custom' ? 1.6 : 2.6),
+      hp.z + Math.cos(st.yaw + a) * r,
+    );
+    look.set(hp.x, hp.y + (mode === 'custom' ? (portrait ? -0.9 : 1.15) : 1.1), hp.z);
+    if (off) {
+      tmp.subVectors(look, camera.position).normalize();
+      const side = new V3(tmp.z, 0, -tmp.x);
+      look.addScaledVector(side, off);
+    }
+    camera.fov = mode === 'custom' ? 45 : 55;
+    camera.updateProjectionMatrix();
+    camSnap = true;
+  }
+  if (window.__camOv) {
+    const o = window.__camOv,
+      h = horse.root.position;
+    camera.position.set(h.x + o[0], h.y + o[1], h.z + o[2]);
+    look.set(h.x + o[3], h.y + o[4], h.z + o[5]);
+    camera.fov = o[6] || 30;
+    camera.updateProjectionMatrix();
+  }
+  if (chase && !window.__camOv && camMode === 3) {
+    camera.lookAt(look);
+    camera.rotateZ(-(st.roll || 0) * 0.8);
+  } else if (chase && !window.__camOv) {
+    look.y += CAMF.off * 0.45;
+    camera.lookAt(look);
+    look.y -= CAMF.off * 0.45;
+    camera.rotateZ(-(st.roll || 0) * 0.3);
+    if (!CAMF.still) camera.rotateX((horse.camPitch || 0) * 0.22 * [1, 0.8, 1.4][camMode]);
+  } else camera.lookAt(look);
+  sun.position.copy(hp).addScaledVector(SUN_DIR, 90);
+  sun.target.position.copy(hp);
+  sun.target.updateMatrixWorld();
   // HUD
-  if(mode==='run'||mode==='count'||mode==='pause'){$('#time').textContent=fmt(st.time);
-    const tgt=FENCES[st.next]||START,dx=tgt.c.x-st.x,dz=tgt.c.z-st.z,ang=Math.atan2(dx,dz)-st.yaw;
-    $('#arrow').style.transform='rotate('+(-ang)+'rad)';$('#dist').textContent=Math.round(Math.hypot(dx,dz))+' m';
-    const h=st.next+'|'+st.pen+'|'+st.jf+'|'+st.gear+'|'+(st.blown?1:0);
-    if(h!==lastHud){lastHud=h;$('#fence').textContent=st.next<NF?'Fence '+FENCES[st.next].label+' ('+(st.next+1)+' of '+NF+') · '+FENCES[st.next].type:'To the finish!';
-      $('#pen').textContent=EV()?'Faults '+st.jf+' · optimum '+fmtS(OT()):'Penalties '+st.pen+' s';[...$('#gears').children].forEach((e,i)=>{e.classList.toggle('on',i===st.gear);e.style.textDecoration=st.blown&&i===4?'line-through':''})}
-    $('#stam').style.width=st.stam+'%';$('#stam').style.background=st.blown?'#ff7a7a':'';$('#spd').textContent=Math.round(st.speed*3.6)+' km/h'+(st.inWater?' · water':'');
+  if (mode === 'run' || mode === 'count' || mode === 'pause') {
+    $('#time').textContent = fmt(st.time);
+    const tgt = FENCES[st.next] || START,
+      dx = tgt.c.x - st.x,
+      dz = tgt.c.z - st.z,
+      ang = Math.atan2(dx, dz) - st.yaw;
+    $('#arrow').style.transform = 'rotate(' + -ang + 'rad)';
+    $('#dist').textContent = Math.round(Math.hypot(dx, dz)) + ' m';
+    const h = st.next + '|' + st.pen + '|' + st.jf + '|' + st.gear + '|' + (st.blown ? 1 : 0);
+    if (h !== lastHud) {
+      lastHud = h;
+      $('#fence').textContent =
+        st.next < NF
+          ? 'Fence ' +
+            FENCES[st.next].label +
+            ' (' +
+            (st.next + 1) +
+            ' of ' +
+            NF +
+            ') · ' +
+            FENCES[st.next].type.replace('triple', 'triple bar')
+          : 'To the finish!';
+      $('#pen').textContent = EV() ? 'Faults ' + st.jf + ' · optimum ' + fmtS(OT()) : 'Penalties ' + st.pen + ' s';
+      [...$('#gears').children].forEach((e, i) => {
+        e.classList.toggle('on', i === st.gear);
+        e.style.textDecoration = st.blown && i === 4 ? 'line-through' : '';
+      });
+    }
+    $('#stam').style.width = st.stam + '%';
+    $('#stam').style.background = st.blown ? '#ff7a7a' : '';
+    $('#spd').textContent = Math.round(st.speed * 3.6) + ' km/h' + (st.inWater ? ' · water' : '');
     // jump timing bar: shows where to take off for a clean jump at current speed
-    {const F=FENCES[st.next],jb=$('#jbar');let on=false;const f=F&&F.opts.reduce((b,o)=>Math.abs((st.x-o.c.x)*o.n.x+(st.z-o.c.z)*o.n.z)<Math.abs((st.x-b.c.x)*b.n.x+(st.z-b.c.z)*b.n.z)?o:b,F.opts[0]);
-     if(f&&f.need>0&&!st.air&&st.rear<=0&&st.speed>1){const sd=(st.x-f.c.x)*f.t.x+(st.z-f.c.z)*f.t.z,lat=Math.abs((st.x-f.c.x)*f.n.x+(st.z-f.c.z)*f.n.z);
-       if(sd<-1&&sd>-16&&lat<f.W/2+1){on=true;const hm=jumpPlan(st.speed,f.need),v0=Math.sqrt(2*G*hm),need=f.need,D=v0*v0-2*G*need,R=16,X=d=>(1-d/R)*100;
-         $('#jcur').style.left=X(-sd)+'%';const z=$('#jzone');
-         if(D<0){z.className='bad';jb.querySelector('span').textContent='Too slow to clear — speed up!'}
-         else{const d2=st.speed*(v0+Math.sqrt(D))/G,d1=st.speed*(v0-Math.sqrt(D))/G;z.className='';z.style.left=X(Math.min(R,d2))+'%';z.style.width=Math.max(2,X(d1)-X(Math.min(R,d2)))+'%';
-           const inZ=-sd<=d2&&-sd>=d1;jb.querySelector('span').textContent=inZ?'JUMP!':'Jump zone'}}}
-     jb.classList.toggle('show',on)}
-    drawMap()}
-  if(toastT>0){toastT-=dt;if(toastT<=0)$('#toast').classList.remove('show')}
-  if(splitT>0){splitT-=dt;if(splitT<=0)$('#split').classList.remove('show')}
-  if(mode!=='count')$('#count').textContent='';
-  renderer.render(scene,camera)}
+    {
+      const F = FENCES[st.next],
+        jb = $('#jbar');
+      let on = false;
+      const f =
+        F &&
+        F.opts.reduce(
+          (b, o) =>
+            Math.abs((st.x - o.c.x) * o.n.x + (st.z - o.c.z) * o.n.z) <
+            Math.abs((st.x - b.c.x) * b.n.x + (st.z - b.c.z) * b.n.z)
+              ? o
+              : b,
+          F.opts[0],
+        );
+      if (f && f.need > 0 && !st.air && st.rear <= 0 && st.speed > 1) {
+        const sd = (st.x - f.c.x) * f.t.x + (st.z - f.c.z) * f.t.z,
+          lat = Math.abs((st.x - f.c.x) * f.n.x + (st.z - f.c.z) * f.n.z);
+        if (sd < -1 && sd > -16 && lat < f.W / 2 + 1) {
+          on = true;
+          const hm = jumpPlan(st.speed, f.need),
+            v0 = Math.sqrt(2 * G * hm),
+            need = f.need,
+            D = v0 * v0 - 2 * G * need,
+            R = 16,
+            X = d => (1 - d / R) * 100;
+          $('#jcur').style.left = X(-sd) + '%';
+          const z = $('#jzone');
+          if (D < 0) {
+            z.className = 'bad';
+            jb.querySelector('span').textContent = 'Too slow to clear — speed up!';
+          } else {
+            const d2 = (st.speed * (v0 + Math.sqrt(D))) / G,
+              d1 = (st.speed * (v0 - Math.sqrt(D))) / G;
+            z.className = '';
+            z.style.left = X(Math.min(R, d2)) + '%';
+            z.style.width = Math.max(2, X(d1) - X(Math.min(R, d2))) + '%';
+            const inZ = -sd <= d2 && -sd >= d1;
+            jb.querySelector('span').textContent = inZ ? 'JUMP!' : 'Jump zone';
+          }
+        }
+      }
+      jb.classList.toggle('show', on);
+    }
+    drawMap();
+  }
+  if (toastT > 0) {
+    toastT -= dt;
+    if (toastT <= 0) $('#toast').classList.remove('show');
+  }
+  if (splitT > 0) {
+    splitT -= dt;
+    if (splitT <= 0) $('#split').classList.remove('show');
+  }
+  if (mode !== 'count') $('#count').textContent = '';
+  renderer.render(scene, camera);
+}
 // build stamp: written by CI when a tested build is promoted (version.json), or embedded in the single-file copies
-const BUILD_EMBED=null;
-function showBuild(v){$('#build').textContent=v&&v.build?'Build '+v.build+' · '+v.sha+(v.date?' · '+v.date:'')+(v.where?' · '+v.where:''):'Preview build'}
-if(BUILD_EMBED)showBuild(BUILD_EMBED);else fetch('version.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(showBuild).catch(()=>showBuild(null));
-setMode('menu');requestAnimationFrame(frame);
-window.__game={RP,PH,rpStart,rpStop,rpSeek,photoStart,photoEnd,photoSnap,SAMP,groundAt,jumpH,jumpPlan,HGEO_count:()=>HGEO.attributes.position.count,get horseRig(){return horse},rebuildHorse,NET,encGhost,decGhost,validRun,get ghostSrc(){return ghostSrc},raceFriend,get START(){return START},genCourse,changeCourse,get COURSE(){return COURSE},get NF(){return NF},poopNow:()=>{st.nextPoop=0},audioTest:()=>{audio();hoof('dirt',1,true);hoof('grass',1,false);hoof('water',1,true);breath(1,true);breath(1,false);snort();bird();for(const t of['thud','knock','takeoff','splash','win','go','beep','bad','snort'])snd(t);audioTick(.016,10,true,true);return AC.state+' '+AC.sampleRate},HGEO,orbit:v=>{orbitA=v},ride,FENCES,horse,st,setMode,startRide,jump,gearUp,keys,get mode(){return mode},cfg:()=>cfg,upd:()=>upd(),setCfg:o=>{Object.assign(cfg,o);paintHorse(horse,cfg)}};
+const BUILD_EMBED = null;
+function showBuild(v) {
+  $('#build').textContent =
+    v && v.build
+      ? 'Build ' + v.build + ' · ' + v.sha + (v.date ? ' · ' + v.date : '') + (v.where ? ' · ' + v.where : '')
+      : 'Preview build';
+}
+if (BUILD_EMBED) showBuild(BUILD_EMBED);
+else
+  fetch('version.json', { cache: 'no-store' })
+    .then(r => (r.ok ? r.json() : null))
+    .then(showBuild)
+    .catch(() => showBuild(null));
+setMode('menu');
+requestAnimationFrame(frame);
+window.__game = {
+  RP,
+  PH,
+  rpStart,
+  rpStop,
+  rpSeek,
+  photoStart,
+  photoEnd,
+  photoSnap,
+  SAMP,
+  groundAt,
+  jumpH,
+  jumpPlan,
+  HGEO_count: () => HGEO.attributes.position.count,
+  get horseRig() {
+    return horse;
+  },
+  rebuildHorse,
+  NET,
+  encGhost,
+  decGhost,
+  validRun,
+  get ghostSrc() {
+    return ghostSrc;
+  },
+  raceFriend,
+  get START() {
+    return START;
+  },
+  genCourse,
+  changeCourse,
+  get COURSE() {
+    return COURSE;
+  },
+  get NF() {
+    return NF;
+  },
+  poopNow: () => {
+    st.nextPoop = 0;
+  },
+  audioTest: () => {
+    audio();
+    hoof('dirt', 1, true);
+    hoof('grass', 1, false);
+    hoof('water', 1, true);
+    breath(1, true);
+    breath(1, false);
+    snort();
+    bird();
+    for (const t of ['thud', 'knock', 'takeoff', 'splash', 'win', 'go', 'beep', 'bad', 'snort']) snd(t);
+    audioTick(0.016, 10, true, true);
+    return AC.state + ' ' + AC.sampleRate;
+  },
+  HGEO,
+  orbit: v => {
+    orbitA = v;
+  },
+  ride,
+  FENCES,
+  horse,
+  st,
+  setMode,
+  startRide,
+  jump,
+  gearUp,
+  keys,
+  get mode() {
+    return mode;
+  },
+  cfg: () => cfg,
+  upd: () => upd(),
+  setCfg: o => {
+    Object.assign(cfg, o);
+    paintHorse(horse, cfg);
+  },
+};

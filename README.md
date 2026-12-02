@@ -13,7 +13,12 @@ public/              the website (what players load)
     1-core           helpers, noise, renderer, scene
     2-course         Classic layout + seeded course generator, terrain height
     3-world          terrain, trees, grass, flowers, fences, course loading
-    4-horse          breeds, sculpted body, rig, colouring, gaits
+    4-horse          breeds, coats, markings (horse data)
+    4a-horse-shape   sculpted field, breed reshaping, mesh, hair placement
+    4b-horse-rig     skeleton, materials, coat shader, building a horse
+    4c-horse-color   coat colours, patterns, markings
+    4d-horse-motion  gaits, legs, jumps, tail and mane physics
+    4e-horse-init    the player and ghost horses
     5-effects        particles, hoofprints, road apples, audio
     6-game           game state, controls, menus, minimap, riding physics
     7-online         leaderboards, ghosts, crews
@@ -55,6 +60,16 @@ The repository deploys as a Cloudflare **Worker with static assets**: `wrangler.
    Copy the **invite link** and send it to family and friends — opening it joins them.
 
 ## Testing and going live
+
+Three checks run on every push to `main`, and only a build that passes all three goes live:
+
+- **Formatting** (`npm run format:check`): the code is kept in Prettier's standard style; run `npm run format` to fix.
+- **Smoke test** (`tests/smoke.mjs`): the game loads, an autopilot rides full laps on fixed and generated courses, and
+  the results store accepts real riders and refuses impostors.
+- **Horse health** (`tests/horse.mjs`): for every breed, the mesh is left/right symmetric, the horse stands still
+  without jitter, hooves stay planted for a realistic share of each stride without skating at walk, trot and canter,
+  the pose stays valid through a jump, a turn and a refusal, and the tail stays attached at every speed.
+
 
 Every push to `main` runs `tests/smoke.mjs` on GitHub (the game loads, an autopilot rides a full lap,
 random courses generate, all five breeds build, the results store accepts riders and refuses impostors).

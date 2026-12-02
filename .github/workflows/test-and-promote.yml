@@ -31,11 +31,15 @@ jobs:
           # use the Chrome already on the runner; only download a browser if it's missing
           if command -v google-chrome >/dev/null; then echo "CHROME_PATH=$(command -v google-chrome)" >> "$GITHUB_ENV"
           else sudo apt-get update && npx playwright install --with-deps chromium; fi
+      - name: Code is formatted
+        run: npm run format:check
       - name: Smoke test (local server + autopilot lap + results store)
         run: |
           node tools/dev-server.mjs > server.log 2>&1 &
           sleep 2
           node tests/smoke.mjs
+      - name: Horse health (planted hooves, no skating or jitter, finite poses, symmetric mesh, tail)
+        run: node tests/horse.mjs
       - name: Server log (on failure)
         if: failure()
         run: cat server.log
