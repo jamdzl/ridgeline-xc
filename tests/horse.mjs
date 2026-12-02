@@ -169,7 +169,8 @@ for (const breed of BREEDS) {
       };
     }
 
-    // the shoulder blade swings within a real horse's range (about 25° in all) at every pace and over a fence, and the
+    // the shoulder blade swings within a real horse's range at every pace and over a fence (X-ray video of a pony:
+    // 27.6° at the walk, 23.3° at the trot; more at a gallop and over fences), and the
     // hind stifle straightens when standing
     {
       let lo = 9,
@@ -326,8 +327,8 @@ for (const breed of BREEDS) {
     `${breed}: pose stays finite through gaits, a jump, a turn and a refusal`,
   );
   ok(
-    r.joints.scap > 10 && r.joints.scap < 30 && r.joints.stand < 3,
-    `${breed}: shoulder blade swings ${r.joints.scap.toFixed(0)}° (real: ~25°); stifle straight standing (${r.joints.stand.toFixed(1)}°)`,
+    r.joints.scap > 10 && r.joints.scap < 40 && r.joints.stand < 3,
+    `${breed}: shoulder blade swings ${r.joints.scap.toFixed(0)}° across all paces and a jump (measured: ~28° walk, ~23° trot, more at speed); stifle straight standing (${r.joints.stand.toFixed(1)}°)`,
   );
   for (const [name, t] of Object.entries(r.turns))
     ok(
