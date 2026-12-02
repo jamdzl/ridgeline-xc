@@ -134,17 +134,27 @@ function tailHair(rig, dt, T) {
   const fl = sstep(1, 12, C.sp);
   G_[DOCK].getWorldQuaternion(_tq);
   const dd = _tw.copy(_tDN).applyQuaternion(_tq); // direction the dock points
-  // the hair's natural shape: carrying on from the dock, curving to hang straight down. Each point is drawn toward
-  // that shape (a fixed target, so the spring can't pump energy in), stiffest near the dock.
+  // the hair's natural shape: carrying on from the dock, curving to hang the way gravity and the oncoming air
+  // together pull it (straight down at a halt, streaming back at speed). Each point is drawn toward that shape (a
+  // fixed target, so the spring can't pump energy in), stiffest near the dock.
   const R = C.r || (C.r = new Float32Array(3 * (m + 1)));
   R[0] = pin.x;
   R[1] = pin.y;
   R[2] = pin.z;
+  let hx = -PV[0],
+    hy = -9.8,
+    hz = -PV[2];
+  {
+    const l = Math.hypot(hx, hy, hz);
+    hx /= l;
+    hy /= l;
+    hz /= l;
+  }
   for (let j = 1; j <= m; j++) {
-    const w = sstep(0, 1, j / m) * 0.85 + 0.1;
-    let ux = dd.x * (1 - w),
-      uy = dd.y * (1 - w) - w,
-      uz = dd.z * (1 - w);
+    const w = sstep(0, 1.15, j / m) * 0.9 + 0.05;
+    let ux = dd.x * (1 - w) + hx * w,
+      uy = dd.y * (1 - w) + hy * w,
+      uz = dd.z * (1 - w) + hz * w;
     const L = Math.hypot(ux, uy, uz) || 1;
     R[j * 3] = R[j * 3 - 3] + (ux / L) * seg;
     R[j * 3 + 1] = R[j * 3 - 2] + (uy / L) * seg;
@@ -725,9 +735,9 @@ function animHorse(rig, dt, s, onStep) {
         const dk = 2 / (DOCK - 1),
           tx =
             (i === 1
-              ? 0.42 + ((rig.B && rig.B.tailHigh) || 0) + (s.lift || 0) * 0.5 + tLift * 0.65
+              ? 0.42 + ((rig.B && rig.B.tailHigh) || 0) + (s.lift || 0) * 0.5 + tLift * 0.4
               : (0.025 - (s.lift || 0) * 0.06) * dk) +
-            sstep(2, 14, s.speed) * (i === 1 ? 0.4 : 0.11 * dk) +
+            sstep(2, 14, s.speed) * (i === 1 ? 0.25 : 0.11 * dk) +
             air * 0.06 * (i === 1 ? 1 : dk);
         const tz =
           Math.sin(T * (s.idle ? 2 : 3.4) - i * 0.45) *
