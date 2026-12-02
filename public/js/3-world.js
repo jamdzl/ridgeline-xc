@@ -516,7 +516,7 @@ function groundAt(x, z) {
       dz = z - s.c.z,
       lt = dx * s.t.x + dz * s.t.z,
       ln = dx * s.n.x + dz * s.n.z;
-    if (Math.abs(lt) <= s.hl && Math.abs(ln) <= s.hw && s.top > g) g = s.top;
+    if (Math.abs(lt) <= s.hl && Math.abs(ln) <= s.hw) g = Math.max(g, s.topAt ? s.topAt(x, z, lt) : s.top);
   }
   return g;
 }
@@ -686,6 +686,37 @@ function fitGround(g, cy) {
     o.geometry.computeBoundingSphere();
   });
 }
+// a bank or step: its top surface onto its own contour (topAt), its sides footed into the ground beneath them; the
+// flags beside it stand on their own patch of ground
+function fitBank(g, c, t) {
+  g.updateMatrixWorld(true);
+  g.traverse(o => {
+    if (o.isSprite) {
+      o.getWorldPosition(_fv);
+      o.position.y += H(_fv.x, _fv.z) - c.y;
+      return;
+    }
+    if (!o.isMesh || !o.geometry) return;
+    const P = o.geometry.attributes.position,
+      tf = o.userData.topAt;
+    for (let i = 0; i < P.count; i++) {
+      const top = P.getY(i) > 0;
+      _fv.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld);
+      if (!tf) _fv.y += H(_fv.x, _fv.z) - c.y;
+      else {
+        const lt = (_fv.x - c.x) * t.x + (_fv.z - c.z) * t.z;
+        _fv.y = top
+          ? tf(_fv.x, _fv.z, lt - o.position.z)
+          : Math.min(H(_fv.x, _fv.z), tf(_fv.x, _fv.z, lt - o.position.z)) - 0.4;
+      }
+      o.worldToLocal(_fv);
+      P.setXYZ(i, _fv.x, _fv.y, _fv.z);
+    }
+    P.needsUpdate = true;
+    o.geometry.computeVertexNormals();
+    o.geometry.computeBoundingSphere();
+  });
+}
 let START;
 function buildFences() {
   FENCES.length = 0;
@@ -769,12 +800,25 @@ function buildFences() {
             .addScaledVector(n, s2 * (W / 2 + 0.5));
           lo = Math.min(lo, H(q.x, q.z));
         }
-      const ht = top - lo + 0.4,
-        bx = new THREE.Mesh(new THREE.BoxGeometry(W + 1, ht, len), [stoneM, stoneM, bankTopM, stoneM, wood, wood]);
+      // built into the hillside as a real one is: its top follows the lie of the land, so the timber face is the same
+      // height all the way across (a bank: its height above the ground everywhere on it; a water step: level along its
+      // length, to the edge it drops off, but following the slope across it)
+      const topAt =
+          type === 'bank' ? (x, z) => H(x, z) + h : (x, z, lt) => top + H(x, z) - H(cx.x + t.x * lt, cx.z + t.z * lt),
+        ht = top - lo + 0.4,
+        bx = new THREE.Mesh(new THREE.BoxGeometry(W + 1, ht, len, 12, 1, 18), [
+          stoneM,
+          stoneM,
+          bankTopM,
+          stoneM,
+          wood,
+          wood,
+        ]);
       bx.position.set(0, top - c.y - ht / 2, z0 + len / 2);
       bx.castShadow = bx.receiveShadow = true;
+      bx.userData.topAt = topAt;
       g.add(bx);
-      SOLIDS.push({ c: new V3(cx.x, 0, cx.z), t: t.clone(), n: n.clone(), hl: len / 2, hw: (W + 1) / 2, top });
+      SOLIDS.push({ c: new V3(cx.x, 0, cx.z), t: t.clone(), n: n.clone(), hl: len / 2, hw: (W + 1) / 2, top, topAt });
       if (type === 'bank') need = h - 0.05;
       else {
         noRefuse = true;
@@ -787,6 +831,7 @@ function buildFences() {
     if (type !== 'drop') flags(g, W, label);
     place(g, c, t);
     if (type !== 'bank' && type !== 'step') fitGround(g, c.y);
+    else fitBank(g, c, t);
     const opts = [{ c: c.clone(), t, n, W, h, need, type, narrow: type === 'arrow', noRefuse, g }];
     const alt = ALTS.find(a => a.i === i);
     if (alt) {
