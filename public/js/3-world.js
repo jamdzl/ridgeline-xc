@@ -534,13 +534,14 @@ const barrelM = [
   new THREE.MeshStandardMaterial({ color: '#d7263d', roughness: 0.6 }),
 ];
 function box(w, h, d, m, x, y, z) {
-  const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+  // (long pieces get segments along their length, so they can follow the ground: see fitGround)
+  const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d, w > 2 ? 12 : 1, 1, d > 2 ? 6 : 1), m);
   b.position.set(x, y, z);
   b.castShadow = b.receiveShadow = true;
   return b;
 }
 function cyl(r1, r2, l, m, seg = 12) {
-  const c = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, l, seg), m);
+  const c = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, l, seg, l > 2 ? 12 : 1), m);
   c.castShadow = c.receiveShadow = true;
   return c;
 }
@@ -639,7 +640,7 @@ function buildFence(type, h, W) {
     s.lineTo(0, h);
     s.lineTo(0.9, -0.3);
     s.lineTo(-0.9, -0.3);
-    const geo = new THREE.ExtrudeGeometry(s, { depth: W, bevelEnabled: false });
+    const geo = new THREE.ExtrudeGeometry(s, { depth: W, bevelEnabled: false, steps: 12 });
     geo.translate(0, 0, -hw);
     geo.rotateY(Math.PI / 2);
     const m = new THREE.Mesh(geo, wood);
@@ -657,6 +658,33 @@ function buildFence(type, h, W) {
     }
   }
   return g;
+}
+// Set a built fence onto the ground as a course builder does: every part keeps its height above the ground right
+// beneath it, so on a slope the posts stand plumb at their own ground level, the rails and logs run along the lie of
+// the land at the same height all the way across, and nothing is left with a gap under it (a log is bedded in, a wall
+// or hedge is footed into the slope). The jump is judged by the height above the ground, so it's the same fence
+// wherever along it the horse takes it.
+const _fv = new V3();
+function fitGround(g, cy) {
+  g.updateMatrixWorld(true);
+  g.traverse(o => {
+    if (o.isSprite) {
+      o.getWorldPosition(_fv);
+      o.position.y += H(_fv.x, _fv.z) - cy;
+      return;
+    }
+    if (!o.isMesh || !o.geometry) return;
+    const P = o.geometry.attributes.position;
+    for (let i = 0; i < P.count; i++) {
+      _fv.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld);
+      _fv.y += H(_fv.x, _fv.z) - cy;
+      o.worldToLocal(_fv);
+      P.setXYZ(i, _fv.x, _fv.y, _fv.z);
+    }
+    P.needsUpdate = true;
+    o.geometry.computeVertexNormals();
+    o.geometry.computeBoundingSphere();
+  });
 }
 let START;
 function buildFences() {
@@ -758,6 +786,7 @@ function buildFences() {
     } else g = buildFence(type, h, W);
     if (type !== 'drop') flags(g, W, label);
     place(g, c, t);
+    if (type !== 'bank' && type !== 'step') fitGround(g, c.y);
     const opts = [{ c: c.clone(), t, n, W, h, need, type, narrow: type === 'arrow', noRefuse, g }];
     const alt = ALTS.find(a => a.i === i);
     if (alt) {
@@ -767,6 +796,7 @@ function buildFences() {
         ag = buildFence(extra.alt.type, extra.alt.h, aW);
       flags(ag, aW, label);
       place(ag, ac, t);
+      fitGround(ag, ac.y);
       opts.push({
         c: ac,
         t,

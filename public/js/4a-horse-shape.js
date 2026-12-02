@@ -629,7 +629,16 @@ function skinW(x, y, z, tag) {
           return Math.hypot(y - a[1] - vy * t, z - a[2] - vz * t);
         },
         side = sstep(0.09, 0.16, Math.abs(x)),
-        wH = (1 - sstep(0.07, 0.16, seg(J[4], J[3]))) * 0.9 * side,
+        // (and the breast in front of the arm, towards the middle of the chest, goes partly with it too, so as the arm
+        // reaches forward the chest comes with it instead of the leg sliding out from under a ledge of chest)
+        sideB =
+          sstep(0.0, 0.12, Math.abs(x)) *
+          sstep(J[3][1] - 0.2, J[3][1] - 0.02, y) *
+          sstep(J[4][1] + 0.12, J[4][1] - 0.02, y),
+        wH = Math.max(
+          (1 - sstep(0.07, 0.16, seg(J[4], J[3]))) * 0.9 * side,
+          (1 - sstep(0.1, 0.3, seg(J[4], J[3]))) * 0.75 * sideB * (z > J[3][2] - 0.05 ? 1 : 0),
+        ),
         wS = (1 - sstep(0.06, 0.15, seg(J[6], J[4]))) * sstep(J[6][1] + 0.02, J[5][1] - 0.04, y) * 0.8 * side;
       if (wH > 0) {
         add(23 + i, wH * rest);

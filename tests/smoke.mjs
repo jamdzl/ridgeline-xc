@@ -267,6 +267,53 @@ ok(
       ')',
   );
 }
+// spectator ropes: ridden straight at, the horse is held back from the rope; fences sit on the ground across their width
+{
+  const rp = await page.evaluate(() => {
+    const st = __game.st,
+      r = ROPES[Math.min(2, ROPES.length - 1)];
+    if (!r) return null;
+    const s0 = { x: st.x, z: st.z, yaw: st.yaw, speed: st.speed, air: st.air },
+      mx = (r.ax + r.bx) / 2,
+      mz = (r.az + r.bz) / 2,
+      l = Math.hypot(r.bx - r.ax, r.bz - r.az),
+      nx = -(r.bz - r.az) / l,
+      nz = (r.bx - r.ax) / l;
+    st.x = mx + nx * 4;
+    st.z = mz + nz * 4;
+    st.air = false;
+    let close = 9;
+    for (let k = 0; k < 120; k++) {
+      st.yaw = Math.atan2(-nx, -nz);
+      st.speed = Math.max(st.speed, 6);
+      ride(1 / 60, 0);
+      close = Math.min(close, (st.x - mx) * nx + (st.z - mz) * nz);
+    }
+    Object.assign(st, s0);
+    // every fence part keeps its height above the ground beneath it: the lowest point of each fence is on the ground
+    let gap = 0;
+    const v = new THREE.Vector3();
+    for (const f of FENCES) {
+      if (f.type === 'bank' || f.type === 'step' || f.type === 'drop') continue;
+      f.g.updateMatrixWorld(true);
+      let lo = 9;
+      f.g.traverse(o => {
+        if (!o.isMesh || o.userData.rail) return;
+        const P = o.geometry.attributes.position;
+        for (let i = 0; i < P.count; i++) {
+          v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld);
+          if (Math.abs(v.x - f.c.x) + Math.abs(v.z - f.c.z) < 3) lo = Math.min(lo, v.y - H(v.x, v.z));
+        }
+      });
+      gap = Math.max(gap, lo);
+    }
+    return { close, gap };
+  });
+  ok(
+    rp && rp.close > 0.7 && rp.gap < 0.05,
+    `the horse can't go through a spectator rope (closest ${rp && rp.close.toFixed(2)} m); fences sit on the ground (largest gap ${rp && (rp.gap * 100).toFixed(1)} cm)`,
+  );
+}
 // offline play: every script the page loads is in the service worker's offline list
 {
   const fs = await import('node:fs'),

@@ -843,6 +843,24 @@ function ride(dt, steerIn) {
           }
         }
     }
+  // spectator ropes: the horse is held back from them (it won't go through a rope, or jump it into a crowd)
+  for (const r of ROPES) {
+    const ex = r.bx - r.ax,
+      ez = r.bz - r.az,
+      t = clamp(((st.x - r.ax) * ex + (st.z - r.az) * ez) / (ex * ex + ez * ez), 0, 1),
+      dx = st.x - (r.ax + ex * t),
+      dz = st.z - (r.az + ez * t),
+      d = Math.hypot(dx, dz),
+      rr = 0.9;
+    if (d < rr && d > 1e-4) {
+      st.x += (dx / d) * (rr - d);
+      st.z += (dz / d) * (rr - d);
+      st.speed *= 0.9;
+    } else if (d <= 1e-4) {
+      st.x = st.px;
+      st.z = st.pz;
+    }
+  }
   const R = Math.hypot(st.x, st.z);
   if (R > 300) {
     st.x *= 300 / R;

@@ -349,6 +349,7 @@ const SPEC_COL = ['#c8203a', '#2f6fb0', '#e2b33c', '#2f6b45', '#7a4f9a', '#e07b3
 let herds = [],
   hawk = null,
   crowds = [],
+  ROPES = [], // spectator rope segments (the horse can't pass through them): {ax, az, bx, bz}
   startBox = null;
 function clearSpot(x, z, r) {
   return (
@@ -365,6 +366,7 @@ function buildLife() {
   LIFE.clear();
   herds = [];
   crowds = [];
+  ROPES = [];
   const rnd = mulberry(hashStr(COURSE.key || 'c') + 17);
   // deer: two small herds in open meadows away from the track
   for (let h = 0; h < 2; h++) {
@@ -455,24 +457,41 @@ function buildLife() {
     }
     if (!ok) continue;
     const crowd = { x: o.c.x, z: o.c.z, people: [], f };
-    const rope = new THREE.Mesh(
-        new THREE.BoxGeometry(0.03, 0.03, 14),
-        new THREE.MeshBasicMaterial({ color: '#e8e2cf' }),
-      ),
-      rx = o.c.x + o.n.x * base.s * 9.5,
-      rz = o.c.z + o.n.z * base.s * 9.5;
-    rope.position.set(rx, H(rx, rz) + 0.9, rz);
-    rope.rotation.y = Math.atan2(o.t.x, o.t.z);
-    LIFE.add(rope);
-    for (const k of [-7, 0, 7]) {
-      const px = rx + o.t.x * k,
-        pz = rz + o.t.z * k,
-        m = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.04, 0.04, 1, 5),
-          new THREE.MeshStandardMaterial({ color: '#e8e2cf' }),
-        );
-      m.position.set(px, H(px, pz) + 0.5, pz);
+    // the rope runs post to post, each post set on the ground where it stands, so it follows the lie of the land
+    // (dipping a little between posts, as a real rope sags)
+    const rx = o.c.x + o.n.x * base.s * 9.5,
+      rz = o.c.z + o.n.z * base.s * 9.5,
+      ropeM = new THREE.MeshBasicMaterial({ color: '#e8e2cf' }),
+      postM = new THREE.MeshStandardMaterial({ color: '#e8e2cf' }),
+      postG = new THREE.CylinderGeometry(0.04, 0.04, 1.05, 5),
+      NP = 7,
+      tops = [];
+    for (let k = 0; k < NP; k++) {
+      const a2 = -7 + (14 * k) / (NP - 1),
+        px = rx + o.t.x * a2,
+        pz = rz + o.t.z * a2,
+        m = new THREE.Mesh(postG, postM);
+      m.position.set(px, H(px, pz) + 0.475, pz);
       LIFE.add(m);
+      tops.push(new THREE.Vector3(px, H(px, pz) + 0.92, pz));
+    }
+    {
+      const pts = [];
+      for (let k = 0; k < NP - 1; k++) {
+        const A = tops[k],
+          B = tops[k + 1];
+        for (let j = 0; j < 6; j++) {
+          const t = j / 6,
+            P = A.clone().lerp(B, t);
+          P.y -= 0.06 * Math.sin(Math.PI * t);
+          pts.push(P);
+        }
+        ROPES.push({ ax: A.x, az: A.z, bx: B.x, bz: B.z });
+      }
+      pts.push(tops[NP - 1].clone());
+      LIFE.add(
+        new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), pts.length * 2, 0.014, 4, false), ropeM),
+      );
     }
     const n = 5 + Math.floor(rnd() * 7);
     for (let i = 0; i < n; i++) {

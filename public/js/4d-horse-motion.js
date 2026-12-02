@@ -84,8 +84,12 @@ function maneLife(rig, dt, s, T) {
         (0.035 * air + 0.03 * wg) * Math.sin(T * (2.6 + 1.6 * air + wg) + k * 0.7) +
         0.4 * fly * (0.6 + 0.4 * f),
       // flow: streaming back with the air, and blown over to one side by a crosswind
+      // (a galloping horse's mane streams well back along the neck, its tips trailing towards the withers)
       tb =
-        air * 0.32 + 0.04 * air * Math.sin(T * 2.2 + k * 0.6) + cw * 0.07 * (0.7 + 0.3 * Math.sin(T * 1.6 + k * 0.5));
+        air * 1.05 +
+        wg * 0.06 +
+        0.08 * air * Math.sin(T * 2.2 + k * 0.6) +
+        cw * 0.07 * (0.7 + 0.3 * Math.sin(T * 1.6 + k * 0.5));
     // well-damped springs, nudged gently by the stride's (smoothed) bounce
     for (let i = 0; i < steps; i++) {
       c.vl += (26 * (tl - c.l) - 2 * Math.sqrt(26) * 0.42 * c.vl - sa * 0.07 * (0.5 + 0.5 * f)) * h;
@@ -103,7 +107,9 @@ function maneLife(rig, dt, s, T) {
       // the hair stays rooted on the crest: the lock bends (more and more towards its tip) rather than swinging up
       // from its root, and the short, heavy locks up by the poll lift least
       pf = 1 - 0.7 * sstep(0.6, 1, m.userData.c / (MANE_CL - 1)),
-      lift = clamp((c.l * 0.7 * j + e) * pf, -0.15, 0.6),
+      // (at rest each lock curls in a little towards its tip, following the round of the neck, so it lies on it
+      // rather than standing off it in a straight line)
+      lift = clamp((c.l * 0.7 * j + e) * pf - 0.3 * (1 - 0.6 * air), -0.4, 0.6),
       flow = -(c.b * j + e * 0.5) * m.userData.wf;
     m.quaternion
       .copy(m.userData.q0)
@@ -323,15 +329,15 @@ const STANCE_REACH = 1.25,
   STANCE_REACH_H = 0.8, // hind legs: they reach less far than a foreleg (no free-swinging shoulder blade)
   // a foreleg reaches with the whole limb, its shoulder and elbow opening and the blade swinging: the one-bone solver
   // lets its upper leg stretch by up to this much (body heights) to show that, and foreFlex finds the real pose
-  FORE_STRETCH = 0.16;
+  FORE_STRETCH = 0.16,
+  FORE_FOLD = 0.1;
 // the shoulder blade's angle: its usual share of the swing, unless the knee is further away than the upper arm and
 // forearm can reach from there; then the blade swings just far enough to put the point of shoulder within reach (as a
 // galloping horse's does at full stretch), within the blade's real range
-function foreBlade(A, ky, kz, sc0) {
+function foreBlade(A, ky, kz, sc0, Lr) {
   const ay = A.S[0] - A.P[0],
     az = A.S[1] - A.P[1],
     la = Math.hypot(ay, az),
-    Lr = Math.hypot(A.E[0] - A.S[0], A.E[1] - A.S[1]) + Math.hypot(A.K[0] - A.E[0], A.K[1] - A.E[1]) - 0.006,
     uy = ky - A.P[0],
     uz = kz - A.P[1],
     du = Math.hypot(uy, uz),
@@ -344,8 +350,13 @@ function foreBlade(A, ky, kz, sc0) {
     w = a => Math.atan2(Math.sin(a), Math.cos(a)),
     c1 = w(au + g - a0),
     c2 = w(au - g - a0);
-  return clamp(Math.abs(c1 - sc0) < Math.abs(c2 - sc0) ? c1 : c2, -0.6, 0.35);
+  return clamp(Math.abs(c1 - sc0) < Math.abs(c2 - sc0) ? c1 : c2, -0.42, 0.22);
 }
+// The foreleg's pose is worked out as if it had one bone from just above the elbow to the knee; this re-poses it on
+// its real bones. The fetlock stays exactly where it was and the knee keeps the bend it was given (straight, through
+// the stance and as the leg reaches out to land): the upper arm and forearm swing beneath the shoulder blade to put it
+// there, the blade rotating with about 30% of the arm's swing (a horse's shoulder joint opens ~30-35° through a
+// stride, its blade swings ~25°), so the knee never kinks backwards and the arm stays tucked against the chest.
 function foreFlex(L) {
   const A = L.fa,
     ang = (y, z) => Math.atan2(z, y),
@@ -353,35 +364,52 @@ function foreFlex(L) {
     rot = (y, z, a) => [y * Math.cos(a) - z * Math.sin(a), y * Math.sin(a) + z * Math.cos(a)],
     th = L.hip.rotation.x,
     kn = L.knee.rotation.x,
-    // the knee where the one-bone pose put it
+    // the fetlock where the one-bone pose put it
     st = L.l1s || 1,
     [ry, rz] = rot((A.K[0] - A.J0[0]) * st, (A.K[1] - A.J0[1]) * st, th),
-    ky = A.J0[0] + ry,
-    kz = A.J0[1] + rz,
-    sc = foreBlade(A, ky, kz, clamp(SCAP_K * wrap(th), -0.3, 0.2)),
-    [sy, sz] = rot(A.S[0] - A.P[0], A.S[1] - A.P[1], sc),
-    shy = A.P[0] + sy, // point of shoulder, carried by the blade
-    shz = A.P[1] + sz,
-    hy = A.E[0] - A.S[0], // upper arm and forearm at rest
+    [cy, cz] = rot(L.v2[0], L.v2[1], th + kn),
+    ty = A.J0[0] + ry + cy,
+    tz = A.J0[1] + rz + cz,
+    sc0 = clamp(SCAP_K * wrap(th), -0.3, 0.2),
+    hy = A.E[0] - A.S[0], // upper arm at rest
     hz = A.E[1] - A.S[1],
-    fy = A.K[0] - A.E[0],
-    fz = A.K[1] - A.E[1],
+    // elbow to fetlock: the forearm, then the cannon at the knee's bend
+    [ky2, kz2] = rot(L.v2[0], L.v2[1], kn),
+    fy = A.K[0] - A.E[0] + ky2,
+    fz = A.K[1] - A.E[1] + kz2,
     lh = Math.hypot(hy, hz),
     lf = Math.hypot(fy, fz),
-    dr = Math.hypot(ky - shy, kz - shz),
-    d = clamp(dr, Math.abs(lh - lf) + 0.005, lh + lf - 0.005),
-    side = Math.sign(wrap(ang(hy, hz) - ang(A.K[0] - A.S[0], A.K[1] - A.S[1])) || 1),
+    side = Math.sign(wrap(ang(hy, hz) - ang(fy + hy, fz + hz)) || 1);
+  let sc = foreBlade(A, ty, tz, sc0, lh + lf - 0.006),
+    ha = 0,
+    dr = 0,
+    d = 0,
+    shy = 0,
+    shz = 0;
+  for (let n = 0; n < 4; n++) {
+    const [sy, sz] = rot(A.S[0] - A.P[0], A.S[1] - A.P[1], sc);
+    shy = A.P[0] + sy; // point of shoulder, carried by the blade
+    shz = A.P[1] + sz;
+    dr = Math.hypot(ty - shy, tz - shz);
+    d = clamp(dr, Math.abs(lh - lf) + 0.005, lh + lf - 0.005);
     ha =
-      ang(ky - shy, kz - shz) +
+      ang(ty - shy, tz - shz) +
       side * Math.acos(clamp((lh * lh + d * d - lf * lf) / (2 * lh * d), -1, 1)) -
-      ang(hy, hz),
-    [ey, ez] = rot(hy, hz, ha),
-    fr = ang(ky - shy - ey, kz - shz - ez) - ang(fy, fz);
-  L.kerr = dr - d; // how far the knee falls short of where the pose wanted it (0 when it reaches)
+      ang(hy, hz);
+    if (n < 3) sc = clamp(lerp(sc, sc0 + 0.3 * wrap(ha), 0.8), -0.42, 0.22);
+  }
+  // (the shoulder joint opens only so far: the upper arm reaches at most ~40° forward of the blade, so it stays
+  // tucked into the chest; reaching out in the swing, the hoof falls a little short of the planned path instead)
+  ha = Math.max(ha, sc - (L.swing ? 0.7 : 0.8));
+  const [ey, ez] = rot(hy, hz, ha),
+    fr = ang(ty - shy - ey, tz - shz - ez) - ang(fy, fz);
+  L.kerr = dr - d; // how far the fetlock falls short of where the pose wanted it (0 when it reaches)
   L.scap.rotation.x = sc;
   L.hum.rotation.x = wrap(ha - sc);
   L.hip.rotation.x = wrap(fr - ha);
-  L.knee.rotation.x = wrap(th + kn - fr);
+  L.knee.rotation.x = kn;
+  // (the cannon now hangs at a slightly different angle: turn the pastern back to where it was meant to be)
+  L.fet.rotation.x += wrap(th - fr);
 }
 // how far a horse leans into a turn: the angle that balances the turn (tan = speed x turn rate / g), up to about 29°
 const LEAN_MAX = 0.5;
@@ -477,10 +505,16 @@ function animHorse(rig, dt, s, onStep) {
     // sink smoothly (over ~50 ms) rather than snapping down in a frame, and rise back more slowly still
     const d0 = rig.drop || 0;
     rig.drop = Math.max(nd, d0 * Math.exp(-dt * 5));
+    // (but never lower than a planted foreleg can fold to carry it: one pressed to its limit holds the body up,
+    // taking the bottom off the stride's bounce rather than buckling at the knee)
+    // (a hoof about to land asks the body down to meet it; a planted foreleg already folded to its limit wins)
+    if ((rig.over || 0) > (rig.up || 0) * 0.5) rig.drop *= Math.exp(-dt * 25);
+    rig.up = s.air ? 0 : Math.max(rig.over || 0, (rig.up || 0) * Math.exp(-dt * 8));
   }
   rig.need = 0;
+  rig.over = 0;
   rig.body.rotation.x = pitch;
-  rig.body.position.y = rig.by + bob - (s.speed > 0 ? 0.02 : 0) - rig.drop;
+  rig.body.position.y = rig.by + bob - (s.speed > 0 ? 0.02 : 0) - rig.drop + (rig.up || 0);
   rig.body.position.x = rig.sw;
   rig.camBob = s.air ? 0 : bob;
   rig.camPitch = s.air ? 0 : rig.ps * 0.7;
@@ -571,7 +605,9 @@ function animHorse(rig, dt, s, onStep) {
     if (st) {
       fz = L.hz + fb + Li * (0.5 - q);
       const load = Math.sin(Math.PI * q);
-      a3 = L.p3 - load * 0.38 * sstep(3, 15, s.speed);
+      // (and as the stride ends the heel lifts and the hoof breaks over its toe: the pastern tips up to follow the
+      // cannon, rather than the fetlock bending back over a hoof still flat on the ground)
+      a3 = L.p3 - load * 0.38 * sstep(3, 15, s.speed) + (L.front ? 0.55 : 0) * sstep(0.6, 1, q) * lf;
     } // fetlock sinks under load
     else {
       // the swing leaves the ground still moving back with the stride, reaches forward, and draws back again to meet
@@ -629,37 +665,41 @@ function animHorse(rig, dt, s, onStep) {
     // the sole sits along the (sideways-tilted) leg below the fetlock, so a leg angled in under a leaning body puts
     // its hoof a little further in, where the tilted ground is higher: find the ground under the sole itself
     const abP = L.abP || 0,
-      pv = L.l3 * Math.cos(a3),
-      hx = L.J[0][0] + rig.lat[i] + pv * Math.sin(abP),
-      fy = (s.gnd ? (s.gnd(hx, fz) - hx * sR) / cR : 0) + lift;
-    // fetlock target in the root frame, then into the hip's frame (through the body's bob and pitch)
-    const Ty = fy + pv * Math.cos(abP),
-      Tz = fz + L.l3 * Math.sin(a3),
-      qy = Ty - byy,
-      qz = Tz - bzz;
-    let ly = qy * cp + qz * sp,
-      lz = -qy * sp + qz * cp;
-    if (!L.front) {
-      const dy = ly - rig.loin.position.y,
-        dz = lz - rig.loin.position.z;
-      ly = dy * cl + dz * sl;
-      lz = -dy * sl + dz * cl;
-      // and undo the pelvis's swivel, so a planted hind hoof stays put while the hips swing round above it
-      const yw = rig.loin.rotation.y;
-      lz = (L.J[0][0] + rig.lat[i] - rig.body.position.x) * Math.sin(yw) + lz * Math.cos(yw);
-    }
-    ly -= L.o0[0];
-    lz -= L.o0[1];
+      Lp = Lj => {
+        const a3 = Lj,
+          pv = L.l3 * Math.cos(a3),
+          hx = L.J[0][0] + rig.lat[i] + pv * Math.sin(abP),
+          fy = (s.gnd ? (s.gnd(hx, fz) - hx * sR) / cR : 0) + lift;
+        // fetlock target in the root frame, then into the hip's frame (through the body's bob and pitch)
+        const Ty = fy + pv * Math.cos(abP),
+          Tz = fz + L.l3 * Math.sin(a3),
+          qy = Ty - byy,
+          qz = Tz - bzz;
+        let ly = qy * cp + qz * sp,
+          lz = -qy * sp + qz * cp;
+        if (!L.front) {
+          const dy = ly - rig.loin.position.y,
+            dz = lz - rig.loin.position.z;
+          ly = dy * cl + dz * sl;
+          lz = -dy * sl + dz * cl;
+          // and undo the pelvis's swivel, so a planted hind hoof stays put while the hips swing round above it
+          const yw = rig.loin.rotation.y;
+          lz = (L.J[0][0] + rig.lat[i] - rig.body.position.x) * Math.sin(yw) + lz * Math.cos(yw);
+        }
+        ly -= L.o0[0];
+        lz -= L.o0[1];
 
-    // the leg swings out sideways from the hip to reach its hoof's place: solve the bend in the leg's own (tilted)
-    // plane, where the hoof is that much further away
-    // (forelegs swing out from the shoulder blade's pivot, abH above the solver's pivot)
-    // (and the body may have swayed sideways over its supporting legs: the hoof stays where it is on the ground)
-    const lx = rig.lat[i] - rig.body.position.x,
-      dep = Math.max(0.3, -ly) + L.abH,
-      ab = Math.atan2(lx, dep);
+        // the leg swings out sideways from the hip to reach its hoof's place: solve the bend in the leg's own (tilted)
+        // plane, where the hoof is that much further away
+        // (forelegs swing out from the shoulder blade's pivot, abH above the solver's pivot)
+        // (and the body may have swayed sideways over its supporting legs: the hoof stays where it is on the ground)
+        const lx = rig.lat[i] - rig.body.position.x,
+          dep = Math.max(0.3, -ly) + L.abH,
+          ab = Math.atan2(lx, dep);
+        return [-(Math.hypot(lx, dep) - L.abH), lz, ab];
+      };
+    let [ly, lz, ab] = Lp(a3);
     L.abP = ab;
-    ly = -(Math.hypot(lx, dep) - L.abH);
     // a standing horse locks its forelegs: small shortfalls are taken up by the hoof settling, not by bending the knee
     if (L.front && s.speed < 0.5 && !s.air) {
       const D0 = Math.hypot(ly, lz),
@@ -674,14 +714,39 @@ function animHorse(rig, dt, s, onStep) {
     // only while moving: a standing horse just locks its legs (and its body stays still)
     // (and as a hoof comes down at the end of its swing, the body starts to settle for it in advance, so the drop
     // ramps in rather than snapping down the moment the hoof lands)
+    // (judged from where the hoof will land, not where it is now: late in the swing a foreleg is still reaching out
+    // past its landing spot, and settling the body for that held it low through the whole stride)
     const wN = st ? 1 : sstep(0.55, 1, q);
     if (wN > 0 && !s.air && s.speed > 0.6) {
-      const sh = Math.hypot(st ? ly : ly - lift, lz) - (L.l1 + L.l2 + (L.front ? FORE_STRETCH * SS : 0)) * 0.995;
+      let dl;
+      if (st) dl = Math.hypot(ly, lz);
+      else {
+        const f0 = fz,
+          l0 = lift;
+        fz = L.hz + fb + Li / 2;
+        lift = 0;
+        const r = Lp(L.p3);
+        fz = f0;
+        lift = l0;
+        dl = Math.hypot(r[0], r[1]);
+      }
+      const sh = dl - (L.l1 + L.l2 + (L.front ? FORE_STRETCH * SS : 0)) * 0.995;
       if (sh > 0) rig.need = Math.max(rig.need || 0, (rig.drop || 0) + sh * 1.05 * wN);
     }
+    if (L.front && st && !s.air && s.speed > 0.6)
+      rig.over = Math.max(
+        rig.over || 0,
+        (rig.up || 0) + ((L.l1 + L.l2 - FORE_FOLD * (1 + 0.3 * cg) * SS) * 0.999 - Math.hypot(ly, lz)) * 1.1,
+      );
     const sg = L.front ? 1 : -1,
       Dh = Math.hypot(ly, lz),
-      l1 = L.l1 + (L.front ? clamp(Dh - (L.l1 + L.l2) * 0.999, 0, FORE_STRETCH * SS) : 0),
+      // (and a planted foreleg is a locked column: its knee doesn't buckle under the weight; where the body comes down
+      // closer than the straight leg, the shoulder and elbow fold a little to take it, as a horse's do)
+      l1 =
+        L.l1 +
+        (L.front
+          ? clamp(Dh - (L.l1 + L.l2) * 0.999, st && !s.air ? -FORE_FOLD * (1 + 0.3 * cg) * SS : 0, FORE_STRETCH * SS)
+          : 0),
       l2 = L.l2,
       D = clamp(Dh, Math.abs(l1 - l2) + 0.01, (l1 + l2) * 0.999),
       tau = Math.atan2(-lz, -ly);
@@ -745,7 +810,17 @@ function animHorse(rig, dt, s, onStep) {
     }
     L.hip.rotation.x = lerp(th, jth, bl);
     L.knee.rotation.x = lerp(kn, jkn, bl);
-    L.fet.rotation.x = lerp(fe, jfe, bl);
+    // a swinging foreleg's fetlock folds as a joint, to about 60-70° (more at a gallop), most of it early in the
+    // swing with the knee, then opens out again so the hoof comes down flat: shaped on the joint itself, since the
+    // cannon swings through ~80° beneath it
+    let fs2 = fe;
+    if (L.front && !st) {
+      const w = Math.sqrt(Math.sin(Math.PI * q)),
+        tj = (1.05 + 0.25 * g.gal) * KN * lf * Math.sin(Math.PI * Math.pow(q, 0.75));
+      fs2 = fe + w * (tj - fe);
+    }
+    L.fet.rotation.x = lerp(fs2, jfe, bl);
+    L.swing = !st && bl < 0.5;
     if (L.stifle) hindFlex(L);
     else foreFlex(L);
     L.ab.rotation.z = (i >= 2 ? -rig.loin.rotation.z : 0) + ab;

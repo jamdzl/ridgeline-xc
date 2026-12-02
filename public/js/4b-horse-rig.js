@@ -293,6 +293,9 @@ function buildHorse(ghost) {
     s.quaternion.copy(m.q);
     s.rotateX((hash3((m.p[2] * 999) | 0, 1, 1) - 0.5) * 0.12);
     at(m.head ? R.head : neckBoneAt(R, m.p), s, m.p);
+    // (the locks bend in their shader, which the shadow pass doesn't see: shadows cast from the unbent locks fell
+    // across the mane and neck as dark streaks, so the mane casts none)
+    s.castShadow = false;
     if (!ghost) {
       s.userData.q0 = s.quaternion.clone();
       s.userData.wf = Math.sign(new V3(1, 0, 0).applyQuaternion(s.quaternion).z) || 1;
