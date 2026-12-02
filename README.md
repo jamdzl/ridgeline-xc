@@ -13,7 +13,12 @@ public/              the website (what players load)
     1-core           helpers, noise, renderer, scene
     2-course         Classic layout + seeded course generator, terrain height
     3-world          terrain, trees, grass, flowers, fences, course loading
-    4-horse          breeds, sculpted body, rig, colouring, gaits
+    4-horse          breeds, coats, markings (horse data)
+    4a-horse-shape   sculpted field, breed reshaping, mesh, hair placement
+    4b-horse-rig     skeleton, materials, coat shader, building a horse
+    4c-horse-color   coat colours, patterns, markings
+    4d-horse-motion  gaits, legs, jumps, tail and mane physics
+    4e-horse-init    the player and ghost horses
     5-effects        particles, hoofprints, road apples, audio
     6-game           game state, controls, menus, minimap, riding physics
     7-online         leaderboards, ghosts, crews
