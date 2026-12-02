@@ -390,6 +390,7 @@ function frame(now) {
     }
     $('#stam').style.width = st.stam + '%';
     $('#stam').style.background = st.blown ? '#ff7a7a' : '';
+    $('#conf').style.width = st.conf + '%';
     $('#spd').textContent = Math.round(st.speed * 3.6) + ' km/h' + (st.inWater ? ' · water' : '');
     // jump timing bar: shows where to take off for a clean jump at current speed
     {
@@ -422,14 +423,18 @@ function frame(now) {
           if (D < 0) {
             z.className = 'bad';
             jb.querySelector('span').textContent = 'Too slow to clear — speed up!';
+            jb.querySelector('span').className = 'warn';
           } else {
             const d2 = (st.speed * (v0 + Math.sqrt(D))) / G,
               d1 = (st.speed * (v0 - Math.sqrt(D))) / G;
             z.className = '';
             z.style.left = X(Math.min(R, d2)) + '%';
             z.style.width = Math.max(2, X(d1) - X(Math.min(R, d2))) + '%';
-            const inZ = -sd <= d2 && -sd >= d1;
-            jb.querySelector('span').textContent = inZ ? 'JUMP!' : 'Jump zone';
+            const inZ = -sd <= d2 && -sd >= d1,
+              hint = approachHint(f),
+              sp = jb.querySelector('span');
+            sp.textContent = hint || (inZ ? 'JUMP!' : 'Jump zone');
+            sp.className = hint ? 'warn' : '';
           }
         }
       }
@@ -477,6 +482,8 @@ window.__game = {
   groundAt,
   jumpH,
   jumpPlan,
+  approachDoubt,
+  approachAngle,
   HGEO_count: () => HGEO.attributes.position.count,
   get horseRig() {
     return horse;
