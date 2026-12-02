@@ -236,16 +236,14 @@ const DBNET = {
           .sort((a, b) => (prof.best[a].at > prof.best[b].at ? 1 : -1))
           .slice(0, keys.length - 400)
           .forEach(k => delete prof.best[k]);
-      await this.db
-        .doc('lb/' + this.uid + '/ghosts/' + key)
-        .set({
-          v: 1,
-          dt: 0.1,
-          time: +run.time.toFixed(2),
-          total: +run.total.toFixed(2),
-          pen: run.pen,
-          g: encGhost(run.rec, 0.05),
-        });
+      await this.db.doc('lb/' + this.uid + '/ghosts/' + key).set({
+        v: 1,
+        dt: 0.1,
+        time: +run.time.toFixed(2),
+        total: +run.total.toFixed(2),
+        pen: run.pen,
+        g: encGhost(run.rec, 0.05),
+      });
       await this.db.doc('lb/' + this.uid).set(prof);
       this.busy = false;
       return 'ok';
