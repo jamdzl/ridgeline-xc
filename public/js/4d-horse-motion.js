@@ -76,11 +76,13 @@ function maneLife(rig, dt, s, T) {
     // lift: the moving air and the wind (gusting along the crest), plus how heavy the hair feels: weightless while
     // the horse is airborne it floats up, pressed flat on take-off, slapped down on landing (ge, below)
     // (the ripple runs from the poll back along the crest, as the air flowing past carries it: k is highest at the poll)
+    // (lift turns a lock away from the neck: gravity keeps the hair lying on it, so the air mostly streams it back
+    // (tb) and lifts it only a little)
     const tl =
-        air * 0.36 +
-        wg * 0.09 +
-        (0.06 * air + 0.05 * wg) * Math.sin(T * (2.6 + 1.6 * air + wg) + k * 0.7) +
-        0.5 * fly * (0.6 + 0.4 * f),
+        air * 0.12 +
+        wg * 0.035 +
+        (0.035 * air + 0.03 * wg) * Math.sin(T * (2.6 + 1.6 * air + wg) + k * 0.7) +
+        0.4 * fly * (0.6 + 0.4 * f),
       // flow: streaming back with the air, and blown over to one side by a crosswind
       tb =
         air * 0.32 + 0.04 * air * Math.sin(T * 2.2 + k * 0.6) + cw * 0.07 * (0.7 + 0.3 * Math.sin(T * 1.6 + k * 0.5));
@@ -100,7 +102,7 @@ function maneLife(rig, dt, s, T) {
       e = fl * Math.sin(T * (3.5 + 2.5 * r) + r * 40),
       // the hair stays rooted on the crest: the lock bends (more and more towards its tip) rather than swinging up
       // from its root, and the short, heavy locks up by the poll lift least
-      pf = 1 - 0.45 * sstep(0.7, 1, m.userData.c / (MANE_CL - 1)),
+      pf = 1 - 0.7 * sstep(0.6, 1, m.userData.c / (MANE_CL - 1)),
       lift = clamp((c.l * 0.7 * j + e) * pf, -0.15, 0.6),
       flow = -(c.b * j + e * 0.5) * m.userData.wf;
     m.quaternion
