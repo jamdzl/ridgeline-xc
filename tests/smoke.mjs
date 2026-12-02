@@ -225,6 +225,48 @@ ok(
       ')',
   );
 }
+// deer: galloped at, each herd bolts together, steering round trees (never inside one, never stuck)
+{
+  const dr = await page.evaluate(() => {
+    const g = __game,
+      st = g.st;
+    g.startRide();
+    st.count = 0;
+    g.setMode('run');
+    return herds.map(h => {
+      const d0 = h.deer[0],
+        sx = d0.x + 80,
+        sz = d0.z;
+      Object.assign(st, { x: sx, z: sz, yaw: Math.atan2(d0.x - sx, d0.z - sz), speed: 13 });
+      let inTree = 0,
+        stuck = 0,
+        spread = 0,
+        close = 9;
+      for (let k = 0; k < 1000; k++) {
+        st.x += Math.sin(st.yaw) * st.speed * 0.016;
+        st.z += Math.cos(st.yaw) * st.speed * 0.016;
+        horse.root.position.set(st.x, 0, st.z);
+        lifeTick(0.016, true);
+        const cx = h.deer.reduce((s, d) => s + d.x, 0) / h.deer.length,
+          cz = h.deer.reduce((s, d) => s + d.z, 0) / h.deer.length;
+        for (const d of h.deer) {
+          for (const t of tgrid.get(Math.floor(d.x / TB) + ',' + Math.floor(d.z / TB)) || [])
+            if (Math.hypot(d.x - t.x, d.z - t.z) < (t.r || 1) + 0.3) inTree++;
+          if (d.state === 'flee' && d.run > 1 && d.sp < 1) stuck++;
+          spread = Math.max(spread, Math.hypot(d.x - cx, d.z - cz));
+          for (const o of h.deer) if (o !== d && k > 200) close = Math.min(close, Math.hypot(d.x - o.x, d.z - o.z));
+        }
+      }
+      return { fled: h.deer.every(d => d.run > 0), inTree, stuck, spread, close };
+    });
+  });
+  ok(
+    dr.length && dr.every(h => h.fled && !h.inTree && !h.stuck && h.spread < 20 && h.close > 0.8),
+    'deer bolt as a herd, round trees, never stuck (' +
+      dr.map(h => `spread ${h.spread.toFixed(1)} m, closest pair ${h.close.toFixed(1)} m`).join(', ') +
+      ')',
+  );
+}
 // offline play: every script the page loads is in the service worker's offline list
 {
   const fs = await import('node:fs'),

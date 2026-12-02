@@ -649,15 +649,17 @@ function audioTick(dt, speed, idle, riding) {
     nextBird = T + 3 + Math.random() * 7;
     if (!riding || speed < 9) bird();
   }
-  // now and then a red-tailed hawk calls, high and far off over the hills (somewhere off to one side)
+  // now and then the red-tailed hawk circling overhead calls, high and far off
   if (T > (audioTick.hawk || (audioTick.hawk = T + 20 + Math.random() * 30))) {
     audioTick.hawk = T + 40 + Math.random() * 60;
-    playSample('hawk', {
-      gain: 0.2,
-      wet: 0.75,
-      vary: 0.04,
-      pan: (Math.random() < 0.5 ? -1 : 1) * (0.4 + Math.random() * 0.5),
-    });
+    // from where the hawk circling overhead actually is (left or right of the view)
+    let pan = (Math.random() < 0.5 ? -1 : 1) * 0.6;
+    if (typeof hawk !== 'undefined' && hawk && hawk.g) {
+      const v = new THREE.Vector3().subVectors(hawk.g.position, camera.position).normalize(),
+        r = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+      pan = clamp(v.dot(r) * 1.2, -0.9, 0.9);
+    }
+    playSample('hawk', { gain: 0.2, wet: 0.75, vary: 0.04, pan });
   }
   if (idle && T > nextSnort) {
     if (nextSnort) snort();
