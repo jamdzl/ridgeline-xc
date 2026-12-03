@@ -132,18 +132,26 @@ function maneLife(rig, dt, s, T) {
       // where it hangs: lying on the neck when still (never curled into it: a long mane's tips went under the skin); lifted only a little by the air (gravity
       // holds it down) and streamed back along the crest by it; turbulence in the wind stirs each lock on its own
       tl =
-        -0.05 * gk * (1 - 0.6 * air) +
-        air * 0.1 +
+        0.04 * gk +
+        air * 0.05 +
         wg * 0.03 +
         0.3 * fly * (0.6 + 0.4 * f) +
-        (0.02 + 0.03 * air + 0.02 * wg) * Math.sin(T * (2.3 + 1.7 * r) + r * 40 + f * 3),
-      tb = air * 0.8 + wg * 0.06 + cw * 0.08 + 0.05 * (air + wg * 0.3) * Math.sin(T * (1.7 + r) + r * 20 + f * 2),
+        // (only the faintest stir up and down: a slow rise and fall here read as the mane breathing)
+        (0.004 + 0.008 * wg) * Math.sin(T * (2.3 + 1.7 * r) + r * 40 + f * 3),
+      // streaming back, with the air rippling along it from the poll towards the withers, as a mane at speed does
+      tb =
+        air * 1.35 +
+        wg * 0.06 +
+        cw * 0.08 +
+        (0.3 * air + 0.08 * wg) * Math.sin(T * (3.4 + 1.6 * air) + f * 4 + r * 0.8) * (0.6 + 0.4 * f),
       // inertia: the neck accelerating one way flings the hair the other (relative to the neck), in proportion to
       // how heavy it feels (lighter in the air)
       // (gently: riding over bumpy ground the neck jolts hard and often, and hair that answered every jolt rocked
       // through ~40° with each stride; it should answer the larger, slower movements)
-      fl = (-ac[1] * 0.007 * gk - st.sx * ac[0] * 0.008) * (0.6 + 0.4 * r),
-      fb = ac[2] * 0.006;
+      // (and the stride's energy goes into the hair sweeping back and forth along the neck, as a mane at speed does,
+      // not into it rising and falling, which looked like the mane breathing)
+      fl = (-ac[1] * 0.0025 * gk - st.sx * ac[0] * 0.006) * (0.6 + 0.4 * r),
+      fb = ac[2] * 0.006 - ac[1] * 0.006 * (0.7 + 0.3 * r);
     for (let i = 0; i < steps; i++) {
       st.vl += (k * (tl - st.l) - c * st.vl + k * fl) * h;
       st.l += st.vl * h;

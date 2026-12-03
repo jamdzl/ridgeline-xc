@@ -242,9 +242,18 @@ function buildHorse(ghost) {
   const maneM = ghost ? mat : hairM.clone();
   if (!ghost) {
     maneM.color = hairM.color; // (one colour, set with the rest of the hair)
-    maneM.onBeforeCompile = sh => {
-      sh.uniforms.uBend = { value: new THREE.Vector2() };
-      maneM.userData.sh = sh;
+    // (the locks lie almost on the skin: where two surfaces nearly touch, the depth test can't tell which is in front,
+    // and looking along the neck at a low angle, as between the ears, the skin flickered through the hair; the hair
+    // wins such near-ties)
+    maneM.polygonOffset = true;
+    maneM.polygonOffsetFactor = -2;
+    maneM.polygonOffsetUnits = -4;
+    // each lock has its own copy of this material (all sharing one compiled shader), its bend uniform bound straight to
+    // the lock's own bend: with one shared material the renderer only sends a standard material's values when the
+    // material changes between draws, so most locks were drawn with another lock's bend, and as the draw order shifted
+    // frame to frame the mane flickered, worst up close between the ears
+    maneM.userData.compile = bend => sh => {
+      sh.uniforms.uBend = { value: bend };
       // (the lighting bends with the lock too: lit as if still straight, a lock curving up to the sky or back down to
       // the neck kept the wrong brightness, and as the mane moved, locks flashed light and dark)
       sh.vertexShader = sh.vertexShader
@@ -268,7 +277,6 @@ function buildHorse(ghost) {
           transformed.xy = vec2(transformed.x * cos(fa) - transformed.y * sin(fa), transformed.x * sin(fa) + transformed.y * cos(fa));`,
         );
     };
-    maneM.customProgramCacheKey = () => 'mane-bend';
   }
   const dark = ghost ? mat : new THREE.MeshStandardMaterial({ color: '#0a0807', roughness: 0.12, metalness: 0.1 });
   const R = makeBones(),
@@ -294,17 +302,16 @@ function buildHorse(ghost) {
   }
   const maneS = [];
   MANE.forEach((m, i) => {
-    const s = new THREE.Mesh(bladeGeo, maneM);
+    let lm = maneM;
+    const bend = new THREE.Vector2();
     if (!ghost) {
-      s.userData.bend = new THREE.Vector2();
-      s.onBeforeRender = (r, sc, cam, geo, mt) => {
-        const sh = mt.userData && mt.userData.sh;
-        if (sh) {
-          sh.uniforms.uBend.value.copy(s.userData.bend);
-          mt.uniformsNeedUpdate = true;
-        }
-      };
+      lm = maneM.clone();
+      lm.color = hairM.color; // (still one colour with the rest of the hair)
+      lm.onBeforeCompile = maneM.userData.compile(bend);
+      lm.customProgramCacheKey = () => 'mane-bend';
     }
+    const s = new THREE.Mesh(bladeGeo, lm);
+    if (!ghost) s.userData.bend = bend;
     s.scale.set(m.w * 0.075 * S, m.len, 1);
     s.quaternion.copy(m.q);
     s.rotateX((hash3((m.p[2] * 999) | 0, 1, 1) - 0.5) * 0.12);
