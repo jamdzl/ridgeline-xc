@@ -11,6 +11,7 @@ const CORE = [
   'css/game.css',
   'js/1-core.js',
   'js/2-course.js',
+  'js/2f-fences.js',
   'js/3-world.js',
   'js/3h-horsefield.js',
   'js/4-horse.js',

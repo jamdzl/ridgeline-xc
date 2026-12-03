@@ -4,7 +4,7 @@
 const CLASSIC = {
   key: 'classic',
   name: 'Classic course',
-  diff: 'normal',
+  diff: 'intermediate',
   HO: [0, 0, 0, 0],
   water: 6,
   CP: [
@@ -42,13 +42,90 @@ const CLASSIC = {
 CLASSIC.fenceU = CLASSIC.FDEF.map((_, i) => (i + 1) / 13 + 0.012);
 CLASSIC.labels = CLASSIC.FDEF.map((_, i) => '' + (i + 1));
 const FTYPES = ['log', 'rails', 'coop', 'hedge', 'barrels', 'table', 'wall', 'brush'];
-const DIFF = {
-  easy: { n: 8, R: 125, h: [0.6, 0.85], minR: 26, combos: 0, alts: 1, bank: 0.55, label: 'Easy' },
-  normal: { n: 12, R: 165, h: [0.8, 1.1], minR: 20, combos: 1, alts: 2, bank: 0.75, label: 'Normal' },
-  hard: { n: 15, R: 192, h: [0.95, 1.25], minR: 15, combos: 2, alts: 3, bank: 0.95, label: 'Hard' },
+// Levels, built to the USEA cross-country course design guidelines for Novice, Intermediate and Advanced: the height of
+// the fences, which questions appear, the angle of the corners, the width of the narrows, the coffin and ditch sizes,
+// and the true distances in combinations (in strides, sized to the game horse's jump: see trueGap)
+const LEVELS = {
+  novice: {
+    label: 'Novice',
+    n: 10,
+    R: 140,
+    h: [0.7, 0.9],
+    minR: 24,
+    combos: 1,
+    cs: 2, // strides in a combination
+    alts: 1,
+    bank: 0.65,
+    corner: 22, // degrees between the two arms
+    cSpread: [0.9, 1.8], // spread at the flag, and the widest a horse is asked to stand off and jump
+    narrow: 3.05, // 10'
+    ditch: 0.76, // open ditch, 2'6"
+    coffin: { half: true, s: [2], dw: 0.76, dip: 0.45 }, // a half coffin: rails, a few strides, a ditch
+    trak: { dw: 0.7, dd: 0.3 }, // a shallow scoop under the log
+    tbrush: [1.8, 3.05], // triple brush front and back width (two brushes at this level)
+    bull: false,
+    water: 'log',
+    picks: ['corner', 'narrow', 'coffin'],
+  },
+  intermediate: {
+    label: 'Intermediate',
+    n: 13,
+    R: 175,
+    h: [0.95, 1.15],
+    minR: 19,
+    combos: 1,
+    cs: 1,
+    alts: 2,
+    bank: 0.85,
+    corner: 60,
+    cSpread: [0.85, 1.9],
+    narrow: 1.6,
+    ditch: 1.83,
+    coffin: { s: [1, 1], dw: 1.37, dip: 0.75 },
+    trak: { dw: 1.3, dd: 0.6 },
+    tbrush: [0.6, 1.68],
+    bull: true,
+    water: 'out',
+    wout: 0.6,
+    picks: ['corner', 'narrow', 'coffin', 'trak', 'ditch'],
+  },
+  advanced: {
+    label: 'Advanced',
+    n: 15,
+    R: 198,
+    h: [1.05, 1.2],
+    minR: 15,
+    combos: 2,
+    cs: 1,
+    alts: 2,
+    bank: 0.95,
+    corner: 75,
+    cSpread: [0.85, 1.9],
+    narrow: 1.45,
+    ditch: 2.44,
+    coffin: { s: [1, 1], dw: 1.52, dip: 0.8 },
+    trak: { dw: 1.5, dd: 0.6 },
+    tbrush: [0.5, 1.37],
+    bull: true,
+    water: 'full',
+    wout: 0.75,
+    picks: ['corner', 'narrow', 'narrow', 'coffin', 'trak'],
+  },
 };
+// (courses saved before the levels were renamed)
+const LEVEL_OF = { easy: 'novice', normal: 'intermediate', hard: 'advanced' };
+const lvKey = k => (LEVELS[k] ? k : LEVEL_OF[k] || 'intermediate'),
+  lvOf = k => LEVELS[lvKey(k)];
+const DIFF = LEVELS;
+// a true distance between two elements, at the game horse's scale: the landing over the first, so many canter strides,
+// and the take-off for the next (each about half the jump's length at a working canter of 8.5 m/s)
+const TRUE_V = 8.5,
+  STRIDE = 3.8;
+const halfArc = h => TRUE_V * Math.sqrt((2 * (Math.max(0.3, h) + 0.15)) / 20);
+const trueGap = (h1, h2, strides) => halfArc(h1) + halfArc(h2) + strides * STRIDE + 0.6;
 function genCourse(seed, dk) {
-  const D = DIFF[dk] || DIFF.normal;
+  dk = lvKey(dk);
+  const D = LEVELS[dk];
   for (let at = 0; at < 60; at++) {
     const rnd = mulberry(seed * 7919 + at * 1013 + dk.length * 31);
     // course shape, from its own draw: a flowing loop, a twisty loop with more bends, or a figure-8 that crosses itself
@@ -147,8 +224,9 @@ function genCourse(seed, dk) {
         }
         return m;
       };
-    // jump "units": a single fence, an a/b combination, a bank (up + drop), a ditch, or a fence with a long-route option
-    const units = D.n - D.combos,
+    // jump "units": a single fence, an a/b combination, a bank (up + drop), an open ditch, a fence with a long-route
+    // option, and the technical questions of the level: a corner, a narrow, a coffin, a trakehner
+    const units = D.n,
       u0 = 75 / L,
       u1 = 1 - 60 / L,
       FD = [],
@@ -163,11 +241,16 @@ function genCourse(seed, dk) {
     };
     for (let c = 0; c < D.combos; c++) kind[free()] = 'combo';
     kind[free()] = 'bank';
-    if (dk !== 'easy') kind[free()] = 'ditch';
+    for (const p of D.picks) {
+      const k = free();
+      if (k != null) kind[k] = p;
+    }
     for (let c = 0; c < D.alts; c++) {
       const k = free();
       if (k != null) kind[k] = 'alt';
     }
+    // the singles a level draws from: brush fences of every kind, bullfinches from Intermediate up
+    const POOL = FTYPES.concat(['brush', 'tbrush', 'dbrush'], D.bull ? ['bullfinch', 'bullfinch'] : []);
     let ok = true,
       num = 0;
     for (let k = 0; k < units; k++) {
@@ -175,17 +258,32 @@ function genCourse(seed, dk) {
         bestU = u,
         bestS = -1;
       const K = kind[k],
-        need = K === 'combo' ? 20 : K === 'bank' ? 26 : K === 'alt' ? 30 : 4;
+        hmx = D.h[1],
+        coffinLen = K === 'coffin' ? D.coffin.s.reduce((a, s) => a + trueGap(hmx, 0.3, s), 0) : 0,
+        need =
+          K === 'combo'
+            ? trueGap(hmx, hmx, D.cs) + 4
+            : K === 'bank'
+              ? 26
+              : K === 'alt'
+                ? 30
+                : K === 'coffin'
+                  ? coffinLen + 6
+                  : K === 'corner' || K === 'narrow'
+                    ? 10
+                    : 4;
       const span = SHAPE === 'figure-8' || SHAPE === 'meandering' ? 40 : 14;
+      // technical questions want a straight run in as well as through (they're jumped dead straight)
+      const pre = K === 'corner' || K === 'narrow' || K === 'alt' ? 24 : K === 'coffin' ? 16 : 0;
       for (let d = -span; d <= span; d += 2) {
         const uu = u + d / L,
-          sc = straight(uu, need);
+          sc = Math.min(straight(uu, need), pre ? straight(uu - pre / L, pre) : 1e9);
         if (sc > bestS) {
           bestS = sc;
           bestU = uu;
         }
       }
-      if (bestS < (K === 'bank' || K === 'alt' ? 45 : 30)) {
+      if (bestS < (K === 'single' || K === 'ditch' || K === 'combo' || K === 'trak' ? 30 : 45)) {
         if (K === 'single' || K === 'ditch') {
           ok = false;
           break;
@@ -198,17 +296,18 @@ function genCourse(seed, dk) {
       // about three quarters of the rail fences become triple bars (its own draw, so the rest of the course is unchanged)
       const pick = wide => {
         let t;
-        do t = FTYPES[(rnd() * FTYPES.length) | 0];
-        while (t === prevT || (wide && t === 'barrels'));
+        do t = POOL[(rnd() * POOL.length) | 0];
+        while (t === prevT || (wide && (t === 'barrels' || t === 'tbrush')));
         prevT = t;
         return t === 'rails' && mulberry(seed * 53 + k * 7 + FD.length)() < 0.75 ? 'triple' : t;
       };
       const hh = () => Math.round(lerp(D.h[0], D.h[1], Math.min(1, (k / units) * 0.6 + rnd() * 0.45)) * 20) / 20;
       if (K === 'combo') {
-        const t = rnd() < 0.5 ? 'rails' : pick(),
-          h = hh();
-        FD.push([t, h], [rnd() < 0.5 ? t : 'log', h]);
-        FU.push(bestU, bestU + 16 / L);
+        const t = rnd() < 0.5 ? 'rails' : pick(true),
+          h = hh(),
+          t2 = rnd() < 0.5 ? t : 'log';
+        FD.push([t, h], [t2, h]);
+        FU.push(bestU, bestU + trueGap(h, h, D.cs) / L);
         LB.push(num + 'a', num + 'b');
       } else if (K === 'bank') {
         const h = D.bank;
@@ -216,7 +315,35 @@ function genCourse(seed, dk) {
         FU.push(bestU, bestU + 9 / L);
         LB.push(num + 'a', num + 'b');
       } else if (K === 'ditch') {
-        FD.push(['ditch', 0.5]);
+        FD.push(['ditch', 0.32, { dw: D.ditch, ground: 1 }]);
+        FU.push(bestU);
+        LB.push('' + num);
+      } else if (K === 'coffin') {
+        // rails at the top of a slope, down to a ditch in the dip, up and out over rails (Novice: the first half only).
+        // The ditch rail is 5 cm under the level's height, the out the full height (as the guidelines set it)
+        const C = D.coffin,
+          g1 = trueGap(hmx - 0.05, 0.3, C.s[0]);
+        FD.push(
+          ['rails', hmx - 0.05, { coffin: 1 }],
+          ['ditch', 0.32, { dw: C.dw, coffin: 1, dip: C.dip, r: g1 + 1.5 }],
+        );
+        FU.push(bestU, bestU + g1 / L);
+        LB.push(num + 'a', num + 'b');
+        if (!C.half) {
+          FD.push(['rails', hmx, { coffin: 1 }]);
+          FU.push(bestU + (g1 + trueGap(0.3, hmx, C.s[1])) / L);
+          LB.push(num + 'c');
+        }
+      } else if (K === 'corner') {
+        FD.push(['corner', Math.min(hmx, hh()), { deg: D.corner, side: rnd() < 0.5 ? -1 : 1 }]);
+        FU.push(bestU);
+        LB.push('' + num);
+      } else if (K === 'narrow') {
+        FD.push([rnd() < 0.5 ? 'arrow' : 'skinny', hh(), { nw: D.narrow }]);
+        FU.push(bestU);
+        LB.push('' + num);
+      } else if (K === 'trak') {
+        FD.push(['trak', hh(), { dw: D.trak.dw, dd: D.trak.dd }]);
         FU.push(bestU);
         LB.push('' + num);
       } else if (K === 'alt') {
@@ -224,7 +351,10 @@ function genCourse(seed, dk) {
         FD.push([
           'arrow',
           h,
-          { alt: { type: pick(true), h: Math.max(D.h[0] - 0.05, h - 0.15), side: rnd() < 0.5 ? -1 : 1 } },
+          {
+            nw: D.narrow,
+            alt: { type: pick(true), h: Math.max(D.h[0] - 0.05, h - 0.15), side: rnd() < 0.5 ? -1 : 1 },
+          },
         ]);
         FU.push(bestU);
         LB.push('' + num);
@@ -238,18 +368,38 @@ function genCourse(seed, dk) {
     // water: the single fence with the straightest run after it, in the middle part of the course
     let w = -1,
       ws = 0;
+    const room = D.water === 'log' ? 42 : 52;
     FU.forEach((u, i) => {
-      if (/[ab]/.test(LB[i]) || FD[i][2] || FD[i][0] === 'ditch' || u < 0.3 || u > 0.8) return;
+      if (/[abc]/.test(LB[i]) || FD[i][2] || FD[i][0] === 'ditch' || FD[i][0] === 'tbrush' || u < 0.3 || u > 0.8)
+        return;
       const nx = FU[i + 1] ?? 1;
-      if ((nx - u) * L < 42) return;
-      const sc = straight(u, 28);
+      if ((nx - u) * L < room) return;
+      const sc = straight(u, 30);
       if (sc > ws) {
         ws = sc;
         w = i;
       }
     });
     if (w < 0) continue;
-    FD[w] = dk === 'easy' ? ['log', Math.min(FD[w][1], 0.8)] : ['step', 0];
+    // Novice: a log at the water's edge, then through the water. Intermediate: a drop in, a step up out. Advanced: a
+    // drop in, a log in the water (with 6 m of water before it), a step out. (The pond is set 13 m past the way in.)
+    const wn = LB[w];
+    if (D.water === 'log') FD[w] = ['log', Math.min(FD[w][1], 0.8)];
+    else {
+      const add =
+          D.water === 'full'
+            ? [
+                ['wlog', 0.9],
+                ['wout', D.wout],
+              ]
+            : [['wout', D.wout]],
+        at = D.water === 'full' ? [12, 22] : [22];
+      FD[w] = ['step', 0];
+      LB[w] = wn + 'a';
+      FD.splice(w + 1, 0, ...add);
+      FU.splice(w + 1, 0, ...at.map(d => FU[w] + d / L));
+      LB.splice(w + 1, 0, ...add.map((_, j) => wn + 'bc'[j]));
+    }
     // terrain character from its own draw (so a course's layout is unchanged): flat, rolling, hilly or steep
     const tr = mulberry(seed * 31 + 7)(),
       TER = tr < 0.25 ? ['flat', 0.55] : tr < 0.6 ? ['rolling', 1] : tr < 0.86 ? ['hilly', 1.75] : ['steep', 2.4];
@@ -304,9 +454,15 @@ const inPond = (x, z) => Math.hypot(x - pondC.x, z - pondC.z) < POND_R * 1.25 &&
 // downhill side to a level shoreline just above the water all round, the basin inside (~0.55 m deep at the middle),
 // and the ground blending back to the natural lie of the land over the next ~7 m. (Dug relative to the middle alone,
 // on a hillside the downhill shore fell away below the water, which hung in the air there.)
+// a coffin sits in a dip dug for it: down from the first rails to the ditch at the bottom, and up again to the out
+const DIPS = [];
 function H(x, z) {
-  const h = H0(x, z),
-    d = Math.hypot(x - pondC.x, z - pondC.z),
+  let h = H0(x, z);
+  for (const D of DIPS) {
+    const e = Math.hypot(x - D.x, z - D.z);
+    if (e < D.r) h -= D.d * (1 - sstep(D.r * 0.3, D.r, e));
+  }
+  const d = Math.hypot(x - pondC.x, z - pondC.z),
     RE = POND_R * 1.2;
   if (d >= RE + 7) return h;
   const shore = WATER_Y + 0.15;
@@ -328,6 +484,12 @@ function setCourse(C) {
   fenceU = C.fenceU;
   pondC = curve.getPointAt(frac(fenceU[C.water] + 13 / LEN));
   PY = H0(pondC.x, pondC.z);
+  DIPS.length = 0;
+  FDEF.forEach((F, i) => {
+    if (!(F[2] && F[2].dip)) return;
+    const p = curve.getPointAt(frac(fenceU[i]));
+    DIPS.push({ x: p.x, z: p.z, r: F[2].r, d: F[2].dip });
+  });
   WATER_Y = PY - 0.35;
   SAMP.length = 0;
   bins.clear();

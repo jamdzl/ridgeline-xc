@@ -92,7 +92,9 @@ const gearV = i => {
 // a horse sizes its jump to the fence: some spare lift over what the fence needs (more when it's confident, see
 // jumpMargin), up to what it can manage at this speed; away from fences, a modest hop
 const HPIV = () => 0.6 * ((typeof horse !== 'undefined' && horse && horse.S) || 1);
-const jumpPlan = (v, need) => (need > 0 ? Math.min(jumpH(v), need + jumpMargin()) : Math.min(jumpH(v), 0.6));
+// (a fence that worries a horse — a ditch under it, tall brush — gets jumped bigger than it needs: o.scare)
+const jumpPlan = (v, need, o) =>
+  need > 0 ? Math.min(jumpH(v), need + jumpMargin() + ((o && o.scare) || 0)) : Math.min(jumpH(v), 0.6);
 function fenceAhead() {
   const f = FENCES[st.next];
   if (!f) return null;
@@ -116,11 +118,16 @@ function jump() {
       return fault(fa.narrow && no.a > 25 ? 'runout' : 'refusal', fa, dist, no.why);
     }
   }
-  const hmax = jumpPlan(st.speed, fa ? fa.need : 0);
+  const hmax = jumpPlan(st.speed, fa ? fa.need : 0, fa);
   st.v0 = Math.sqrt(2 * G * hmax);
   st.vy = st.v0;
   st.air = true;
   snd('takeoff', 0.8);
+  if (st.inWater) {
+    // taking off from the water throws it up in a sheet
+    emit(st.x, WATER_Y + 0.05, st.z, 30, '#e8f4f8', 3.5, 4.5);
+    snd('splash', 0.8);
+  }
 }
 addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
@@ -283,11 +290,13 @@ function refreshMenu() {
 // the last distance before a fence from which a jump could still clear it at this speed: no take-off by then, the horse stops
 function refuseAt(o) {
   const v = st.speed,
-    hm = jumpPlan(v, o.need),
+    hm = jumpPlan(v, o.need, o),
     v0 = Math.sqrt(2 * G * hm),
     D = v0 * v0 - 2 * G * Math.max(0, o.need);
-  if (D < 0 || v < 1) return 1.6 * (horse.S || 1);
-  return clamp((v * (v0 - Math.sqrt(D))) / G + 0.08, 1.6 * (horse.S || 1), 3.2);
+  // (a horse can get in closer to a bank or a step, which it jumps up onto, or a ditch, than to a fence it must clear)
+  const m = (isBank(o) || o.need < 0.5 ? 1 : 1.6) * (horse.S || 1);
+  if (D < 0 || v < 1) return m;
+  return clamp((v * (v0 - Math.sqrt(D))) / G + 0.08, m, 3.2);
 }
 // A few strides out the horse makes up its mind: just far enough away to stop comfortably at this speed, it judges
 // whether it can make the jump — the pace it will have at take-off (it can still pick up some speed) for the height,
@@ -297,7 +306,7 @@ const STOP_DECEL = 7;
 function decideAt(f, B) {
   const S = horse.S || 1;
   for (const o of f.opts) {
-    if (o.noRefuse || !(o.need > 0) || o.type === 'bank') continue;
+    if (o.noRefuse || !(o.need > 0) || isBank(o)) continue;
     const c = crossed(o, st.px, st.pz, st.x, st.z),
       ahead = -c.b, // distance still to go to the fence
       dDec = (st.speed * st.speed) / (2 * STOP_DECEL) + 1.6 * S + 0.4;
@@ -322,7 +331,8 @@ function decideAt(f, B) {
 }
 // fences are solid: other than the one you're riding at (which has its own jump / refusal rules), the horse can't walk
 // through any fence, from either side, unless it's in the air high enough to clear it. Checked at the horse's chest.
-const SOLID = /^(log|rails|coop|hedge|barrels|table|wall|brush|arrow|triple)$/;
+const SOLID =
+  /^(log|rails|coop|hedge|barrels|table|wall|brush|arrow|triple|corner|skinny|trak|bullfinch|tbrush|dbrush|wlog)$/;
 function solidFences() {
   if (st.air && st.jy > 0.5) return;
   const S = horse.S || 1,
@@ -337,7 +347,7 @@ function solidFences() {
     for (const o of f.opts) {
       if (!SOLID.test(o.type)) continue;
       const c = crossed(o, ax, az, bx, bz);
-      if (!(c.a < 0 !== c.b < 0) || c.lat > o.W / 2 + 0.25) continue;
+      if (!(c.a < 0 !== c.b < 0) || c.lat > (o.sW || o.W) / 2 + 0.25) continue;
       if (i === st.next && c.a < 0 && st.air) continue; // jumping the current fence: its own rules apply
       if (st.jy >= o.need - 0.05) continue;
       st.x = st.px;
@@ -763,6 +773,18 @@ function ride(dt, steerIn) {
   if (st.blown && st.gear === 4) target = gearV(3);
   st.inWater = !st.air && inPond(st.x, st.z);
   if (st.inWater) target = Math.min(target, 4.5 + 3 * B.power);
+  // a horse short of confidence backs off a fence that worries it (a ditch, a drop into water), coming in shorter
+  {
+    const F = FENCES[st.next];
+    if (F && !st.air)
+      for (const o of F.opts) {
+        if (!o.scare) continue;
+        const ah = -((st.x - o.c.x) * o.t.x + (st.z - o.c.z) * o.t.z),
+          lt = Math.abs((st.x - o.c.x) * o.n.x + (st.z - o.c.z) * o.n.z);
+        if (ah > 1 && ah < 14 && lt < o.W / 2 + 3)
+          target *= 1 - o.scare * 1.3 * clamp(1 - st.conf / 100, 0, 1) * sstep(14, 6, ah);
+      }
+  }
   // hills: everyone slows climbing; more power = less slowdown
   {
     const sx = Math.sin(st.yaw) * 1.5,
@@ -921,8 +943,19 @@ function ride(dt, steerIn) {
   if (f) {
     let done = false;
     for (const o of f.opts) {
-      const c = crossed(o, st.px, st.pz, st.x, st.z),
-        inW = c.lat < o.W / 2 + 0.4;
+      const c = crossed(o, st.px, st.pz, st.x, st.z);
+      // a corner can be jumped wide of its stretch, on the side away from the point: the spread there is bigger than
+      // the horse can make (the further out, the bigger)
+      let inW = c.lat < o.W / 2 + 0.4,
+        wide = 0;
+      if (!inW && o.corner) {
+        const sl = (st.x - o.c.x) * o.n.x + (st.z - o.c.z) * o.n.z,
+          K = o.corner;
+        if (Math.sign(sl) !== K.side && c.lat < K.dEnd - K.dc) {
+          inW = true;
+          wide = Math.max(0.2, 2 * (K.dc + c.lat) * K.th - 2 * K.d1 * K.th);
+        }
+      }
       const dR = refuseAt(o);
       if (
         !o.noRefuse &&
@@ -932,7 +965,7 @@ function ride(dt, steerIn) {
         c.b >= -dR &&
         !st.air &&
         st.rear <= 0 &&
-        !(st.time - (st.landT || -9) < 0.7)
+        !(st.time - (st.landT || -9) < 0.35)
       ) {
         const q = approachDoubt(o);
         fault('refusal', o, -c.b, q.d > q.tol ? q.why : 'never asked to jump');
@@ -941,9 +974,19 @@ function ride(dt, steerIn) {
       }
       if (c.a < 0 && c.b >= 0 && inW) {
         // an angled or flat (too fast) jump needs more height than the fence itself
-        const req = o.need + (st.tk && st.tk.o === o ? st.tk.extra : 0),
-          clean = o.type === 'bank' || o.need <= 0 || st.jy >= req,
+        const req = o.need + (st.tk && st.tk.o === o ? st.tk.extra : 0) + wide * 0.45,
+          clean = isBank(o) || o.need <= 0 || st.jy >= req,
           vd = fenceVerdict(o, clean, f.label);
+        if (wide) {
+          vd.note = 'too wide on the corner';
+          vd.perfect = false;
+        }
+        // brush: the horse goes through the top of it, and the twigs sweep forward and spring back
+        if (o.g && o.g.userData.brush) {
+          const k = clamp((o.h + 0.3 - st.jy) / 0.5, 0.12, 1);
+          for (const hu of o.g.userData.brush) hu.value.set(U_TIME.value, k);
+          if (clean && k > 0.35) snd('brushHit', 0.25 + 0.35 * k);
+        }
         st.lastF = { type: o.type, t: st.time, perfect: !!vd.perfect };
         if (o.need > 0) {
           // a perfect jump is straight, balanced, at the right pace and from a good take-off spot
@@ -962,7 +1005,7 @@ function ride(dt, steerIn) {
             const rail = (o.type === 'rails' || o.type === 'triple') && dropRail(o);
             toast(
               (EV() ? 'Knocked it — 4 faults' : 'Clipped it +3 s') +
-                (rail ? ' (rail down)' : '') +
+                (rail ? ' (pin broke, rail down)' : '') +
                 (vd.note ? ' · ' + vd.note : ''),
               '#ffcf3f',
             );
@@ -990,7 +1033,7 @@ function ride(dt, steerIn) {
         break;
       }
     }
-    if (!done && bumped && f.type === 'bank' && st.rear <= 0 && st.rearm !== f.opts[0]) {
+    if (!done && bumped && isBank(f.opts[0]) && st.rear <= 0 && st.rearm !== f.opts[0]) {
       fault('refusal', f.opts[0], 1.8, 'never asked to jump');
       done = true;
     }
@@ -998,7 +1041,13 @@ function ride(dt, steerIn) {
       const o = f.opts[0],
         c = crossed(o, st.px, st.pz, st.x, st.z);
       if (c.a < 0 && c.b >= 0 && c.lat >= o.W / 2 + 0.4) {
-        if (o.narrow && c.lat < o.W / 2 + 3.5) fault('runout', o, 1.8, 'missed the skinny');
+        if (o.narrow && c.lat < o.W / 2 + 3.5)
+          fault(
+            'runout',
+            o,
+            1.8,
+            o.corner ? 'ran out past the flag' : 'missed ' + (NARROW_NAME[o.type] || 'the skinny'),
+          );
         else if (c.lat < 30 && f.type !== 'drop')
           toast('Missed fence ' + f.label + ' — circle back', '#ffcf3f'), snd('bad');
       }

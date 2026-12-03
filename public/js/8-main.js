@@ -484,14 +484,7 @@ function frame(now) {
       lastHud = h;
       $('#fence').textContent =
         st.next < NF
-          ? 'Fence ' +
-            FENCES[st.next].label +
-            ' (' +
-            (st.next + 1) +
-            ' of ' +
-            NF +
-            ') · ' +
-            FENCES[st.next].type.replace('triple', 'triple bar')
+          ? 'Fence ' + FENCES[st.next].label + ' (' + (st.next + 1) + ' of ' + NF + ') · ' + fenceName(FENCES[st.next])
           : 'To the finish!';
       $('#pen').textContent = EV() ? 'Faults ' + st.jf + ' · optimum ' + fmtS(OT()) : 'Penalties ' + st.pen + ' s';
       [...$('#gears').children].forEach((e, i) => {
@@ -522,7 +515,7 @@ function frame(now) {
           lat = Math.abs((st.x - f.c.x) * f.n.x + (st.z - f.c.z) * f.n.z);
         if (sd < -1 && sd > -16 && lat < f.W / 2 + 1) {
           on = true;
-          const hm = jumpPlan(st.speed, f.need),
+          const hm = jumpPlan(st.speed, f.need, f),
             v0 = Math.sqrt(2 * G * hm),
             need = f.need,
             D = v0 * v0 - 2 * G * need,

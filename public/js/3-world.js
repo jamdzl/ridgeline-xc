@@ -240,6 +240,7 @@ function buildTerrain() {
     snowify(mat, 1, '(1.-.55*smoothstep(.2,.8,max(vDirt,tDk)))');
     const m = new THREE.Mesh(g, mat);
     m.receiveShadow = true;
+    m.renderOrder = -3; // (first: ditches open holes in it, see ditchPit)
     world.add(m);
   }
   // water
@@ -821,7 +822,7 @@ function flagPole(grp, x, red) {
   grp.add(f);
   return p;
 }
-function buildFence(type, h, W) {
+function buildFence(type, h, W, lv = lvOf(COURSE.diff), rnd = mulberry(h * 1000 + W * 77)) {
   const g = new THREE.Group(),
     hw = W / 2;
   const post = (x, ph) => {
@@ -856,6 +857,8 @@ function buildFence(type, h, W) {
       r.userData.rail = Hs[k] + k * 0.001;
       g.add(r);
     });
+    pins(g, hw + 0.15, h, 0.75);
+    groundLine(g, W, -1.05);
   } else if (type === 'rails') {
     for (const x of [-hw, -hw / 3, hw / 3, hw]) post(x, h + 0.1);
     for (const y of [h, h * 0.55]) {
@@ -865,36 +868,52 @@ function buildFence(type, h, W) {
       r.userData.rail = y;
       g.add(r);
     }
+    pins(g, hw + 0.15, h, 0);
+    // a ground line (an upright with none is only for Advanced, and then rarely)
+    groundLine(g, W, -0.4);
   } else if (type === 'hedge') {
-    g.add(box(W, h + 0.2, 1.3, hedgeM, 0, (h - 0.2) / 2, 0));
-    g.add(box(W - 0.3, 0.2, 0.9, hedgeM, 0, h + 0.02, 0));
+    buildHedge(g, W, h, rnd);
   } else if (type === 'wall') {
-    g.add(box(W, h + 0.4, 0.75, stoneM, 0, (h - 0.4) / 2, 0));
+    g.add(boards(W, h + 0.4, 0.75, 0, (h - 0.4) / 2, 0, wallM));
     g.add(box(W + 0.1, 0.14, 0.85, capM, 0, h - 0.02, 0));
   } else if (type === 'table') {
-    g.add(box(W, h + 0.4, 1.6, wood, 0, (h - 0.4) / 2, 0));
-    g.add(box(W + 0.2, 0.1, 1.8, wood2, 0, h, 0));
-  } else if (type === 'brush') {
-    g.add(box(W, 0.9, 1, wood, 0, 0.05, 0));
-    const n = Math.floor(W * 3);
-    for (let i = 0; i < n; i++) {
-      const c = new THREE.Mesh(new THREE.ConeGeometry(0.22, h - 0.3, 5), hedgeM);
-      c.position.set(-hw + 0.2 + (i * (W - 0.4)) / (n - 1), 0.5 + (h - 0.3) / 2 - 0.05, ((i % 3) - 1) * 0.15);
-      c.castShadow = true;
-      g.add(c);
-    }
-  } else if (type === 'coop') {
-    const s = new THREE.Shape();
-    s.moveTo(-0.9, -0.3);
-    s.lineTo(0, h);
-    s.lineTo(0.9, -0.3);
-    s.lineTo(-0.9, -0.3);
-    const geo = new THREE.ExtrudeGeometry(s, { depth: W, bevelEnabled: false, steps: 12 });
-    geo.translate(0, 0, -hw);
-    geo.rotateY(Math.PI / 2);
-    const m = new THREE.Mesh(geo, wood);
-    m.castShadow = m.receiveShadow = true;
-    g.add(m);
+    // a boarded table, its leading edge sloped and rounded off as the guidelines ask (it's what a horse that gets in
+    // close meets first)
+    g.add(
+      profile(
+        [
+          [1.05, -0.3],
+          [0.98, h - 0.3],
+          [0.9, h - 0.08],
+          [0.78, h],
+          [-0.8, h],
+          [-0.8, -0.3],
+        ],
+        W,
+      ),
+    );
+    g.add(boards(W + 0.16, 0.06, 1.66, 0, h + 0.01, -0.02, boardDkM));
+  } else if (type === 'brush') brushBox(g, W, h, -0.5, 0.5, rnd);
+  else if (type === 'bullfinch') brushBox(g, W, h, -0.5, 0.5, rnd, { bull: 0.8 });
+  else if (type === 'tbrush') return buildTBrush(h, lv, rnd);
+  else if (type === 'dbrush') return buildDBrush(h, W, lv, rnd);
+  else if (type === 'wlog') return buildWLog(h, W);
+  else if (type === 'coop') {
+    g.add(
+      profile(
+        [
+          [0.9, -0.3],
+          [0.05, h],
+          [-0.05, h],
+          [-0.9, -0.3],
+        ],
+        W,
+      ),
+    );
+    const ridge = cyl(0.07, 0.07, W + 0.1, wood2, 8);
+    ridge.rotation.z = Math.PI / 2;
+    ridge.position.y = h - 0.02;
+    g.add(ridge);
   } else if (type === 'barrels') {
     const n = Math.round(W / 1.15);
     for (let i = 0; i < n; i++) {
@@ -1106,44 +1125,76 @@ function buildFences() {
         }
       }
     }
+    if (type === 'wout') {
+      // the step up out of the water: its face where the water shallows on the far side of the pond
+      const up = frac(fenceU[COURSE.water] + 13 / LEN);
+      for (let d = 0; d < 24; d += 0.25) {
+        const q = curve.getPointAt(frac(up + d / LEN));
+        if (H(q.x, q.z) > WATER_Y - 0.12) {
+          c.copy(curve.getPointAt(frac(up + (d - 0.4) / LEN)));
+          break;
+        }
+      }
+    }
     c.y = H(c.x, c.z);
+    const lv = lvOf(COURSE.diff),
+      frnd = mulberry((COURSE.seed || 7) * 131 + i * 17 + 5);
     let W = type === 'barrels' ? 4.6 : 4.8,
       g = new THREE.Group(),
       need = h - 0.12,
-      noRefuse = false;
+      noRefuse = false,
+      narrow = false,
+      scare = 0,
+      front = -0.6,
+      corner = null;
     if (type === 'arrow') {
-      W = 2.4;
-      g = buildFence('brush', h, W);
-      const nose = new THREE.Mesh(new THREE.ConeGeometry(0.9, 1.6, 4, 1), hedgeM);
-      nose.rotation.set(Math.PI / 2, 0, Math.PI / 4);
-      nose.scale.set(1, 1, 0.45);
-      nose.position.set(0, h * 0.45, -0.9);
-      g.add(nose);
+      W = extra && extra.nw ? Math.max(1.4, extra.nw) : 2.4;
+      narrow = true;
+      front = -1.5;
+      g = buildArrow(h, W, frnd);
+    } else if (type === 'skinny') {
+      W = extra.nw;
+      narrow = true;
+      front = -0.85;
+      g = buildSkinny(h, W, frnd);
+    } else if (type === 'corner') {
+      W = cornerDims(extra.deg, lv).W;
+      narrow = true;
+      g = buildCorner(h, extra, lv, frnd);
+      corner = g.userData.corner;
+    } else if (type === 'tbrush') {
+      W = lv.tbrush[1];
+      narrow = true;
+      g = buildFence(type, h, W, lv, frnd);
+    } else if (type === 'trak') {
+      scare = extra.dd > 0.4 ? 0.16 : 0.08;
+      front = -extra.dw / 2 - 0.3;
+      g = buildTrak(h, W, extra);
     } else if (type === 'ditch') {
+      // an open ditch: dug and revetted (a shallow scoop at Novice), a log along each lip, the front one its ground line
       W = 5;
       need = 0.32;
-      const tr = new THREE.Mesh(
-        new THREE.PlaneGeometry(W, 2.2),
-        new THREE.MeshStandardMaterial({ color: '#2b2116', roughness: 1 }),
-      );
-      tr.rotation.x = -Math.PI / 2;
-      tr.position.y = 0.03;
-      tr.receiveShadow = true;
-      g.add(tr);
-      for (const z of [-1.15, 1.15]) {
+      const dw = (extra && extra.dw) || 1.4,
+        dd = dw < 1 ? 0.35 : 0.6;
+      scare = dw < 1 ? 0.06 : 0.12;
+      ditchPit(g, W, -dw / 2, dw / 2, dd, dw >= 1);
+      for (const z of [-dw / 2 - 0.13, dw / 2 + 0.13]) {
         const l = cyl(0.13, 0.13, W, barkM, 10);
         l.rotation.z = Math.PI / 2;
         l.position.set(0, 0.08, z);
         g.add(l);
       }
-    } else if (type === 'bank' || type === 'step') {
-      // a raised earth bank with a timber face: jump up onto it (bank) or ride off its end into the water (step)
-      const len = type === 'bank' ? 9 : 8,
+    } else if (type === 'bank' || type === 'step' || type === 'wout') {
+      // a raised earth bank with a timber face: jump up onto it (bank, or out of the water) or ride off its end into the
+      // water (step)
+      const len = type === 'bank' ? 9 : type === 'wout' ? 6 : 8,
         top =
           type === 'bank'
             ? c.y + h
-            : Math.max(H(c.x - t.x * len, c.z - t.z * len), H(c.x - t.x * len * 0.5, c.z - t.z * len * 0.5)) + 0.05,
-        z0 = type === 'bank' ? 0 : -len,
+            : type === 'wout'
+              ? Math.max(WATER_Y + 0.2, H(c.x - t.x * 1.2, c.z - t.z * 1.2) + h) // (its height from the pond floor it's jumped from)
+              : Math.max(H(c.x - t.x * len, c.z - t.z * len), H(c.x - t.x * len * 0.5, c.z - t.z * len * 0.5)) + 0.05,
+        z0 = type === 'step' ? -len : 0,
         cx = c.clone().addScaledVector(t, z0 + len / 2);
       let lo = top;
       for (let k = 0; k <= 8; k++)
@@ -1156,9 +1207,14 @@ function buildFences() {
         }
       // built into the hillside as a real one is: its top follows the lie of the land, so the timber face is the same
       // height all the way across (a bank: its height above the ground everywhere on it; a water step: level along its
-      // length, to the edge it drops off, but following the slope across it)
+      // length, to the edge it drops off, but following the slope across it; out of the water: level, at the step's
+      // height above the water, until the land rises to meet it)
       const topAt =
-          type === 'bank' ? (x, z) => H(x, z) + h : (x, z, lt) => top + H(x, z) - H(cx.x + t.x * lt, cx.z + t.z * lt),
+          type === 'bank'
+            ? (x, z) => H(x, z) + h
+            : type === 'wout'
+              ? (x, z) => Math.max(top, H(x, z) + 0.15)
+              : (x, z, lt) => top + H(x, z) - H(cx.x + t.x * lt, cx.z + t.z * lt),
         ht = top - lo + 0.4,
         faceM = revetM(W + 1, ht),
         sideM = revetM(len, ht),
@@ -1185,26 +1241,55 @@ function buildFences() {
       }
       SOLIDS.push({ c: new V3(cx.x, 0, cx.z), t: t.clone(), n: n.clone(), hl: len / 2, hw: (W + 1) / 2, top, topAt });
       if (type === 'bank') need = h - 0.05;
+      else if (type === 'wout') need = top - H(c.x - t.x * 1.2, c.z - t.z * 1.2) - 0.05;
       else {
         noRefuse = true;
         need = 0;
+        scare = 0.08; // (a horse backs off a drop into water)
       }
     } else if (type === 'drop') {
       noRefuse = true;
       need = 0;
-    } else g = buildFence(type, h, W);
+    } else {
+      g = buildFence(type, h, W, lv, frnd);
+      if (type === 'dbrush') scare = lv === LEVELS.novice ? 0.05 : 0.1;
+      if (type === 'bullfinch') scare = 0.08;
+      front =
+        { table: -1.05, wall: -0.42, coop: -0.9, log: -h / 2, barrels: -h / 2, hedge: -0.66, triple: -1.1 }[type] ??
+        front;
+    }
     if (type !== 'drop') flags(g, W, label);
+    if (!/^(drop|step|wout|bank|wlog|corner|ditch)$/.test(type)) dress(g, type, W, front, frnd);
     place(g, c, t);
-    if (type !== 'bank' && type !== 'step') fitGround(g, c.y);
+    if (type !== 'bank' && type !== 'step' && type !== 'wout') fitGround(g, c.y);
     else fitBank(g, c, t);
-    const opts = [{ c: c.clone(), t, n, W, h, need, type, narrow: type === 'arrow', noRefuse, g }];
+    const sW = corner ? 2 * Math.max(corner.dc, corner.dEnd - corner.dc) : W;
+    const opts = [
+      {
+        c: c.clone(),
+        t,
+        n,
+        W,
+        sW,
+        h,
+        need,
+        type,
+        narrow,
+        noRefuse,
+        g,
+        scare,
+        corner,
+        coffin: !!(extra && extra.coffin),
+      },
+    ];
     const alt = ALTS.find(a => a.i === i);
     if (alt) {
       const ac = alt.c.clone();
       ac.y = H(ac.x, ac.z);
-      const aW = alt.c && extra.alt.type === 'barrels' ? 4.6 : 4.6,
-        ag = buildFence(extra.alt.type, extra.alt.h, aW);
+      const aW = 4.6,
+        ag = buildFence(extra.alt.type, extra.alt.h, aW, lv, frnd);
       flags(ag, aW, label);
+      dress(ag, extra.alt.type, aW, -0.6, frnd);
       place(ag, ac, t);
       fitGround(ag, ac.y);
       opts.push({
@@ -1212,14 +1297,16 @@ function buildFences() {
         t,
         n,
         W: aW,
+        sW: aW,
         h: extra.alt.h,
         need: extra.alt.h - 0.12,
         type: extra.alt.type,
         alt: true,
         g: ag,
+        scare: extra.alt.type === 'dbrush' ? 0.1 : extra.alt.type === 'bullfinch' ? 0.08 : 0,
       });
     }
-    FENCES.push({ i, label, type, h, W, c: c.clone(), t, n, g, opts, need, noRefuse });
+    FENCES.push({ i, label, type, h, W, c: c.clone(), t, n, g, opts, need, noRefuse, coffin: opts[0].coffin });
   });
   // start / finish
   START = { c: curve.getPointAt(0), t: curve.getTangentAt(0).setY(0).normalize(), W: 16 };
@@ -1300,7 +1387,7 @@ function courseFor(sel) {
   if (sel.mode === 'daily') {
     const d = new Date(),
       k = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(),
-      C = genCourse(k, 'normal');
+      C = genCourse(k, 'intermediate');
     C.key = 'daily-' + k;
     C.seed = k;
     C.name =
@@ -1316,7 +1403,7 @@ function courseFor(sel) {
     C.key =
       'r' +
       sel.seed +
-      sel.diff[0] +
+      lvKey(sel.diff)[0].toUpperCase() + // (upper case since the levels were renamed: new courses, new leaderboards)
       (C.hill !== 1 ? 't' + C.terrain[0] : '') +
       (C.shape && C.shape !== 'loop' ? 's' + C.shape[0] : '');
     C.seed = sel.seed;
@@ -1324,7 +1411,7 @@ function courseFor(sel) {
       'Course ' +
       sel.seed +
       ' · ' +
-      DIFF[sel.diff].label +
+      lvOf(sel.diff).label +
       ' · ' +
       C.terrain +
       (C.shape && C.shape !== 'loop' ? ' · ' + C.shape : '');
@@ -1355,9 +1442,10 @@ function loadCourse(sel) {
   window.__mapDirty = true;
   console.log('course', COURSE.key, NF, 'fences', Math.round(LEN), 'm', Math.round(performance.now() - t0), 'ms');
 }
-let courseSel = { mode: 'classic', seed: 1000 + ((Math.random() * 9000) | 0), diff: 'normal' };
+let courseSel = { mode: 'classic', seed: 1000 + ((Math.random() * 9000) | 0), diff: 'intermediate' };
 try {
   const s = JSON.parse(localStorage.getItem('xc-course'));
   if (s && s.mode) courseSel = Object.assign(courseSel, s);
 } catch (e) {}
+courseSel.diff = lvKey(courseSel.diff);
 loadCourse(courseSel);

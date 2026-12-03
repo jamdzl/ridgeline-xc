@@ -12,6 +12,7 @@ public/              the website (what players load)
   js/1-core.js …     the game, in eight scripts that load in order and share one scope:
     1-core           helpers, noise, renderer, scene
     2-course         Classic layout + seeded course generator, terrain height
+    2f-fences        Cross-country fence builders: corners, narrows, trakehners, brush, dug ditches, dressing
     3-world          terrain, trees, grass, flowers, fences, course loading
     4-horse          breeds, coats, markings (horse data)
     4a-horse-shape   sculpted field, breed reshaping, mesh, hair placement
@@ -40,6 +41,23 @@ tools/               a local test server and a script that builds the single-fil
 ```
 
 Every change pushed to `main` redeploys the site automatically, so everyone always has the latest version.
+
+## Course levels
+
+Random courses come at three levels, built to the USEA cross-country course design guidelines for Novice,
+Intermediate and Advanced (`LEVELS` in `2-course.js`):
+
+| | Novice | Intermediate | Advanced |
+|---|---|---|---|
+| Fences | 10, up to 0.90 m | 13, up to 1.15 m | 15, up to 1.20 m |
+| Corner | 22°, boarded | 60°, open timber | 75°, open timber |
+| Narrows | 3.05 m | 1.60 m | 1.45 m |
+| Coffin | half: rails, two strides, a scoop | rails, a stride, ditch, a stride, rails | the same, bigger ditch |
+| Trakehner, bullfinch | – | yes | yes |
+| Water | a log in, ride through | drop in, step out | drop in, log in the water, step out |
+
+Combinations are on true distances, counted in strides at the game horse's size. Courses saved under the old
+Easy / Normal / Hard levels open at Novice / Intermediate / Advanced, as new courses with their own leaderboards.
 
 ## One-time setup on Cloudflare (Workers)
 
