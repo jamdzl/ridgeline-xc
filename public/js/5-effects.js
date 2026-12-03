@@ -573,28 +573,41 @@ function breath(I, exhale) {
   if (!AC || muted) return;
   const t = AC.currentTime,
     lo = typeof SH !== 'undefined' ? Math.pow(SH.S ** 3 * (SH.bulk || 1), -0.3) : 1;
-  if (typeof camMode !== 'undefined' && camMode >= 3) I *= 1.9; // right there, between the ears
+  if (typeof camMode !== 'undefined' && camMode >= 3) I *= 1.4; // right there, between the ears
+  I = Math.min(I, 2.6);
   if (exhale) {
     noiseHit(t, 'bandpass', 145 * lo, 0.9, 0.34 * I, 0.7, 0, 0.15, 0.085);
     noiseHit(t + 0.01, 'bandpass', 380 * lo, 1.3, 0.08 * I, 0.56, 0, 0.1, 0.085);
-    // the flutter: a soft low buzz under the rush of air
+    // the flutter: the rush of air itself pulsing ~30 times a second as the nostril folds vibrate (breathy noise,
+    // smoothly wobbled; a sawtooth that slow was heard as a train of separate clicks, popping)
     {
-      const o = AC.createOscillator(),
+      const src = AC.createBufferSource(),
         f = AC.createBiquadFilter(),
+        am = AC.createGain(),
+        lfo = AC.createOscillator(),
+        lg = AC.createGain(),
         g = AC.createGain();
-      o.type = 'sawtooth';
-      o.frequency.setValueAtTime(34 * lo, t);
-      o.frequency.linearRampToValueAtTime(26 * lo, t + 0.63);
-      f.type = 'lowpass';
-      f.frequency.value = 190 * lo;
-      o.connect(f);
-      f.connect(g);
+      src.buffer = noiseBuf;
+      f.type = 'bandpass';
+      f.frequency.value = 240 * lo;
+      f.Q.value = 1.2;
+      am.gain.value = 0.55;
+      lfo.frequency.setValueAtTime(32 * lo, t);
+      lfo.frequency.linearRampToValueAtTime(25 * lo, t + 0.63);
+      lg.gain.value = 0.45;
+      lfo.connect(lg);
+      lg.connect(am.gain);
+      src.connect(f);
+      f.connect(am);
+      am.connect(g);
       out(g, 0.08);
-      env(g, t + 0.02, 0.1, 0.05 * I, 0.56);
-      o.start(t);
-      o.stop(t + 0.8);
+      env(g, t + 0.02, 0.12, 0.16 * I, 0.56);
+      src.start(t, Math.random() * 1.2);
+      lfo.start(t);
+      src.stop(t + 0.85);
+      lfo.stop(t + 0.85);
     }
-    if (I > 0.9) tone(t, 'sine', 56 * lo, 34 * lo, 0.14 * (I - 0.6), 0.31, 0, 0.1, 0.03); // chest grunt at full gallop
+    if (I > 0.9) tone(t, 'sine', 78 * lo, 56 * lo, 0.1 * (I - 0.6), 0.31, 0, 0.1, 0.05); // chest grunt at full gallop
   } else noiseHit(t, 'bandpass', 475 * lo, 1.1, 0.05 * I, 0.42, 0, 0.1, 0.13);
 }
 // recorded sounds (see 5s-samples and tools/sounds): decoded once when audio starts, then played with a little
