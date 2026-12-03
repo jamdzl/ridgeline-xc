@@ -622,7 +622,11 @@ function buildCust() {
     '#cHair',
     HAIRS,
     'hair',
-    k => HAIRS[k][1] || 'linear-gradient(135deg,' + COATS[cfg.coat].hair + ' 50%,' + COATS[cfg.coat].sw + ' 50%)',
+    k =>
+      HAIRS[k][1] ||
+      (k === 'coat'
+        ? COATS[cfg.coat].body
+        : 'linear-gradient(135deg,' + COATS[cfg.coat].hair + ' 50%,' + COATS[cfg.coat].sw + ' 50%)'),
   );
   $('#cLegs').innerHTML = LEGN.map(
     (n, i) => '<button data-i="' + i + '">' + n + '<small>' + LEGLV[cfg.legs[i]] + '</small></button>',

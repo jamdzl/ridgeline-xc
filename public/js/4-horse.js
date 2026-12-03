@@ -29,7 +29,8 @@ const PATTERNS = {
 };
 const FACES = { none: 'None', star: 'Star', snip: 'Snip', stripe: 'Stripe', blaze: 'Blaze', bald: 'Bald face' };
 const HAIRS = {
-  auto: ['Match coat', null],
+  auto: ['Natural', null], // (the coat's own: a bay's black, a palomino's cream)
+  coat: ['Same as coat', null],
   black: ['Black', '#141110'],
   flaxen: ['Flaxen', '#e9d6a0'],
   silver: ['Silver', '#dcdcd6'],

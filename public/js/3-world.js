@@ -1389,11 +1389,15 @@ function courseFor(sel) {
   if (sel.mode === 'daily') {
     const d = new Date(),
       k = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(),
-      C = genCourse(k, 'intermediate');
-    C.key = 'daily-' + k;
+      dk = lvKey(sel.diff),
+      C = genCourse(k, dk);
+    // (Intermediate keeps the original daily key; the other levels have their own boards)
+    C.key = 'daily-' + k + (dk === 'intermediate' ? '' : '-' + dk[0].toUpperCase());
     C.seed = k;
     C.name =
       "Today's course · " +
+      LEVELS[dk].label +
+      ' · ' +
       d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) +
       ' · ' +
       C.terrain +
@@ -1420,7 +1424,17 @@ function courseFor(sel) {
     C.code = sel.seed;
     return C;
   }
-  return CLASSIC;
+  // Classic at a level: the same layout, its fences scaled to the level's heights (Intermediate is the original)
+  const dk = lvKey(sel.diff);
+  if (dk === 'intermediate') return CLASSIC;
+  const L = LEVELS[dk].h,
+    C = Object.assign({}, CLASSIC, {
+      key: 'classic-' + dk[0].toUpperCase(),
+      diff: dk,
+      name: 'Classic course · ' + LEVELS[dk].label,
+      FDEF: CLASSIC.FDEF.map(([t, h]) => [t, Math.round(lerp(L[0], L[1], (h - 0.8) / 0.35) * 20) / 20]),
+    });
+  return C;
 }
 function disposeWorld() {
   world.traverse(o => {

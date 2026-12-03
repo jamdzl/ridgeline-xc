@@ -28,8 +28,11 @@ const _c = new THREE.Color(),
   NOSC = new THREE.Color('#2a1d17'),
   PINK = new THREE.Color('#d9b8aa');
 function hairColor(cfg) {
-  const hc = HAIRS[cfg.hair] && HAIRS[cfg.hair][1];
-  return new THREE.Color(hc || (COATS[cfg.coat] || COATS.bay).hair);
+  const hc = HAIRS[cfg.hair] && HAIRS[cfg.hair][1],
+    C = COATS[cfg.coat] || COATS.bay;
+  // same as coat: the body colour, a shade darker (hair has more depth than a short coat)
+  if (cfg.hair === 'coat') return new THREE.Color(C.body).multiplyScalar(0.82);
+  return new THREE.Color(hc || C.hair);
 }
 // the finished coat, then the hair: a thin band of mane colour along the roots, the skin under the locks shaded a
 // little darker (the shadow real hair casts), and tail colour on the dock only, not the buttocks around it

@@ -56,7 +56,7 @@ const hashStr = s => {
   return h >>> 0;
 };
 function condFor(c) {
-  if (c.key === 'classic' || !c.key) return { tod: 'midday', wx: 'clear' };
+  if (/^classic/.test(c.key || '') || !c.key) return { tod: 'midday', wx: 'clear' };
   const r = mulberry(hashStr(c.key));
   const a = r(),
     b = r();
@@ -125,7 +125,7 @@ function applyAtmos() {
     ? { v: 0.93, d: 1.2, name: 'Snowy' }
     : W.wet
       ? { v: 0.95, d: 1.15, name: 'Soft' }
-      : COND.wx === 'clear' && COND.tod === 'midday' && COURSE.key !== 'classic'
+      : COND.wx === 'clear' && COND.tod === 'midday' && !/^classic/.test(COURSE.key)
         ? { v: 1.01, d: 1, name: 'Good to firm' }
         : { v: 1, d: 1, name: 'Good' };
   rain.visible = !!W.wet;
