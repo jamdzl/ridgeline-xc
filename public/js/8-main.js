@@ -16,7 +16,7 @@ function applyQuality() {
   const q = QUAL[qLevel];
   renderer.setPixelRatio(Math.min(devicePixelRatio, q.dpr));
   if (typeof resize === 'function') resize();
-  if (GRASS) GRASS.count = Math.floor(GRASS.userData.full * q.grass);
+  GR_Q.value = q.grass; // (grass density, applied per tile by distance in grassTick)
   const sh = q.shadow > 0;
   sun.castShadow = sh;
   if (sh && sun.shadow.mapSize.x !== q.shadow) {
@@ -561,6 +561,7 @@ function frame(now) {
     if (splitT <= 0) $('#split').classList.remove('show');
   }
   if (mode !== 'count') $('#count').textContent = '';
+  grassTick(camera);
   renderer.render(scene, camera);
 }
 // build stamp: written by CI when a tested build is promoted (version.json), or embedded in the single-file copies

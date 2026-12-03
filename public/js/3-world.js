@@ -327,15 +327,27 @@ function buildTerrain() {
         );
         sh.vertexShader =
           'uniform float uT;\n' +
-          sh.vertexShader.replace(
-            '#include <begin_vertex>',
-            `#include <begin_vertex>
+          sh.vertexShader
+            .replace(
+              '#include <begin_vertex>',
+              `#include <begin_vertex>
      vec4 wp0=instanceMatrix*vec4(0.,0.,0.,1.);float hh=position.y;
-     transformed.x+=sin(uT*1.6+wp0.x*.13+wp0.z*.09)*hh*.28+sin(uT*3.7+wp0.z*.7)*hh*.06;transformed.z+=cos(uT*1.2+wp0.z*.11)*hh*.18;`,
-          );
+     transformed.x+=sin(uT*1.6+wp0.x*.13+wp0.z*.09)*hh*.28+sin(uT*3.7+wp0.z*.7)*hh*.06;transformed.z+=cos(uT*1.2+wp0.z*.11)*hh*.18;
+     // thinning with distance: each clump has its own rank (aR) and stays while the density here is above it,
+     // shrinking smoothly away as it crosses, so the grass thins out with no popping
+     float gd=distance(cameraPosition.xz,(modelMatrix*wp0).xz);
+     float gf=gd<GR_NEAR?1.:gd<GR_MID?mix(1.,GR_MIDK,(gd-GR_NEAR)/(GR_MID-GR_NEAR)):mix(GR_MIDK,0.,clamp((gd-GR_MID)/(GR_FAR-GR_MID),0.,1.));
+     transformed*=smoothstep(aR,aR+.08,gf*uQ);`,
+            )
+            .replace('#include <common>', '#include <common>\nattribute float aR;\nuniform float uQ;');
+        for (const [k, v] of Object.entries(GR_D).sort((p, q) => q[0].length - p[0].length))
+          sh.vertexShader = sh.vertexShader.split(k).join(v.toFixed(2));
+        sh.uniforms.uQ = GR_Q;
       };
+      // laid out in 40 m tiles, each its own batch: tiles out of view are skipped, and far ones drawn only as far as
+      // their grass reaches (see grassTick)
       const n = matchMedia('(pointer:coarse)').matches ? 24000 : 52000,
-        gm = new THREE.InstancedMesh(geo, mat, n),
+        tiles = new Map(),
         o = new THREE.Object3D(),
         c = new THREE.Color();
       let k = 0;
@@ -359,17 +371,39 @@ function buildTerrain() {
         const s = (0.7 + rnd() * 0.8) * tall;
         o.scale.set(s, s * (0.8 + rnd() * 0.5), s);
         o.updateMatrix();
-        gm.setMatrixAt(k, o.matrix);
         const nn = fbm(x * 0.018, 0, z * 0.018);
         c.setHSL(0.21 + nn * 0.06 + rnd() * 0.03, 0.5 + rnd() * 0.12, 0.29 + nn * 0.1 + rnd() * 0.07);
-        gm.setColorAt(k, c);
+        const tk = Math.floor(x / GR_TILE) + ',' + Math.floor(z / GR_TILE);
+        if (!tiles.has(tk))
+          tiles.set(tk, {
+            m: [],
+            c: [],
+            x: (Math.floor(x / GR_TILE) + 0.5) * GR_TILE,
+            z: (Math.floor(z / GR_TILE) + 0.5) * GR_TILE,
+          });
+        const T = tiles.get(tk);
+        T.m.push(o.matrix.clone());
+        T.c.push(c.clone());
         k++;
       }
-      gm.count = k;
-      gm.userData.full = k;
-      gm.receiveShadow = true;
-      world.add(gm);
-      GRASS = gm;
+      const all = [];
+      for (const T of tiles.values()) {
+        const nt = T.m.length,
+          gm = new THREE.InstancedMesh(geo.clone(), mat, nt),
+          rk = new Float32Array(nt);
+        T.m.forEach((m, i) => {
+          gm.setMatrixAt(i, m);
+          gm.setColorAt(i, T.c[i]);
+          rk[i] = (i + 0.5) / nt; // (placed in random order, so the first so-many are an even thinning)
+        });
+        gm.geometry.setAttribute('aR', new THREE.InstancedBufferAttribute(rk, 1));
+        gm.computeBoundingSphere();
+        gm.receiveShadow = true;
+        gm.userData = { full: nt, x: T.x, z: T.z };
+        world.add(gm);
+        all.push(gm);
+      }
+      GRASS = { tiles: all, full: k, visible: true };
     }
     // wildflowers in drifts (California poppies, lupine, white yarrow, buttercups)
     {
@@ -809,6 +843,28 @@ function fitBank(g, c, t) {
     o.geometry.computeVertexNormals();
     o.geometry.computeBoundingSphere();
   });
+}
+// grass density by distance from the camera: full to GR_NEAR, thinning to GR_MIDK by GR_MID, gone by GR_FAR (a 30 cm
+// blade is a pixel or two out there, and the ground's own texture carries the grass)
+const GR_TILE = 40,
+  GR_D = { GR_NEAR: 45, GR_MID: 110, GR_MIDK: 0.35, GR_FAR: 160 },
+  GR_Q = { value: 1 };
+function grDens(d) {
+  const { GR_NEAR: a, GR_MID: b, GR_MIDK: k, GR_FAR: f } = GR_D;
+  return d < a ? 1 : d < b ? lerp(1, k, (d - a) / (b - a)) : lerp(k, 0, Math.min(1, (d - b) / (f - b)));
+}
+// each frame: draw each tile only as far through its clumps as the densest point of it needs
+function grassTick(cam) {
+  if (!GRASS) return;
+  const R = GR_TILE * 0.71;
+  for (const t of GRASS.tiles) {
+    const u = t.userData,
+      d = Math.max(0, Math.hypot(u.x - cam.position.x, u.z - cam.position.z) - R),
+      f = grDens(d) * GR_Q.value,
+      n = Math.min(u.full, Math.ceil(u.full * Math.min(1, f + 0.08)));
+    t.count = n;
+    t.visible = GRASS.visible && f > 0;
+  }
 }
 let START;
 function buildFences() {
