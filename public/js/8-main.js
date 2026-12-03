@@ -493,7 +493,6 @@ function frame(now) {
     }
     $('#stam').style.width = st.stam + '%';
     $('#stam').style.background = st.blown ? '#ff7a7a' : '';
-    $('#conf').style.width = st.conf + '%';
     $('#spd').textContent = Math.round(st.speed * 3.6) + ' km/h' + (st.inWater ? ' · water' : '');
     // jump timing bar: shows where to take off for a clean jump at current speed
     {
