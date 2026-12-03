@@ -253,6 +253,17 @@ function genCourse(seed, dk) {
     const POOL = FTYPES.concat(['brush', 'tbrush', 'dbrush'], D.bull ? ['bullfinch', 'bullfinch'] : []);
     let ok = true,
       num = 0;
+    // fences keep their distance: each at least 32 m on round the track from the one before, and 26 m from every
+    // other fence as the crow flies (a twisty course doubles back on itself)
+    const ptAt = u => P[Math.floor(frac(u) * M) % M],
+      placed = [];
+    let lastU = -1,
+      pn = 0;
+    const crowded = uu => {
+      if (lastU >= 0 && (uu - lastU) * L < 32) return true;
+      const q = ptAt(uu);
+      return placed.some(p => Math.hypot(p.x - q.x, p.z - q.z) < 26);
+    };
     for (let k = 0; k < units; k++) {
       let u = u0 + ((k + 0.5) / units) * (u1 - u0),
         bestU = u,
@@ -276,6 +287,7 @@ function genCourse(seed, dk) {
       // technical questions want a straight run in as well as through (they're jumped dead straight)
       const pre = K === 'corner' || K === 'narrow' || K === 'alt' ? 24 : K === 'coffin' ? 16 : 0;
       for (let d = -span; d <= span; d += 2) {
+        if (crowded(u + d / L)) continue;
         const uu = u + d / L,
           sc = Math.min(straight(uu, need), pre ? straight(uu - pre / L, pre) : 1e9);
         if (sc > bestS) {
@@ -363,6 +375,18 @@ function genCourse(seed, dk) {
         FU.push(bestU);
         LB.push('' + num);
       }
+      lastU = FU[FU.length - 1];
+      while (pn < FU.length) placed.push(ptAt(FU[pn++]));
+      // (a long-route fence stands 14 m off to one side: keep others clear of it too)
+      const ex = FD[FD.length - 1][2];
+      if (ex && ex.alt) {
+        const q = ptAt(bestU),
+          q2 = ptAt(bestU + 1 / L),
+          tx = q2.x - q.x,
+          tz = q2.z - q.z,
+          tl = Math.hypot(tx, tz) || 1;
+        placed.push({ x: q.x + (tz / tl) * ex.alt.side * 14, z: q.z - (tx / tl) * ex.alt.side * 14, alt: 1 });
+      }
     }
     if (!ok) continue;
     // water: the single fence with the straightest run after it, in the middle part of the course
@@ -399,6 +423,23 @@ function genCourse(seed, dk) {
       FD.splice(w + 1, 0, ...add);
       FU.splice(w + 1, 0, ...at.map(d => FU[w] + d / L));
       LB.splice(w + 1, 0, ...add.map((_, j) => wn + 'bc'[j]));
+    }
+    // the pond and the coffin dips reshape the ground round them: no other fence in their way
+    {
+      const num = l => l.replace(/[abc]$/, ''),
+        pc = ptAt(FU[w] + 13 / L),
+        clash = FU.some((u, i) => {
+          const q = ptAt(u);
+          if (num(LB[i]) !== num(wn) && Math.hypot(q.x - pc.x, q.z - pc.z) < 34) return true;
+          return FD.some(
+            (F, j) =>
+              F[2] &&
+              F[2].dip &&
+              num(LB[j]) !== num(LB[i]) &&
+              Math.hypot(q.x - ptAt(FU[j]).x, q.z - ptAt(FU[j]).z) < F[2].r + 6,
+          );
+        });
+      if (clash) continue;
     }
     // terrain character from its own draw (so a course's layout is unchanged): flat, rolling, hilly or steep
     const tr = mulberry(seed * 31 + 7)(),

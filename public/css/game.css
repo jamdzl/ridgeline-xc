@@ -66,7 +66,7 @@ kbd{font:700 13px 'Barlow Condensed',sans-serif;background:#e7ebe5;border-radius
 #stamWrap{margin-top:8px;width:min(300px,60vw);height:10px;border-radius:6px;background:rgba(0,0,0,.4);overflow:hidden}
 #stam{height:100%;width:100%;background:linear-gradient(90deg,#ffcf3f,#7bd389);border-radius:6px}
 #spd{font:600 15px 'Barlow Condensed',sans-serif;margin-top:4px}
-#toast{position:absolute;left:50%;top:30%;transform:translate(-50%,-50%);font:400 clamp(28px,5vw,44px)/1 'Alfa Slab One',serif;white-space:nowrap;opacity:0;transition:opacity .25s}
+#toast{position:absolute;left:50%;top:30%;transform:translate(-50%,-50%);font:400 clamp(28px,5vw,44px)/1 'Alfa Slab One',serif;width:max-content;max-width:90vw;text-align:center;opacity:0;transition:opacity .25s;text-shadow:0 2px 6px rgba(0,0,0,.45)}#toast b{font-weight:400;display:block}#toast small{display:block;margin-top:6px;font:700 clamp(17px,2.4vw,24px)/1.2 'Barlow Condensed',sans-serif;letter-spacing:.02em}
 #toast.show{opacity:1}
 #split{position:absolute;left:50%;top:calc(30% + 40px);transform:translateX(-50%);font:700 22px 'Barlow Condensed',sans-serif;opacity:0;transition:opacity .25s}
 #split.show{opacity:1}

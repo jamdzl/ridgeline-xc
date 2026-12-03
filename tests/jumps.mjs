@@ -4,7 +4,7 @@
 //   • an attempt is a refusal / run-out, or the horse goes over — never both
 //   • the crowd applauds only a clean jump
 //   • every attempt has an outcome (never stuck at the fence with nothing said)
-//   • the horse is never standing inside a fence, and a refusing horse stops short of it
+//   • the horse is never standing inside a fence or over a ditch, and a refusing horse stops short of it
 // Run against tools/dev-server.mjs:  node tools/dev-server.mjs &  then  node tests/jumps.mjs
 import { chromium } from 'playwright';
 const URL = process.env.XC_URL || 'http://localhost:8788/';
@@ -28,16 +28,16 @@ await page.evaluate(() => document.querySelector('#cQual [data-q="0"]').click())
 const ATTEMPT = `([i,k,v,gear,spot,lat])=>{const g=__game,st=g.st,F=g.FENCES[i],o=F.opts[k],S=g.horseRig.S||1;
   g.startRide();st.count=0;g.setMode('run');st.next=i;st.conf=70;st.x=o.c.x-o.t.x*18+o.n.x*lat;st.z=o.c.z-o.t.z*18+o.n.z*lat;
   st.yaw=Math.atan2(o.t.x,o.t.z);st.speed=v;st.gear=gear;st.air=false;st.jy=0;st.vy=0;g.EVLOG.length=0;
-  const sw=(o.sW||o.W)/2,dp=(o.depth||0)/2,bad=[];let jumped=false,passT=null,stopT=null,rearSeen=false;
+  const sw=(o.sW||o.W)/2,dp=(o.depth||0)/2,DT=o.g&&o.g.userData.ditch,fr=Math.max(dp,DT?-DT.z0:0),bk=Math.max(dp,DT?DT.z1:0),bad=[];let jumped=false,passT=null,stopT=null,rearSeen=false;
   for(let n=0;n<400;n++){const al=(st.x-o.c.x)*o.t.x+(st.z-o.c.z)*o.t.z,lt=(st.x-o.c.x)*o.n.x+(st.z-o.c.z)*o.n.z;
     const hm=g.jumpPlan(st.speed,o.need,o),ds=st.speed*Math.sqrt(40*hm)/20;
     if(spot!=null&&!jumped&&!st.air&&al>-ds-spot-.2&&al<-ds-spot+.2){g.jump();jumped=true}
     g.ride(.02,0);
     const a2=(st.x-o.c.x)*o.t.x+(st.z-o.c.z)*o.t.z,l2=Math.abs((st.x-o.c.x)*o.n.x+(st.z-o.c.z)*o.n.z);
     // standing (on the ground) inside a solid fence's footprint: its middle, or (stopped) its chest or quarters
-    if(g.SOLID.test(o.type)&&!st.air&&l2<Math.min(sw,o.W/2+.3)){
-      const pts=st.speed<.5?[0,1.0*S,-1.0*S]:[0],fx=Math.sin(st.yaw),fz=Math.cos(st.yaw);
-      for(const d of pts){const pa=a2+d*(fx*o.t.x+fz*o.t.z);if(Math.abs(pa)<dp+.05&&st.jy<o.need-.25){bad.push('inside the fence (body '+d.toFixed(1)+', along '+pa.toFixed(2)+')');break}}}
+    if((g.SOLID.test(o.type)||DT)&&!st.air&&l2<Math.min(sw,o.W/2+.3)){
+      const pts=st.speed<.5?(g.SOLID.test(o.type)?[[1.0*S,dp],[0.7*S,fr],[0,fr],[-1.0*S,fr]]:[[0.7*S,fr],[0,fr],[-1.0*S,fr]]):[[0,fr]],fx=Math.sin(st.yaw),fz=Math.cos(st.yaw);
+      for(const [d,f] of pts){const pa=a2+d*(fx*o.t.x+fz*o.t.z);if(pa>-f-.05&&pa<bk+.05&&st.jy<o.need-.25){bad.push('inside the fence (body '+d.toFixed(1)+', along '+pa.toFixed(2)+')');break}}}
     if(st.rear>0&&st.next===i){rearSeen=true;if(a2>0.05&&l2<o.W/2)bad.push('refusing horse went past the fence line ('+a2.toFixed(2)+')')}
     if(st.next!==i&&passT==null)passT=st.time;
     if(passT!=null&&!st.air&&st.time-passT>1)break;

@@ -305,10 +305,9 @@ function refuseAt(o) {
     D = v0 * v0 - 2 * G * Math.max(0, o.need);
   // (a horse can get in closer to a bank or a step, which it jumps up onto, or a ditch, than to a fence it must clear)
   const m = (isBank(o) || o.need < 0.5 ? 1 : 1.6) * (horse.S || 1);
-  // (measured from the fence's middle: a deep fence's front face is that much nearer)
-  const fo = o.corner ? cornerSpread(o) / 2 : (o.depth || 0) / 2;
-  if (D < 0 || v < 1) return m + fo;
-  return clamp((v * (v0 - Math.sqrt(D))) / G + 0.08, m, 3.2) + fo;
+  // (and never so close the horse is already up against its front face or standing over its ditch: see reachOf)
+  if (D < 0 || v < 1) return Math.max(m, reachOf(o));
+  return Math.max(clamp((v * (v0 - Math.sqrt(D))) / G + 0.08, m, 3.2), reachOf(o));
 }
 // A few strides out the horse makes up its mind: just far enough away to stop comfortably at this speed, it judges
 // whether it can make the jump — the pace it will have at take-off (it can still pick up some speed) for the height,
@@ -321,11 +320,7 @@ function decideAt(f, B) {
     if (o.noRefuse || !(o.need > 0) || isBank(o)) continue;
     const c = crossed(o, st.px, st.pz, st.x, st.z),
       ahead = -c.b, // distance still to go to the fence
-      dDec =
-        (st.speed * st.speed) / (2 * STOP_DECEL) +
-        1.6 * S +
-        0.4 +
-        (o.corner ? cornerSpread(o) / 2 : (o.depth || 0) / 2);
+      dDec = (st.speed * st.speed) / (2 * STOP_DECEL) + 0.4 + Math.max(1.6 * S, reachOf(o));
     if (st.rearm === o) {
       if (ahead > dDec + 8 || ahead < -2) st.rearm = null;
       continue;
@@ -360,31 +355,37 @@ function solidFences() {
     fz = Math.cos(st.yaw);
   for (let i = 0; i < FENCES.length; i++)
     for (const o of FENCES[i].opts) {
-      if (!SOLID.test(o.type) || st.jy >= o.need - 0.05) continue;
+      // (a ditch is solid too, in its way: the horse can't stand over the hole, it would hang in the air)
+      if (!(SOLID.test(o.type) || (o.g && o.g.userData.ditch)) || st.jy >= o.need - 0.05) continue;
       const dp = (o.depth || 0.2) / 2 + 0.08,
+        fr = Math.max(dp, frontOf(o) + 0.08),
+        frC = SOLID.test(o.type) ? dp : -1e9, // (the chest may reach out over a ditch's edge, not into a fence)
+        bk = Math.max(dp, backOf(o) + 0.08),
         hw = (o.sW || o.W) / 2 + 0.2,
         cur = i === st.next,
         justOver = i === st.next - 1,
         dx = st.x - o.c.x,
         dz = st.z - o.c.z;
-      for (const d of [1.15 * S, 0, -1.0 * S]) {
+      // (chest, forefeet, middle, quarters)
+      for (const d of [1.15 * S, 0.7 * S, 0, -1.0 * S]) {
         const pa = (dx + fx * d) * o.t.x + (dz + fz * d) * o.t.z,
           pl = Math.abs((dx + fx * d) * o.n.x + (dz + fz * d) * o.n.z);
-        let dpe = dp;
+        let dpf = fr,
+          dpb = bk;
         if (o.corner) {
           // a corner is solid between its two arms: a V from its point, its depth there the spread
           const K = o.corner,
             dd = K.dc - K.side * ((dx + fx * d) * o.n.x + (dz + fz * d) * o.n.z);
-          dpe = Math.max(0.1, dd * K.th) + 0.08;
-          if (dd < -0.25 || dd > K.dEnd || Math.abs(pa) >= dpe) continue;
-        } else if (Math.abs(pa) >= dp || pl >= hw) continue;
+          dpf = dpb = Math.max(0.1, dd * K.th) + 0.08;
+          if (dd < -0.25 || dd > K.dEnd || Math.abs(pa) >= dpf) continue;
+        } else if (pa <= -(d > 0.9 * S ? frC : fr) || pa >= bk || pl >= hw) continue;
         // over or through it (the chest and quarters reach the fence before and after the middle does: the middle,
         // with the arc it's on, decides)
         if (st.air && (justOver || (cur && (d !== 0 || st.jy >= o.need - 0.5)))) continue;
         if (st.air && cur && st.rear <= 0) {
           // far too low: it hits the fence and stops
           const lt = dx * o.n.x + dz * o.n.z,
-            off = dpe + 1.15 * S;
+            off = dpf + 1.15 * S;
           st.x = o.c.x - o.t.x * off + o.n.x * lt;
           st.z = o.c.z - o.t.z * off + o.n.z * lt;
           st.px = st.x;
@@ -400,12 +401,18 @@ function solidFences() {
           ef = Math.max(1.15 * S * h, -1.0 * S * h, 0),
           eb = Math.min(1.15 * S * h, -1.0 * S * h, 0),
           fwd = justOver || (!cur && ca > 0),
-          shift = fwd ? dpe + 0.02 - (ca + eb) : -dpe - 0.02 - (ca + ef);
+          shift = fwd ? dpb + 0.02 - (ca + eb) : -dpf - 0.02 - (ca + ef);
         st.x += o.t.x * shift;
         st.z += o.t.z * shift;
         st.px = st.x;
         st.pz = st.z;
         if (fwd) break;
+        // ridden up to the fence it's meant to jump and never asked: that's a refusal, always said as one
+        if (cur && st.rearm !== o && st.rear <= 0 && !st.air) {
+          st.speed = 0;
+          fault('refusal', o, 0, 'never asked to jump');
+          return;
+        }
         if (st.speed > 2 && !(st.bumpT > st.time - 1)) {
           st.bumpT = st.time;
           snd('knock', 0.6);
@@ -555,8 +562,17 @@ let toastT = 0,
   splitT = 0;
 function toast(t, c) {
   if (mode === 'run' && st.rpEv) st.rpEv.push(st.rpT, t, c || '#fff');
-  const e = $('#toast');
-  e.textContent = t;
+  const e = $('#toast'),
+    // the verdict large ("Refusal", "Clear"), the detail on a smaller line under it (it wraps, never cut off)
+    m = /^(.+?)(?: — | · )(.+)$/.exec(t),
+    b = document.createElement('b');
+  b.textContent = m ? m[1] : t;
+  e.replaceChildren(b);
+  if (m) {
+    const sm = document.createElement('small');
+    sm.textContent = m[2];
+    e.append(sm);
+  }
   e.style.color = c || '#fff';
   e.classList.add('show');
   toastT = 1.6;
@@ -1190,6 +1206,24 @@ function ride(dt, steerIn) {
     st.gear = Math.min(st.gear, 1);
   }
 }
+// how far a fence reaches in front of and behind its middle line: its depth, or a ditch dug before or under it
+function frontOf(o) {
+  if (o.corner) return cornerSpread(o) / 2;
+  const D = o.g && o.g.userData.ditch;
+  return Math.max((o.depth || 0) / 2, D ? -D.z0 : 0);
+}
+function backOf(o) {
+  const D = o.g && o.g.userData.ditch;
+  return Math.max((o.depth || 0) / 2, D ? D.z1 : 0);
+}
+// how close the horse's middle can come to a fence's middle line on the ground: its chest up to the front face, or
+// its middle up to the near edge of a ditch dug in front of or under it (its forefeet can be at the lip)
+function reachOf(o) {
+  const S = horse.S || 1,
+    D = o.g && o.g.userData.ditch,
+    face = o.corner ? cornerSpread(o) / 2 : (o.depth || 0) / 2;
+  return Math.max(SOLID.test(o.type) ? face + 1.25 * S : 0, D ? -D.z0 + 0.8 * S : 0);
+}
 // a corner's spread where the horse is crossing it (it grows away from the point)
 function cornerSpread(o) {
   const K = o.corner,
@@ -1207,7 +1241,7 @@ function fault(kind, o, dist, why) {
   // and circles to present again. Until it has been taken well away, this fence won't count another refusal.
   st.gear = 0;
   // (it stops short of the fence whatever happens: left very late, that's a hard sliding stop)
-  const keep = (o.depth || 0) / 2 + 1.3 * (horse.S || 1); // (chest clear of the fence's front face)
+  const keep = reachOf(o) + 0.1; // (chest clear of the fence's front face, middle clear of a ditch's edge)
   st.rdec = clamp((st.speed * st.speed) / (2 * Math.max(0.25, (dist || 1.8) - keep)), 2.5, 30);
   st.rearm = o;
   st.decided = null;
