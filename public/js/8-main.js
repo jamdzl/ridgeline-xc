@@ -181,7 +181,9 @@ function contactShadows(rig, show) {
 function groundFn(x, z, yaw, y0) {
   const sy = Math.sin(yaw),
     cy = Math.cos(yaw);
-  return (lx, lz) => groundAt(x + sy * lz + cy * lx, z + cy * lz - sy * lx) - y0;
+  // (a hoof never steps up more than a step above where the horse stands: turning beside a bank, the front feet stay on
+  // the ground below its face instead of climbing onto the top and dragging the body half up after them)
+  return (lx, lz) => Math.min(0.35, groundAt(x + sy * lz + cy * lx, z + cy * lz - sy * lx) - y0);
 }
 function frame(now) {
   requestAnimationFrame(frame);

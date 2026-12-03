@@ -509,6 +509,94 @@ const bankTopM = (() => {
   t.needsUpdate = true;
   return snowify(new THREE.MeshStandardMaterial({ color: '#b9e07a', map: t, roughness: 1 }));
 })();
+// a bank's face, as course builders make them: a revetment of heavy horizontal sleepers, weathered grey-brown, held by
+// upright posts bolted through. One tile is 2.4 m across (posts at each end and the middle) and four sleepers high.
+const TEX_REVET = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 512;
+  const x = c.getContext('2d'),
+    rnd = (
+      a => () =>
+        (a = (a * 16807) % 2147483647) / 2147483647
+    )(11);
+  x.fillStyle = '#2a2018';
+  x.fillRect(0, 0, 512, 512);
+  for (let r = 0; r < 4; r++) {
+    const y0 = r * 128 + 3,
+      hh = 122,
+      jt = 60 + rnd() * 380; // sleepers butt end to end at a joint somewhere along each row
+    for (const [a, b] of [
+      [0, jt],
+      [jt + 3, 512],
+    ]) {
+      const l = 88 + rnd() * 26,
+        g = 70 + rnd() * 16;
+      x.fillStyle = `rgb(${l | 0},${g | 0},${(g * 0.78) | 0})`;
+      x.fillRect(a, y0, b - a, hh);
+      // grain: long thin streaks, a few checks (splits) and a darker weathered lower edge
+      for (let k = 0; k < 26; k++) {
+        const yy = y0 + rnd() * hh;
+        x.strokeStyle = `rgba(30,22,15,${0.08 + rnd() * 0.14})`;
+        x.lineWidth = 1 + rnd() * 2;
+        x.beginPath();
+        x.moveTo(a, yy);
+        x.bezierCurveTo(
+          a + (b - a) * 0.3,
+          yy + rnd() * 4 - 2,
+          a + (b - a) * 0.7,
+          yy + rnd() * 4 - 2,
+          b,
+          yy + rnd() * 3 - 1.5,
+        );
+        x.stroke();
+      }
+      for (let k = 0; k < 3; k++) {
+        const cx0 = a + rnd() * (b - a),
+          cy0 = y0 + 20 + rnd() * (hh - 40);
+        x.strokeStyle = 'rgba(20,14,9,0.55)';
+        x.lineWidth = 1.5;
+        x.beginPath();
+        x.moveTo(cx0, cy0);
+        x.lineTo(cx0 + 20 + rnd() * 40, cy0 + rnd() * 3 - 1.5);
+        x.stroke();
+      }
+      const gr = x.createLinearGradient(0, y0, 0, y0 + hh);
+      gr.addColorStop(0, 'rgba(255,240,220,0.07)');
+      gr.addColorStop(0.75, 'rgba(0,0,0,0)');
+      gr.addColorStop(1, 'rgba(0,0,0,0.25)');
+      x.fillStyle = gr;
+      x.fillRect(a, y0, b - a, hh);
+    }
+  }
+  // upright posts, bolted through each sleeper
+  for (const px of [0, 256, 512]) {
+    x.fillStyle = '#5e4a36';
+    x.fillRect(px - 22, 0, 44, 512);
+    x.fillStyle = 'rgba(0,0,0,0.25)';
+    x.fillRect(px + 16, 0, 6, 512);
+    x.fillStyle = 'rgba(255,240,220,0.08)';
+    x.fillRect(px - 22, 0, 6, 512);
+    for (let r = 0; r < 4; r++) {
+      x.fillStyle = '#2b2b2b';
+      x.beginPath();
+      x.arc(px, r * 128 + 64, 6, 0, 7);
+      x.fill();
+      x.fillStyle = 'rgba(160,110,60,0.5)'; // a rust streak below each bolt
+      x.fillRect(px - 1.5, r * 128 + 70, 3, 26);
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+})();
+function revetM(across, high) {
+  const t = TEX_REVET.clone();
+  t.repeat.set(Math.max(1, Math.round(across / 2.4)), high / 0.88);
+  t.needsUpdate = true;
+  return snowify(new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 }), 0.6);
+}
 function groundAt(x, z) {
   let g = H(x, z);
   for (const s of SOLIDS) {
@@ -698,16 +786,21 @@ function fitBank(g, c, t) {
     }
     if (!o.isMesh || !o.geometry) return;
     const P = o.geometry.attributes.position,
-      tf = o.userData.topAt;
+      tf = o.userData.topAt,
+      rd = o.userData.ride,
+      off = o.userData.ltOff != null ? o.userData.ltOff : o.position.z,
+      cw = o.getWorldPosition(new V3());
     for (let i = 0; i < P.count; i++) {
       const top = P.getY(i) > 0;
       _fv.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld);
-      if (!tf) _fv.y += H(_fv.x, _fv.z) - c.y;
+      if (rd) {
+        // (rides on the top: keeps its shape, sitting a little sunk into the turf wherever the top runs)
+        const lt = (_fv.x - c.x) * t.x + (_fv.z - c.z) * t.z;
+        _fv.y = rd(_fv.x, _fv.z, lt - off) + (_fv.y - cw.y) - 0.07;
+      } else if (!tf) _fv.y += H(_fv.x, _fv.z) - c.y;
       else {
         const lt = (_fv.x - c.x) * t.x + (_fv.z - c.z) * t.z;
-        _fv.y = top
-          ? tf(_fv.x, _fv.z, lt - o.position.z)
-          : Math.min(H(_fv.x, _fv.z), tf(_fv.x, _fv.z, lt - o.position.z)) - 0.4;
+        _fv.y = top ? tf(_fv.x, _fv.z, lt - off) : Math.min(H(_fv.x, _fv.z), tf(_fv.x, _fv.z, lt - off)) - 0.4;
       }
       o.worldToLocal(_fv);
       P.setXYZ(i, _fv.x, _fv.y, _fv.z);
@@ -806,18 +899,29 @@ function buildFences() {
       const topAt =
           type === 'bank' ? (x, z) => H(x, z) + h : (x, z, lt) => top + H(x, z) - H(cx.x + t.x * lt, cx.z + t.z * lt),
         ht = top - lo + 0.4,
+        faceM = revetM(W + 1, ht),
+        sideM = revetM(len, ht),
         bx = new THREE.Mesh(new THREE.BoxGeometry(W + 1, ht, len, 12, 1, 18), [
-          stoneM,
-          stoneM,
+          sideM,
+          sideM,
           bankTopM,
           stoneM,
-          wood,
-          wood,
+          faceM,
+          faceM,
         ]);
       bx.position.set(0, top - c.y - ht / 2, z0 + len / 2);
       bx.castShadow = bx.receiveShadow = true;
       bx.userData.topAt = topAt;
       g.add(bx);
+      // a big capping log along each lip, half bedded into the top
+      for (const ez of [z0, z0 + len]) {
+        const lg = cyl(0.17, 0.17, W + 1.1, barkM, 10);
+        lg.rotation.z = Math.PI / 2;
+        lg.position.set(0, top - c.y, ez);
+        lg.userData.ride = topAt;
+        lg.userData.ltOff = z0 + len / 2;
+        g.add(lg);
+      }
       SOLIDS.push({ c: new V3(cx.x, 0, cx.z), t: t.clone(), n: n.clone(), hl: len / 2, hw: (W + 1) / 2, top, topAt });
       if (type === 'bank') need = h - 0.05;
       else {
