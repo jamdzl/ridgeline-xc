@@ -124,10 +124,10 @@ function maneLife(rig, dt, s, T) {
       w0 = Math.sqrt(9.8 / len) * (0.9 + 0.2 * r),
       k = w0 * w0,
       c = 2 * w0 * 0.65,
-      // where it hangs: lying on the neck (curled in a touch) when still; lifted only a little by the air (gravity
+      // where it hangs: lying on the neck when still (never curled into it: a long mane's tips went under the skin); lifted only a little by the air (gravity
       // holds it down) and streamed back along the crest by it; turbulence in the wind stirs each lock on its own
       tl =
-        -(0.3 + 0.35 * sstep(0.8, 1, f)) * gk * (1 - 0.6 * air) +
+        -0.05 * gk * (1 - 0.6 * air) +
         air * 0.1 +
         wg * 0.03 +
         0.3 * fly * (0.6 + 0.4 * f) +
@@ -143,7 +143,7 @@ function maneLife(rig, dt, s, T) {
       st.vb += (k * (tb - st.b) - c * st.vb + k * fb) * h;
       st.b += st.vb * h;
     }
-    st.l = clamp(st.l, -0.45, 0.8);
+    st.l = clamp(st.l, -0.12, 0.8);
     st.b = clamp(st.b, -0.6, 1.5);
     // (and it reaches its full stretch only grudgingly: the further out, the harder it pulls back)
     const sl = st.l > 0 ? 0.45 * Math.tanh(st.l / 0.45) : st.l,
