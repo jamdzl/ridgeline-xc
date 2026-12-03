@@ -62,27 +62,32 @@ function maneLife(rig, dt, s, T) {
   const M = rig.maneS;
   if (!M || !M.length) return;
   const idt = 1 / Math.max(dt, 1e-3);
-  // the neck's acceleration, in the horse's own frame (x across, y up, z forward), lightly smoothed
+  // the neck's acceleration, in the horse's own frame (x across, y up, z forward). Taken from a smoothed velocity and
+  // smoothed again: a raw frame-to-frame second difference turns every uneven frame into a jolt, and the hair jittered
   rig.neck.getWorldPosition(_mp);
   _mi.copy(rig.root.matrixWorld).invert();
   _mv.copy(_mp).applyMatrix4(_mi);
   const ac = rig.mac || (rig.mac = [0, 0, 0]);
   if (rig.mnp && dt > 0) {
     // (velocities are in the world: turning the root frame each frame would add a false sideways jolt)
-    const vx = (_mp.x - rig.mnp[0]) * idt,
-      vy = (_mp.y - rig.mnp[1]) * idt,
-      vz = (_mp.z - rig.mnp[2]) * idt;
-    if (rig.mnv2) {
+    const ev = 1 - Math.exp(-dt * 14),
+      V0 = rig.mnv2 ? rig.mnv2.slice() : null,
+      V = rig.mnv2 || [(_mp.x - rig.mnp[0]) * idt, (_mp.y - rig.mnp[1]) * idt, (_mp.z - rig.mnp[2]) * idt];
+    V[0] += ((_mp.x - rig.mnp[0]) * idt - V[0]) * ev;
+    V[1] += ((_mp.y - rig.mnp[1]) * idt - V[1]) * ev;
+    V[2] += ((_mp.z - rig.mnp[2]) * idt - V[2]) * ev;
+    const [vx, vy, vz] = V;
+    if (V0) {
       const ry = rig.root.rotation.y,
-        wx = clamp((vx - rig.mnv2[0]) * idt, -25, 25),
-        wy = clamp((vy - rig.mnv2[1]) * idt, -25, 25),
-        wz = clamp((vz - rig.mnv2[2]) * idt, -25, 25),
-        e = 1 - Math.exp(-dt * 25);
+        wx = clamp((vx - V0[0]) * idt, -25, 25),
+        wy = clamp((vy - V0[1]) * idt, -25, 25),
+        wz = clamp((vz - V0[2]) * idt, -25, 25),
+        e = 1 - Math.exp(-dt * 9);
       ac[0] += (wx * Math.cos(ry) - wz * Math.sin(ry) - ac[0]) * e;
       ac[1] += (wy - ac[1]) * e;
       ac[2] += (wx * Math.sin(ry) + wz * Math.cos(ry) - ac[2]) * e;
     }
-    rig.mnv2 = [vx, vy, vz];
+    rig.mnv2 = V;
   }
   rig.mnp = [_mp.x, _mp.y, _mp.z];
   // the skin's bone transforms this frame (only the bones the mane's skin uses)
@@ -143,8 +148,11 @@ function maneLife(rig, dt, s, T) {
       st.vb += (k * (tb - st.b) - c * st.vb + k * fb) * h;
       st.b += st.vb * h;
     }
-    st.l = clamp(st.l, -0.12, 0.8);
-    st.b = clamp(st.b, -0.6, 1.5);
+    // (at a limit the lock stops there, rather than being clamped while still moving into it, which made it chatter)
+    if (st.l < -0.12) (st.l = -0.12), (st.vl = Math.max(0, st.vl));
+    else if (st.l > 0.8) (st.l = 0.8), (st.vl = Math.min(0, st.vl));
+    if (st.b < -0.6) (st.b = -0.6), (st.vb = Math.max(0, st.vb));
+    else if (st.b > 1.5) (st.b = 1.5), (st.vb = Math.min(0, st.vb));
     // (and it reaches its full stretch only grudgingly: the further out, the harder it pulls back)
     const sl = st.l > 0 ? 0.45 * Math.tanh(st.l / 0.45) : st.l,
       sb = 1.1 * Math.tanh(st.b / 1.1);
