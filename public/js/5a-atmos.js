@@ -300,7 +300,19 @@ function makeDeer(s) {
   g.traverse(o => {
     if (o.isMesh) o.castShadow = true;
   });
-  return { g, neck, legs, ph: Math.random() * TAU, state: 'graze', vx: 0, vz: 0, graze: Math.random() * 4 };
+  return {
+    g,
+    neck,
+    tail,
+    legs,
+    ph: Math.random() * TAU,
+    state: 'graze',
+    sp: 0,
+    graze: Math.random() * 4,
+    walkT: 2 + Math.random() * 6,
+    jump: 0,
+    fright: 0,
+  };
 }
 const hawkM = new THREE.MeshStandardMaterial({ color: '#5b4433', roughness: 0.9, side: THREE.DoubleSide });
 function makeHawk() {
@@ -337,6 +349,7 @@ const SPEC_COL = ['#c8203a', '#2f6fb0', '#e2b33c', '#2f6b45', '#7a4f9a', '#e07b3
 let herds = [],
   hawk = null,
   crowds = [],
+  ROPES = [], // spectator rope segments (the horse can't pass through them): {ax, az, bx, bz}
   startBox = null;
 function clearSpot(x, z, r) {
   return (
@@ -353,6 +366,7 @@ function buildLife() {
   LIFE.clear();
   herds = [];
   crowds = [];
+  ROPES = [];
   const rnd = mulberry(hashStr(COURSE.key || 'c') + 17);
   // deer: two small herds in open meadows away from the track
   for (let h = 0; h < 2; h++) {
@@ -443,24 +457,41 @@ function buildLife() {
     }
     if (!ok) continue;
     const crowd = { x: o.c.x, z: o.c.z, people: [], f };
-    const rope = new THREE.Mesh(
-        new THREE.BoxGeometry(0.03, 0.03, 14),
-        new THREE.MeshBasicMaterial({ color: '#e8e2cf' }),
-      ),
-      rx = o.c.x + o.n.x * base.s * 9.5,
-      rz = o.c.z + o.n.z * base.s * 9.5;
-    rope.position.set(rx, H(rx, rz) + 0.9, rz);
-    rope.rotation.y = Math.atan2(o.t.x, o.t.z);
-    LIFE.add(rope);
-    for (const k of [-7, 0, 7]) {
-      const px = rx + o.t.x * k,
-        pz = rz + o.t.z * k,
-        m = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.04, 0.04, 1, 5),
-          new THREE.MeshStandardMaterial({ color: '#e8e2cf' }),
-        );
-      m.position.set(px, H(px, pz) + 0.5, pz);
+    // the rope runs post to post, each post set on the ground where it stands, so it follows the lie of the land
+    // (dipping a little between posts, as a real rope sags)
+    const rx = o.c.x + o.n.x * base.s * 9.5,
+      rz = o.c.z + o.n.z * base.s * 9.5,
+      ropeM = new THREE.MeshBasicMaterial({ color: '#e8e2cf' }),
+      postM = new THREE.MeshStandardMaterial({ color: '#e8e2cf' }),
+      postG = new THREE.CylinderGeometry(0.04, 0.04, 1.05, 5),
+      NP = 7,
+      tops = [];
+    for (let k = 0; k < NP; k++) {
+      const a2 = -7 + (14 * k) / (NP - 1),
+        px = rx + o.t.x * a2,
+        pz = rz + o.t.z * a2,
+        m = new THREE.Mesh(postG, postM);
+      m.position.set(px, H(px, pz) + 0.475, pz);
       LIFE.add(m);
+      tops.push(new THREE.Vector3(px, H(px, pz) + 0.92, pz));
+    }
+    {
+      const pts = [];
+      for (let k = 0; k < NP - 1; k++) {
+        const A = tops[k],
+          B = tops[k + 1];
+        for (let j = 0; j < 6; j++) {
+          const t = j / 6,
+            P = A.clone().lerp(B, t);
+          P.y -= 0.06 * Math.sin(Math.PI * t);
+          pts.push(P);
+        }
+        ROPES.push({ ax: A.x, az: A.z, bx: B.x, bz: B.z });
+      }
+      pts.push(tops[NP - 1].clone());
+      LIFE.add(
+        new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), pts.length * 2, 0.014, 4, false), ropeM),
+      );
     }
     const n = 5 + Math.floor(rnd() * 7);
     for (let i = 0; i < n; i++) {
@@ -536,31 +567,214 @@ function buildLife() {
   }
 }
 
-function cheer() {
-  if (!AC || muted) return;
-  const t = AC.currentTime;
-  for (let i = 0; i < 7; i++) {
-    const f = 500 + Math.random() * 700;
-    noiseHit(t + i * 0.03, 'bandpass', f, 3, 0.12, 0.7 + Math.random() * 0.4, (Math.random() - 0.5) * 1.4, 0.6, 0.08);
-  }
-  for (let i = 0; i < 3; i++)
-    tone(
-      t + 0.05 + i * 0.12,
-      'sawtooth',
-      900 + Math.random() * 500,
-      1300 + Math.random() * 400,
-      0.015,
-      0.25,
-      Math.random() - 0.5,
-      0.5,
-      0.03,
-    );
-}
 function hawkCry(pan) {
   if (!AC || muted) return;
   const t = AC.currentTime;
   tone(t, 'sawtooth', 2900, 1900, 0.045, 0.75, pan, 0.8, 0.06);
   tone(t, 'sine', 2950, 1950, 0.05, 0.75, pan, 0.8, 0.06);
+}
+// Deer: a herd grazes and ambles about together; one that sees the horse coming lifts its head and watches, and
+// when it comes too close (sooner if it's heading straight at them) they bolt, white tails up, one setting off the
+// next. Running, each deer steers continuously: away from the horse, with the herd, around trees and ponds, away
+// from the edge of the land, and over any fence in its way in a bound. Once safe they slow to a trot and a walk,
+// and settle to graze where they are.
+const DEER_RUN = 13; // m/s, a deer's flat-out run
+function deerAvoid(x, z, fx, fz, out) {
+  // steering away from trees ahead (within ~6 m, in front), ponds and the edge of the land
+  let ax = 0,
+    az = 0;
+  const bx = Math.floor(x / TB),
+    bz = Math.floor(z / TB);
+  for (let i = -1; i < 2; i++)
+    for (let j = -1; j < 2; j++) {
+      const L = tgrid.get(bx + i + ',' + (bz + j));
+      if (!L) continue;
+      for (const t of L) {
+        const dx = t.x - x,
+          dz = t.z - z,
+          d = Math.hypot(dx, dz),
+          r = (t.r || 1) + 0.9;
+        if (d > r + 6) continue;
+        const ahead = (dx * fx + dz * fz) / (d || 1);
+        if (ahead < -0.2 && d > r) continue;
+        // push sideways (whichever side the tree isn't), harder the closer it is
+        const side = dx * fz - dz * fx > 0 ? 1 : -1,
+          w = clamp((r + 6 - d) / 6, 0, 1) ** 2 * 2.5;
+        ax += -fz * side * w - (dx / (d || 1)) * w * 0.4;
+        az += fx * side * w - (dz / (d || 1)) * w * 0.4;
+      }
+    }
+  const R = Math.hypot(x, z);
+  if (R > 250) {
+    ax -= (x / R) * (R - 250) * 0.08;
+    az -= (z / R) * (R - 250) * 0.08;
+  }
+  for (let k = 3; k <= 9; k += 3)
+    if (inPond(x + fx * k, z + fz * k)) {
+      ax -= fz * 1.5;
+      az += fx * 1.5;
+    }
+  out[0] = ax;
+  out[1] = az;
+}
+const _da = [0, 0];
+function deerHerd(h, dt, hx, hz, mv) {
+  // herd centre and heading (deer keep together)
+  let cx = 0,
+    cz = 0,
+    vx = 0,
+    vz = 0,
+    afraid = false;
+  for (const d of h.deer) {
+    cx += d.x;
+    cz += d.z;
+    vx += Math.sin(d.yaw) * d.sp;
+    vz += Math.cos(d.yaw) * d.sp;
+    if (d.state === 'flee') afraid = true;
+  }
+  const n = h.deer.length;
+  cx /= n;
+  cz /= n;
+  const hf = Math.sin(st.yaw),
+    hzf = Math.cos(st.yaw);
+  for (const d of h.deer) {
+    const dx = d.x - hx,
+      dz = d.z - hz,
+      dist = Math.hypot(dx, dz) || 1,
+      // a horse heading straight at them frightens them from further away
+      toward = mv ? clamp(-(dx * hf + dz * hzf) / dist, 0, 1) : 0,
+      flight = (26 + st.speed * 1.6) * (1 + 0.6 * toward);
+    if (d.state !== 'flee') {
+      if (mv && dist < flight) d.fright += dt * 3;
+      else if (afraid && dist < flight * 2)
+        d.fright += dt * (0.8 + Math.random()); // the herd bolting sets it off
+      else d.fright = Math.max(0, d.fright - dt);
+      if (d.fright > 0.35) {
+        d.state = 'flee';
+        d.run = 0;
+      } else if (mv && dist < flight * 2.2) d.state = 'alert';
+      else if (d.state === 'alert' && dist > flight * 2.6) d.state = 'graze';
+    }
+    const fx = Math.sin(d.yaw),
+      fz = Math.cos(d.yaw);
+    let want = 0, // speed it wants
+      tx = fx, // direction it wants
+      tz = fz;
+    if (d.state === 'flee') {
+      d.run += dt;
+      // away from the horse, with the herd (towards its centre and along its heading), around obstacles
+      tx = (dx / dist) * 2 + (cx - d.x) * 0.06 + vx * 0.04;
+      tz = (dz / dist) * 2 + (cz - d.z) * 0.06 + vz * 0.04;
+      want = dist < 120 ? DEER_RUN : lerp(DEER_RUN, 2.5, clamp((dist - 120) / 60, 0, 1));
+      if (dist > 170 && d.run > 4) {
+        d.state = 'graze';
+        d.fright = 0;
+      }
+    } else if (d.state === 'graze') {
+      // amble a few steps between bites, drifting back towards the herd
+      d.walkT -= dt;
+      if (d.walkT < 0) {
+        d.walkT = 3 + Math.random() * 8;
+        d.wyaw = d.yaw + (Math.random() - 0.5) * 2.2;
+      }
+      const walking = d.walkT < 2.2;
+      want = walking ? 1.1 : 0;
+      tx = Math.sin(d.wyaw ?? d.yaw) + (cx - d.x) * 0.08;
+      tz = Math.cos(d.wyaw ?? d.yaw) + (cz - d.z) * 0.08;
+    }
+    deerAvoid(d.x, d.z, fx, fz, _da);
+    // and keep a couple of metres from the others (a herd spreads out, never runs into itself)
+    for (const o of h.deer) {
+      if (o === d) continue;
+      const ex = d.x - o.x,
+        ez = d.z - o.z,
+        e = Math.hypot(ex, ez);
+      if (e < 3 && e > 1e-3) {
+        _da[0] += (ex / e) * (3 - e) * 0.9;
+        _da[1] += (ez / e) * (3 - e) * 0.9;
+      }
+    }
+    if (want > 0) {
+      tx += _da[0];
+      tz += _da[1];
+      let a = Math.atan2(tx, tz) - d.yaw;
+      a = Math.atan2(Math.sin(a), Math.cos(a));
+      d.yaw += clamp(a, -1, 1) * Math.min(1, dt * (d.state === 'flee' ? 4 : 1.5));
+    } else if (d.state === 'alert') {
+      // turn to face the horse to watch it
+      let a = Math.atan2(hx - d.x, hz - d.z) - d.yaw;
+      a = Math.atan2(Math.sin(a), Math.cos(a));
+      if (Math.abs(a) > 1.2) d.yaw += Math.sign(a) * dt * 0.8;
+    }
+    d.sp += clamp(want - d.sp, -6 * dt, (d.state === 'flee' ? 9 : 2) * dt);
+    // move, never into a tree (slide round it) or a pond
+    let nx = d.x + Math.sin(d.yaw) * d.sp * dt,
+      nz = d.z + Math.cos(d.yaw) * d.sp * dt;
+    {
+      const L = tgrid.get(Math.floor(nx / TB) + ',' + Math.floor(nz / TB));
+      if (L)
+        for (const t of L) {
+          const ex = nx - t.x,
+            ez = nz - t.z,
+            e = Math.hypot(ex, ez),
+            r = (t.r || 1) + 0.5;
+          if (e < r) {
+            nx = t.x + (ex / (e || 1)) * r;
+            nz = t.z + (ez / (e || 1)) * r;
+          }
+        }
+    }
+    if (inPond(nx, nz)) {
+      nx = d.x;
+      nz = d.z;
+      d.sp *= 0.5;
+    }
+    // a fence across its path: it clears it in one bound
+    if (!d.jump && d.sp > 4)
+      for (const f of FENCES)
+        for (const o of f.opts) {
+          const c = crossed(o, d.x, d.z, nx + Math.sin(d.yaw) * 2, nz + Math.cos(d.yaw) * 2);
+          if (c.a < 0 !== c.b < 0 && c.lat < o.W / 2 + 0.5) d.jump = 0.55;
+        }
+    d.x = nx;
+    d.z = nz;
+    // gait: a bounding run, a trot, a walk; the white tail goes up when it bolts
+    const gait = d.sp > 6 ? 'run' : d.sp > 2.2 ? 'trot' : 'walk';
+    d.ph += dt * (gait === 'run' ? d.sp * 1.1 : gait === 'trot' ? d.sp * 2.2 : d.sp * 3.2);
+    let y = H(d.x, d.z);
+    if (d.jump > 0) {
+      d.jump = Math.max(0, d.jump - dt);
+      y += Math.sin((Math.PI * (0.55 - d.jump)) / 0.55) * 1.4;
+    } else if (gait === 'run') y += Math.abs(Math.sin(d.ph)) * 0.5 * Math.min(1, d.sp / 8);
+    d.g.position.set(d.x, y, d.z);
+    d.legs.forEach((L, i) => {
+      const off =
+        gait === 'run'
+          ? i < 2
+            ? 0
+            : Math.PI
+          : gait === 'trot'
+            ? i === 0 || i === 3
+              ? 0
+              : Math.PI
+            : [0, Math.PI, Math.PI * 1.5, Math.PI * 0.5][i];
+      L.rotation.x =
+        d.sp > 0.2 ? Math.sin(d.ph + off) * (gait === 'run' ? 0.9 : gait === 'trot' ? 0.6 : 0.35) : L.rotation.x * 0.9;
+    });
+    // head: down to graze, up to watch (turned toward the horse), stretched forward in flight
+    d.graze -= dt;
+    if (d.graze < 0) d.graze = 3 + Math.random() * 5;
+    const down = d.state === 'graze' && d.sp < 0.3 && d.graze > 1.5;
+    d.neck.rotation.x = lerp(d.neck.rotation.x, d.state === 'flee' ? -0.2 : down ? 1.5 : -0.15, 1 - Math.exp(-dt * 3));
+    if (d.state === 'alert') {
+      let a = Math.atan2(hx - d.x, hz - d.z) - d.yaw;
+      a = Math.atan2(Math.sin(a), Math.cos(a));
+      d.neck.rotation.y = lerp(d.neck.rotation.y, clamp(a, -1.2, 1.2), 1 - Math.exp(-dt * 4));
+    } else d.neck.rotation.y *= 0.95;
+    d.tail.rotation.x = lerp(d.tail.rotation.x, d.state === 'flee' ? -1.1 : 0, 1 - Math.exp(-dt * 6));
+    d.tail.position.y = 1.2 + (d.state === 'flee' ? 0.12 : 0);
+    d.g.rotation.y = d.yaw;
+  }
 }
 let lastNext = -1;
 function lifeTick(dt, riding) {
@@ -571,62 +785,7 @@ function lifeTick(dt, riding) {
   const hx = horse.root.position.x,
     hz = horse.root.position.z,
     mv = riding && st.speed > 0.5;
-  for (const h of herds)
-    for (const d of h.deer) {
-      const dx = d.x - hx,
-        dz = d.z - hz,
-        dist = Math.hypot(dx, dz);
-      if (d.state !== 'flee' && mv && dist < 34 + st.speed * 1.5) {
-        d.state = 'flee';
-        d.vx = dx / dist;
-        d.vz = dz / dist;
-        d.run = 0;
-      } else if (d.state === 'graze' && mv && dist < 70) d.state = 'alert';
-      else if (d.state === 'alert' && (!mv || dist > 90)) d.state = 'graze';
-      if (d.state === 'flee') {
-        d.run += dt;
-        const sp = Math.min(11, d.run * 9);
-        const ty = Math.atan2(d.vx, d.vz);
-        let a = ty - d.yaw;
-        a = Math.atan2(Math.sin(a), Math.cos(a));
-        d.yaw += a * Math.min(1, dt * 5);
-        let nx = d.x + Math.sin(d.yaw) * sp * dt,
-          nz = d.z + Math.cos(d.yaw) * sp * dt;
-        if (Math.hypot(nx, nz) > 290 || inPond(nx, nz)) {
-          d.vx = -d.vx * 0.3 + (Math.random() - 0.5);
-          d.vz = -d.vz * 0.3 + (Math.random() - 0.5);
-          const l = Math.hypot(d.vx, d.vz) || 1;
-          d.vx /= l;
-          d.vz /= l;
-          nx = d.x;
-          nz = d.z;
-        }
-        d.x = nx;
-        d.z = nz;
-        d.ph += dt * sp * 1.3;
-        const b = Math.abs(Math.sin(d.ph));
-        d.g.position.set(d.x, H(d.x, d.z) + b * 0.55 * Math.min(1, sp / 6), d.z);
-        d.legs.forEach((L, i) => (L.rotation.x = Math.sin(d.ph + (i < 2 ? 0 : Math.PI)) * 0.9));
-        d.neck.rotation.x = -0.2;
-        if (dist > 150 && d.run > 4) {
-          d.state = 'graze';
-          d.home = { x: d.x, z: d.z };
-        }
-      } else {
-        d.graze -= dt;
-        if (d.graze < 0) d.graze = 3 + Math.random() * 5;
-        const down = d.state === 'graze' && d.graze > 1.5;
-        d.neck.rotation.x = lerp(d.neck.rotation.x, down ? 1.5 : -0.15, 1 - Math.exp(-dt * 3));
-        if (d.state === 'alert') {
-          let a = Math.atan2(hx - d.x, hz - d.z) - d.yaw;
-          a = Math.atan2(Math.sin(a), Math.cos(a));
-          d.neck.rotation.y = clamp(a, -1.2, 1.2);
-        } else d.neck.rotation.y *= 0.95;
-        d.legs.forEach(L => (L.rotation.x *= 0.9));
-        d.g.position.set(d.x, H(d.x, d.z), d.z);
-      }
-      d.g.rotation.y = d.yaw;
-    }
+  for (const h of herds) deerHerd(h, dt, hx, hz, mv);
   if (hawk) {
     const k = 1 - Math.exp(-dt * 0.08);
     hawk.cx = lerp(hawk.cx, hx, k);
@@ -653,7 +812,8 @@ function lifeTick(dt, riding) {
       for (const c of crowds)
         if (c.f === cleared) {
           c.people.forEach(p => (p.jump = 0.8 + Math.random() * 0.4));
-          if (Math.hypot(c.x - hx, c.z - hz) < 40) cheer();
+          // (applause only ever comes from a crowd that's there: the spectators at the fence just jumped)
+          if (Math.hypot(c.x - hx, c.z - hz) < 40) snd('applause', st.lastF && st.lastF.perfect ? 1.2 : 0.9);
         }
     lastNext = st.next;
   }

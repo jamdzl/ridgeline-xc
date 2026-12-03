@@ -3,3 +3,4 @@ node_modules/
 public/js/3h-horsefield.js
 public/vendor/
 public/**/*.min.js
+public/js/5s-samples.js

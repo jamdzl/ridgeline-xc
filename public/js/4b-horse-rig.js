@@ -234,7 +234,50 @@ function buildHorse(ghost) {
         side: THREE.DoubleSide,
         map: HAIRTEX,
         alphaTest: 0.5,
+        // (the strands' cut-out edges anti-aliased: hard on/off at each pixel, moving hair shimmered)
+        alphaToCoverage: true,
       }); // hair: a soft sheen, not gloss
+  // the mane's locks bend rather than swing: rooted on the crest, each curves up more and more towards its tip (the
+  // bend for each lock is set just before it's drawn, from maneLife)
+  const maneM = ghost ? mat : hairM.clone();
+  if (!ghost) {
+    maneM.color = hairM.color; // (one colour, set with the rest of the hair)
+    // (the locks lie almost on the skin: where two surfaces nearly touch, the depth test can't tell which is in front,
+    // and looking along the neck at a low angle, as between the ears, the skin flickered through the hair; the hair
+    // wins such near-ties)
+    maneM.polygonOffset = true;
+    maneM.polygonOffsetFactor = -2;
+    maneM.polygonOffsetUnits = -4;
+    // each lock has its own copy of this material (all sharing one compiled shader), its bend uniform bound straight to
+    // the lock's own bend: with one shared material the renderer only sends a standard material's values when the
+    // material changes between draws, so most locks were drawn with another lock's bend, and as the draw order shifted
+    // frame to frame the mane flickered, worst up close between the ears
+    maneM.userData.compile = bend => sh => {
+      sh.uniforms.uBend = { value: bend };
+      // (the lighting bends with the lock too: lit as if still straight, a lock curving up to the sky or back down to
+      // the neck kept the wrong brightness, and as the mane moved, locks flashed light and dark)
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform vec2 uBend;')
+        .replace(
+          '#include <beginnormal_vertex>',
+          `#include <beginnormal_vertex>
+          {
+            float nw = pow(clamp(-position.y, 0.0, 1.0), 1.5);
+            float na = uBend.x * nw, nf = uBend.y * nw;
+            objectNormal.yz = vec2(objectNormal.y * cos(na) - objectNormal.z * sin(na), objectNormal.y * sin(na) + objectNormal.z * cos(na));
+            objectNormal.xy = vec2(objectNormal.x * cos(nf) - objectNormal.y * sin(nf), objectNormal.x * sin(nf) + objectNormal.y * cos(nf));
+          }`,
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          float bw = pow(clamp(-position.y, 0.0, 1.0), 1.5);
+          float ba = uBend.x * bw, fa = uBend.y * bw;
+          transformed.yz = vec2(transformed.y * cos(ba) - transformed.z * sin(ba), transformed.y * sin(ba) + transformed.z * cos(ba));
+          transformed.xy = vec2(transformed.x * cos(fa) - transformed.y * sin(fa), transformed.x * sin(fa) + transformed.y * cos(fa));`,
+        );
+    };
+  }
   const dark = ghost ? mat : new THREE.MeshStandardMaterial({ color: '#0a0807', roughness: 0.12, metalness: 0.1 });
   const R = makeBones(),
     mesh = new THREE.SkinnedMesh(HGEO, mat);
@@ -259,14 +302,29 @@ function buildHorse(ghost) {
   }
   const maneS = [];
   MANE.forEach((m, i) => {
-    const s = new THREE.Mesh(bladeGeo, hairM);
+    let lm = maneM;
+    const bend = new THREE.Vector2();
+    if (!ghost) {
+      lm = maneM.clone();
+      lm.color = hairM.color; // (still one colour with the rest of the hair)
+      lm.onBeforeCompile = maneM.userData.compile(bend);
+      lm.customProgramCacheKey = () => 'mane-bend';
+    }
+    const s = new THREE.Mesh(bladeGeo, lm);
+    if (!ghost) s.userData.bend = bend;
     s.scale.set(m.w * 0.075 * S, m.len, 1);
     s.quaternion.copy(m.q);
     s.rotateX((hash3((m.p[2] * 999) | 0, 1, 1) - 0.5) * 0.12);
     at(m.head ? R.head : neckBoneAt(R, m.p), s, m.p);
+    // (the locks bend in their shader, which the shadow pass doesn't see: shadows cast from the unbent locks fell
+    // across the mane and neck as dark streaks, so the mane casts none)
+    s.castShadow = false;
     if (!ghost) {
       s.userData.q0 = s.quaternion.clone();
       s.userData.wf = Math.sign(new V3(1, 0, 0).applyQuaternion(s.quaternion).z) || 1;
+      // how well the lock's bend lines up with the crest: up by the poll, where the neck curves, a lock's sideways
+      // bend points out across the neck instead of back along it, so those stream back less
+      s.userData.al = Math.abs(new V3(1, 0, 0).applyQuaternion(s.quaternion).z);
       s.userData.c = Math.min(MANE_CL - 1, Math.floor((i / MANE.length) * MANE_CL));
       s.userData.r = hash3(i, 8, 8);
       maneS.push(s);
@@ -275,7 +333,7 @@ function buildHorse(ghost) {
   // the forelock: a fringe of fine locks lying down the forehead between the eyes
   {
     const fx = new V3(1, 0, 0),
-      fy = new V3(0, 0.89, -0.46),
+      fy = new V3(0, 0.86, -0.51), // lying along the forehead (which slopes ~31° from vertical)
       fz = new V3().crossVectors(fx, fy),
       fq = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(fx, fy, fz)),
       NF = 16;
@@ -283,11 +341,11 @@ function buildHorse(ghost) {
       const u = i / (NF - 1) - 0.5,
         s = new THREE.Mesh(bladeGeo, hairM),
         len = (0.13 + 0.07 * hash3(i, 4, 9) - 0.04 * Math.abs(u)) * S * (B.maneK > 1.5 ? 1.5 : 1);
-      s.scale.set(0.032 * S, len, 1);
+      s.scale.set(0.032 * S, len, 0.28); // a forelock lies flat on the face: little of the blade's bow
       s.quaternion.copy(fq);
       s.rotateZ(u * 0.5 + (hash3(i, 2, 5) - 0.5) * 0.12);
       s.rotateX(-0.12 - 0.1 * hash3(i, 7, 3));
-      at(R.head, s, [FORELOCK[0] + u * 0.07 * S, FORELOCK[1] + 0.005, FORELOCK[2] + 0.012 * S]);
+      at(R.head, s, [FORELOCK[0] + u * 0.07 * S, FORELOCK[1] + 0.005, FORELOCK[2] + 0.008 * S]);
     }
   }
   // tail: chain of groups hanging from the dock, each carrying a fan of strands
@@ -356,6 +414,39 @@ function buildHorse(ghost) {
     });
   mesh.updateMatrixWorld(true);
   mesh.bind(new THREE.Skeleton(R.bones));
+  // each mane lock rides the skin it grows from: it takes the skin weights of the nearest point of the body (blended
+  // across the neck's bones and the head, as the skin is), so as the neck bends and the head flexes the lock stays
+  // rooted on it instead of standing off a patch of skin that has moved (see maneLife)
+  if (!ghost && maneS.length) {
+    const P = HGEO.attributes.position,
+      SI = HGEO.attributes.skinIndex,
+      SW = HGEO.attributes.skinWeight,
+      n = P.count;
+    maneS.forEach((s, k) => {
+      const p = MANE[k].p;
+      let bi = 0,
+        bd = 1e9;
+      for (let i = 0; i < n; i++) {
+        const dx = P.getX(i) - p[0],
+          dy = P.getY(i) - p[1],
+          dz = P.getZ(i) - p[2],
+          d = dx * dx + dy * dy + dz * dz;
+        if (d < bd) (bd = d), (bi = i);
+      }
+      // (only the body, neck and head: skin at the withers also moves a little with the shoulder blades, and a lock
+      // that followed them would swing with every stride)
+      const sw = [];
+      let tw = 0;
+      for (let j = 0; j < 4; j++) {
+        const w = SW.getComponent(bi, j),
+          b = SI.getComponent(bi, j);
+        if (w > 0.01 && [0, 1, 2, 25, 26].includes(b)) sw.push([b, w]), (tw += w);
+      }
+      sw.forEach(e => (e[1] /= tw || 1));
+      s.userData.sw = sw.length ? sw : null;
+      s.userData.pr = s.getWorldPosition(new V3()); // root, at rest, in the body's own space
+    });
+  }
   const root = new THREE.Group();
   root.add(mesh);
   return {

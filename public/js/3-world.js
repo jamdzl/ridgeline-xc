@@ -509,6 +509,94 @@ const bankTopM = (() => {
   t.needsUpdate = true;
   return snowify(new THREE.MeshStandardMaterial({ color: '#b9e07a', map: t, roughness: 1 }));
 })();
+// a bank's face, as course builders make them: a revetment of heavy horizontal sleepers, weathered grey-brown, held by
+// upright posts bolted through. One tile is 2.4 m across (posts at each end and the middle) and four sleepers high.
+const TEX_REVET = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 512;
+  const x = c.getContext('2d'),
+    rnd = (
+      a => () =>
+        (a = (a * 16807) % 2147483647) / 2147483647
+    )(11);
+  x.fillStyle = '#2a2018';
+  x.fillRect(0, 0, 512, 512);
+  for (let r = 0; r < 4; r++) {
+    const y0 = r * 128 + 3,
+      hh = 122,
+      jt = 60 + rnd() * 380; // sleepers butt end to end at a joint somewhere along each row
+    for (const [a, b] of [
+      [0, jt],
+      [jt + 3, 512],
+    ]) {
+      const l = 88 + rnd() * 26,
+        g = 70 + rnd() * 16;
+      x.fillStyle = `rgb(${l | 0},${g | 0},${(g * 0.78) | 0})`;
+      x.fillRect(a, y0, b - a, hh);
+      // grain: long thin streaks, a few checks (splits) and a darker weathered lower edge
+      for (let k = 0; k < 26; k++) {
+        const yy = y0 + rnd() * hh;
+        x.strokeStyle = `rgba(30,22,15,${0.08 + rnd() * 0.14})`;
+        x.lineWidth = 1 + rnd() * 2;
+        x.beginPath();
+        x.moveTo(a, yy);
+        x.bezierCurveTo(
+          a + (b - a) * 0.3,
+          yy + rnd() * 4 - 2,
+          a + (b - a) * 0.7,
+          yy + rnd() * 4 - 2,
+          b,
+          yy + rnd() * 3 - 1.5,
+        );
+        x.stroke();
+      }
+      for (let k = 0; k < 3; k++) {
+        const cx0 = a + rnd() * (b - a),
+          cy0 = y0 + 20 + rnd() * (hh - 40);
+        x.strokeStyle = 'rgba(20,14,9,0.55)';
+        x.lineWidth = 1.5;
+        x.beginPath();
+        x.moveTo(cx0, cy0);
+        x.lineTo(cx0 + 20 + rnd() * 40, cy0 + rnd() * 3 - 1.5);
+        x.stroke();
+      }
+      const gr = x.createLinearGradient(0, y0, 0, y0 + hh);
+      gr.addColorStop(0, 'rgba(255,240,220,0.07)');
+      gr.addColorStop(0.75, 'rgba(0,0,0,0)');
+      gr.addColorStop(1, 'rgba(0,0,0,0.25)');
+      x.fillStyle = gr;
+      x.fillRect(a, y0, b - a, hh);
+    }
+  }
+  // upright posts, bolted through each sleeper
+  for (const px of [0, 256, 512]) {
+    x.fillStyle = '#5e4a36';
+    x.fillRect(px - 22, 0, 44, 512);
+    x.fillStyle = 'rgba(0,0,0,0.25)';
+    x.fillRect(px + 16, 0, 6, 512);
+    x.fillStyle = 'rgba(255,240,220,0.08)';
+    x.fillRect(px - 22, 0, 6, 512);
+    for (let r = 0; r < 4; r++) {
+      x.fillStyle = '#2b2b2b';
+      x.beginPath();
+      x.arc(px, r * 128 + 64, 6, 0, 7);
+      x.fill();
+      x.fillStyle = 'rgba(160,110,60,0.5)'; // a rust streak below each bolt
+      x.fillRect(px - 1.5, r * 128 + 70, 3, 26);
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+})();
+function revetM(across, high) {
+  const t = TEX_REVET.clone();
+  t.repeat.set(Math.max(1, Math.round(across / 2.4)), high / 0.88);
+  t.needsUpdate = true;
+  return snowify(new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 }), 0.6);
+}
 function groundAt(x, z) {
   let g = H(x, z);
   for (const s of SOLIDS) {
@@ -516,7 +604,7 @@ function groundAt(x, z) {
       dz = z - s.c.z,
       lt = dx * s.t.x + dz * s.t.z,
       ln = dx * s.n.x + dz * s.n.z;
-    if (Math.abs(lt) <= s.hl && Math.abs(ln) <= s.hw && s.top > g) g = s.top;
+    if (Math.abs(lt) <= s.hl && Math.abs(ln) <= s.hw) g = Math.max(g, s.topAt ? s.topAt(x, z, lt) : s.top);
   }
   return g;
 }
@@ -534,13 +622,14 @@ const barrelM = [
   new THREE.MeshStandardMaterial({ color: '#d7263d', roughness: 0.6 }),
 ];
 function box(w, h, d, m, x, y, z) {
-  const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+  // (long pieces get segments along their length, so they can follow the ground: see fitGround)
+  const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d, w > 2 ? 12 : 1, 1, d > 2 ? 6 : 1), m);
   b.position.set(x, y, z);
   b.castShadow = b.receiveShadow = true;
   return b;
 }
 function cyl(r1, r2, l, m, seg = 12) {
-  const c = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, l, seg), m);
+  const c = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, l, seg, l > 2 ? 12 : 1), m);
   c.castShadow = c.receiveShadow = true;
   return c;
 }
@@ -639,7 +728,7 @@ function buildFence(type, h, W) {
     s.lineTo(0, h);
     s.lineTo(0.9, -0.3);
     s.lineTo(-0.9, -0.3);
-    const geo = new THREE.ExtrudeGeometry(s, { depth: W, bevelEnabled: false });
+    const geo = new THREE.ExtrudeGeometry(s, { depth: W, bevelEnabled: false, steps: 12 });
     geo.translate(0, 0, -hw);
     geo.rotateY(Math.PI / 2);
     const m = new THREE.Mesh(geo, wood);
@@ -657,6 +746,69 @@ function buildFence(type, h, W) {
     }
   }
   return g;
+}
+// Set a built fence onto the ground as a course builder does: every part keeps its height above the ground right
+// beneath it, so on a slope the posts stand plumb at their own ground level, the rails and logs run along the lie of
+// the land at the same height all the way across, and nothing is left with a gap under it (a log is bedded in, a wall
+// or hedge is footed into the slope). The jump is judged by the height above the ground, so it's the same fence
+// wherever along it the horse takes it.
+const _fv = new V3();
+function fitGround(g, cy) {
+  g.updateMatrixWorld(true);
+  g.traverse(o => {
+    if (o.isSprite) {
+      o.getWorldPosition(_fv);
+      o.position.y += H(_fv.x, _fv.z) - cy;
+      return;
+    }
+    if (!o.isMesh || !o.geometry) return;
+    const P = o.geometry.attributes.position;
+    for (let i = 0; i < P.count; i++) {
+      _fv.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld);
+      _fv.y += H(_fv.x, _fv.z) - cy;
+      o.worldToLocal(_fv);
+      P.setXYZ(i, _fv.x, _fv.y, _fv.z);
+    }
+    P.needsUpdate = true;
+    o.geometry.computeVertexNormals();
+    o.geometry.computeBoundingSphere();
+  });
+}
+// a bank or step: its top surface onto its own contour (topAt), its sides footed into the ground beneath them; the
+// flags beside it stand on their own patch of ground
+function fitBank(g, c, t) {
+  g.updateMatrixWorld(true);
+  g.traverse(o => {
+    if (o.isSprite) {
+      o.getWorldPosition(_fv);
+      o.position.y += H(_fv.x, _fv.z) - c.y;
+      return;
+    }
+    if (!o.isMesh || !o.geometry) return;
+    const P = o.geometry.attributes.position,
+      tf = o.userData.topAt,
+      rd = o.userData.ride,
+      off = o.userData.ltOff != null ? o.userData.ltOff : o.position.z,
+      cw = o.getWorldPosition(new V3());
+    for (let i = 0; i < P.count; i++) {
+      const top = P.getY(i) > 0;
+      _fv.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld);
+      if (rd) {
+        // (rides on the top: keeps its shape, sitting a little sunk into the turf wherever the top runs)
+        const lt = (_fv.x - c.x) * t.x + (_fv.z - c.z) * t.z;
+        _fv.y = rd(_fv.x, _fv.z, lt - off) + (_fv.y - cw.y) - 0.07;
+      } else if (!tf) _fv.y += H(_fv.x, _fv.z) - c.y;
+      else {
+        const lt = (_fv.x - c.x) * t.x + (_fv.z - c.z) * t.z;
+        _fv.y = top ? tf(_fv.x, _fv.z, lt - off) : Math.min(H(_fv.x, _fv.z), tf(_fv.x, _fv.z, lt - off)) - 0.4;
+      }
+      o.worldToLocal(_fv);
+      P.setXYZ(i, _fv.x, _fv.y, _fv.z);
+    }
+    P.needsUpdate = true;
+    o.geometry.computeVertexNormals();
+    o.geometry.computeBoundingSphere();
+  });
 }
 let START;
 function buildFences() {
@@ -741,12 +893,36 @@ function buildFences() {
             .addScaledVector(n, s2 * (W / 2 + 0.5));
           lo = Math.min(lo, H(q.x, q.z));
         }
-      const ht = top - lo + 0.4,
-        bx = new THREE.Mesh(new THREE.BoxGeometry(W + 1, ht, len), [stoneM, stoneM, bankTopM, stoneM, wood, wood]);
+      // built into the hillside as a real one is: its top follows the lie of the land, so the timber face is the same
+      // height all the way across (a bank: its height above the ground everywhere on it; a water step: level along its
+      // length, to the edge it drops off, but following the slope across it)
+      const topAt =
+          type === 'bank' ? (x, z) => H(x, z) + h : (x, z, lt) => top + H(x, z) - H(cx.x + t.x * lt, cx.z + t.z * lt),
+        ht = top - lo + 0.4,
+        faceM = revetM(W + 1, ht),
+        sideM = revetM(len, ht),
+        bx = new THREE.Mesh(new THREE.BoxGeometry(W + 1, ht, len, 12, 1, 18), [
+          sideM,
+          sideM,
+          bankTopM,
+          stoneM,
+          faceM,
+          faceM,
+        ]);
       bx.position.set(0, top - c.y - ht / 2, z0 + len / 2);
       bx.castShadow = bx.receiveShadow = true;
+      bx.userData.topAt = topAt;
       g.add(bx);
-      SOLIDS.push({ c: new V3(cx.x, 0, cx.z), t: t.clone(), n: n.clone(), hl: len / 2, hw: (W + 1) / 2, top });
+      // a big capping log along each lip, half bedded into the top
+      for (const ez of [z0, z0 + len]) {
+        const lg = cyl(0.17, 0.17, W + 1.1, barkM, 10);
+        lg.rotation.z = Math.PI / 2;
+        lg.position.set(0, top - c.y, ez);
+        lg.userData.ride = topAt;
+        lg.userData.ltOff = z0 + len / 2;
+        g.add(lg);
+      }
+      SOLIDS.push({ c: new V3(cx.x, 0, cx.z), t: t.clone(), n: n.clone(), hl: len / 2, hw: (W + 1) / 2, top, topAt });
       if (type === 'bank') need = h - 0.05;
       else {
         noRefuse = true;
@@ -758,6 +934,8 @@ function buildFences() {
     } else g = buildFence(type, h, W);
     if (type !== 'drop') flags(g, W, label);
     place(g, c, t);
+    if (type !== 'bank' && type !== 'step') fitGround(g, c.y);
+    else fitBank(g, c, t);
     const opts = [{ c: c.clone(), t, n, W, h, need, type, narrow: type === 'arrow', noRefuse, g }];
     const alt = ALTS.find(a => a.i === i);
     if (alt) {
@@ -767,6 +945,7 @@ function buildFences() {
         ag = buildFence(extra.alt.type, extra.alt.h, aW);
       flags(ag, aW, label);
       place(ag, ac, t);
+      fitGround(ag, ac.y);
       opts.push({
         c: ac,
         t,

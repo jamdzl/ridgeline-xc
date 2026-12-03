@@ -181,7 +181,9 @@ function contactShadows(rig, show) {
 function groundFn(x, z, yaw, y0) {
   const sy = Math.sin(yaw),
     cy = Math.cos(yaw);
-  return (lx, lz) => groundAt(x + sy * lz + cy * lx, z + cy * lz - sy * lx) - y0;
+  // (a hoof never steps up more than a step above where the horse stands: turning beside a bank, the front feet stay on
+  // the ground below its face instead of climbing onto the top and dragging the body half up after them)
+  return (lx, lz) => Math.min(0.35, groundAt(x + sy * lz + cy * lx, z + cy * lz - sy * lx) - y0);
 }
 function frame(now) {
   requestAnimationFrame(frame);
@@ -208,7 +210,7 @@ function frame(now) {
   const hf = H(st.x + fw.x * 1.1, st.z + fw.z * 1.1),
     hb = H(st.x - fw.x * 1.1, st.z - fw.z * 1.1);
   {
-    const want = -clamp(Math.atan2(st.speed * (st.omega || 0), 9.8) * 0.8, -0.3, 0.3);
+    const want = leanFor(st.speed, st.omega);
     st.roll = lerp(
       st.roll || 0,
       mode === 'run' || mode === 'done' || mode === 'replay' || mode === 'photo' ? want : 0,
@@ -263,9 +265,12 @@ function frame(now) {
         hoof(surf, v * (i < 2 ? 1 : 0.85) * (pivot > st.speed ? 0.6 : 1), i < 2);
         {
           const tired = 1 - st.stam / 100;
-          if (g.v > 6 && i === 0) breath(0.75 + g.gal * 0.75 + tired * 0.6, true);
-          else if (g.v > 6 && i === 2) breath(0.6 + g.gal * 0.6 + tired * 0.4, false);
-          else if (g.v <= 6 && i === 0 && st.stam < 70 && st.speed > 0.5) breath(0.25 + tired * 0.6, true);
+          // (a breath out every second stride, and in on the stride between)
+          if (g.v > 6 && i === 0) {
+            horse.brN = (horse.brN || 0) + 1;
+            if (horse.brN % 2) breath(0.75 + g.gal * 0.75 + tired * 0.6, true);
+            else breath(0.6 + g.gal * 0.6 + tired * 0.4, false);
+          } else if (g.v <= 6 && i === 0 && st.stam < 70 && st.speed > 0.5) breath(0.25 + tired * 0.6, true);
         }
         const hp = horse.legs[i].fet.getWorldPosition(_hv);
         if (!st.inWater && mode !== 'replay')
@@ -294,11 +299,7 @@ function frame(now) {
     ghost.root.visible = !!g;
     if (g) {
       ghost.root.position.set(g.x, g.y, g.z);
-      ghost.roll = lerp(
-        ghost.roll || 0,
-        -clamp(Math.atan2(g.speed * g.omega, 9.8) * 0.8, -0.3, 0.3),
-        1 - Math.exp(-adt * 6),
-      );
+      ghost.roll = lerp(ghost.roll || 0, leanFor(g.speed, g.omega), 1 - Math.exp(-adt * 6));
       ghost.root.rotation.set(0, g.yaw, ghost.roll, 'YXZ');
       if (!frozen)
         animHorse(ghost, adt, {
@@ -335,7 +336,7 @@ function frame(now) {
   const chase = riding && !(mode === 'photo' || (mode === 'replay' && RP.cam !== 1));
   if (!chase && riding) rpCamera(dt);
   else if (riding && camMode === 3) {
-    // between the ears: a rider's-eye view over the horse's head, moving with its neck
+    // between the ears: right over the horse's head, riding with every nod of its neck
     horse.ears[0].getWorldPosition(tmp);
     want.copy(tmp);
     horse.ears[1].getWorldPosition(tmp);
@@ -344,10 +345,45 @@ function frame(now) {
     tmp.copy(want).addScaledVector(fw, 14);
     tmp.y = want.y - 1.1;
     want.addScaledVector(fw, -0.38 * S);
-    want.y += 0.2 * S;
+    // (a little higher over the mane, and following the head's up-and-down a touch more gently than its other
+    // movement: so close above the crest, every sharp nod swung the viewing angle and the mane seemed to flap from
+    // lying flat to standing at 45° twice a stride)
+    want.y += 0.27 * S;
     if (camSnap) camBase.copy(want);
-    else camBase.lerp(want, 1 - Math.exp(-dt * 22));
+    else {
+      const ky = 1 - Math.exp(-dt * 10);
+      camBase.x = lerp(camBase.x, want.x, 1 - Math.exp(-dt * 22));
+      camBase.z = lerp(camBase.z, want.z, 1 - Math.exp(-dt * 22));
+      camBase.y = lerp(camBase.y, want.y, ky);
+    }
     look.lerp(tmp, camSnap ? 1 : 1 - Math.exp(-dt * 10));
+    camera.position.copy(camBase);
+    camera.fov = lerp(camera.fov, 70 + st.speed * 0.6, 1 - Math.exp(-dt * 3));
+    camera.updateProjectionMatrix();
+    camSnap = false;
+    CAMF.off = 0;
+  } else if (riding && camMode === 4) {
+    // the rider's view: from the saddle, over the horse's head, moving with its neck
+    horse.ears[0].getWorldPosition(tmp);
+    want.copy(tmp);
+    horse.ears[1].getWorldPosition(tmp);
+    want.add(tmp).multiplyScalar(0.5);
+    const S = horse.S || 1;
+    // (a little above and behind the ears, so the head and neck don't fill the view)
+    want.addScaledVector(fw, -0.5 * S);
+    want.y += 0.36 * S;
+    // a rider's head soaks up most of the horse's bounce: follow the ears closely across and along, but settle
+    // their up-and-down over about a quarter of a second, and aim from that steadied height (no nodding view)
+    if (camSnap) camBase.copy(want);
+    else {
+      const k = 1 - Math.exp(-dt * 12);
+      camBase.x += (want.x - camBase.x) * k;
+      camBase.z += (want.z - camBase.z) * k;
+      camBase.y += (want.y - camBase.y) * (1 - Math.exp(-dt * 4.5));
+    }
+    tmp.copy(camBase).addScaledVector(fw, 14);
+    tmp.y = camBase.y - 1.3;
+    look.lerp(tmp, camSnap ? 1 : 1 - Math.exp(-dt * 6));
     camera.position.copy(camBase);
     camera.fov = lerp(camera.fov, 70 + st.speed * 0.6, 1 - Math.exp(-dt * 3));
     camera.updateProjectionMatrix();
@@ -421,7 +457,7 @@ function frame(now) {
     camera.fov = o[6] || 30;
     camera.updateProjectionMatrix();
   }
-  if (chase && !window.__camOv && camMode === 3) {
+  if (chase && !window.__camOv && camMode >= 3) {
     camera.lookAt(look);
     camera.rotateZ(-(st.roll || 0) * 0.8);
   } else if (chase && !window.__camOv) {
@@ -465,7 +501,6 @@ function frame(now) {
     }
     $('#stam').style.width = st.stam + '%';
     $('#stam').style.background = st.blown ? '#ff7a7a' : '';
-    $('#conf').style.width = st.conf + '%';
     $('#spd').textContent = Math.round(st.speed * 3.6) + ' km/h' + (st.inWater ? ' · water' : '');
     // jump timing bar: shows where to take off for a clean jump at current speed
     {

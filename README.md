@@ -21,6 +21,7 @@ public/              the website (what players load)
     4e-horse-init    the player and ghost horses
     5-effects        particles, hoofprints, road apples, audio
     6-game           game state, controls, menus, minimap, riding physics
+    5s-samples       recorded sounds (built from tools/sounds; base64 MP3s)
     6b-approach      riding skill: horse confidence, approach line / pace / balance, fence-by-fence report
     7-online         leaderboards, ghosts, crews
     5a-atmos         time of day, weather, deer, hawk, start box, spectators
@@ -104,4 +105,15 @@ python3 tools/variants.py single   # dist/ridgeline-xc.html — the whole game i
 
 ## Credits
 
-three.js © three.js authors (MIT). Fonts: Alfa Slab One (JM Solé), Barlow & Barlow Condensed (Jeremy Tribby), SIL Open Font License 1.1.
+Recorded sounds come from freesound.org. Each one is listed with its source and the parts used in
+`tools/sounds/sources.json`, and built into the game by `tools/sounds/build.py`. The game's menu credits them too.
+
+- Snort: "Horse(snort)_3.wav" by o_ciz, https://freesound.org/s/475483/ (CC0 1.0)
+- Whinnies: "horse.mp3" by 3bagbrew, https://freesound.org/s/59569/ (CC0 1.0)
+- Crowd: "applause cheer medium crowd ext close outdoor festival performance.flac" by kyles,
+  https://freesound.org/s/629852/ (CC0 1.0)
+- Hawk: "210227 Red Tailed Hawk, eq isolated calls, roof 77mel 10am.wav" by TRP, https://freesound.org/s/616926/
+  (CC0 1.0)
+- Nicker: "ponies.wav.wav" by gipsi, https://freesound.org/s/398091/ (CC0 1.0)
+- Splashes: "splashing footsteps.mp3" by soundmary, https://freesound.org/s/194993/, licensed
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Cut into single splashes and pitched down.

@@ -40,7 +40,7 @@ await page.evaluate(() => {
         yaw = h.root.rotation.y;
       // turning: the body yaws and leans into the turn as it does in the game
       const om = opt.omega || 0,
-        roll = om ? -Math.max(-0.3, Math.min(0.3, Math.atan2(speed * om, 9.8) * 0.8)) : 0;
+        roll = leanFor(speed, om);
       h.root.rotation.set(0, yaw, roll, 'YXZ');
       for (let k = 0; k < steps; k++) {
         const y = h.root.rotation.y;
@@ -169,7 +169,8 @@ for (const breed of BREEDS) {
       };
     }
 
-    // the shoulder blade swings within a real horse's range (about 25° in all) at every pace and over a fence, and the
+    // the shoulder blade swings within a real horse's range at every pace and over a fence (X-ray video of a pony:
+    // 27.6° at the walk, 23.3° at the trot; more at a gallop and over fences), and the
     // hind stifle straightens when standing
     {
       let lo = 9,
@@ -202,7 +203,7 @@ for (const breed of BREEDS) {
     }
 
     // turning at walk and canter: every hoof still meets the ground (none sink in, none hover), the outside legs take
-    // longer strides than the inside ones, and the inside hind stays nearly upright under the leaning body
+    // longer strides than the inside ones, and the inside hind leans less than the body (tucked in under it)
     out.turns = {};
     for (const [name, v, om] of [
       ['walk', 1.8, 1.0],
@@ -256,6 +257,7 @@ for (const breed of BREEDS) {
         inStride: (stride(land[0]) + stride(land[2])) / 2,
         outStride: (stride(land[1]) + stride(land[3])) / 2,
         tilt: ((tilt / Math.max(1, tn)) * 180) / Math.PI,
+        lean: (Math.abs(leanFor(v, om)) * 180) / Math.PI,
       };
     }
 
@@ -325,13 +327,17 @@ for (const breed of BREEDS) {
     `${breed}: pose stays finite through gaits, a jump, a turn and a refusal`,
   );
   ok(
-    r.joints.scap > 10 && r.joints.scap < 30 && r.joints.stand < 3,
-    `${breed}: shoulder blade swings ${r.joints.scap.toFixed(0)}° (real: ~25°); stifle straight standing (${r.joints.stand.toFixed(1)}°)`,
+    r.joints.scap > 10 && r.joints.scap < 40 && r.joints.stand < 3,
+    `${breed}: shoulder blade swings ${r.joints.scap.toFixed(0)}° across all paces and a jump (measured: ~28° walk, ~23° trot, more at speed); stifle straight standing (${r.joints.stand.toFixed(1)}°)`,
   );
   for (const [name, t] of Object.entries(r.turns))
     ok(
-      t.lowest > -0.015 && t.highest < 0.012 && t.planted > 0.05 && t.outStride > t.inStride * 1.02 && t.tilt < 8,
-      `${breed}: ${name} turn — hooves meet the ground (${(t.lowest * 100).toFixed(1)} to ${(t.highest * 100).toFixed(1)} cm), outside strides longer (${t.outStride.toFixed(2)} vs ${t.inStride.toFixed(2)} m), inside hind upright (${t.tilt.toFixed(0)}°)`,
+      t.lowest > -0.015 &&
+        t.highest < 0.012 &&
+        t.planted > 0.05 &&
+        t.outStride > t.inStride * 1.02 &&
+        t.tilt < t.lean * 0.9,
+      `${breed}: ${name} turn — hooves meet the ground (${(t.lowest * 100).toFixed(1)} to ${(t.highest * 100).toFixed(1)} cm), outside strides longer (${t.outStride.toFixed(2)} vs ${t.inStride.toFixed(2)} m), inside hind tucked under (${t.tilt.toFixed(0)}° from vertical, body leans ${t.lean.toFixed(0)}°)`,
     );
   ok(r.tailOk, `${breed}: tail stays attached and in reach at every speed`);
 }

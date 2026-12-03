@@ -59,6 +59,8 @@ function resetRide() {
     conf: 70, // the horse's confidence, 0–100 (see 6b-approach)
     ub: 0,
     tk: null,
+    rearm: null,
+    decided: null,
     fx: [],
     lastF: null,
     wasWet: false,
@@ -143,8 +145,8 @@ addEventListener('keyup', e => {
 });
 function cycleCam() {
   if (mode === 'replay') return rpCycleCam();
-  camMode = (camMode + 1) % 4;
-  toast(['Chase camera', 'High camera', 'Close camera', 'Between the ears'][camMode], '#cfe3ff');
+  camMode = (camMode + 1) % 5;
+  toast(['Chase camera', 'High camera', 'Close camera', 'Between the ears', "Rider's view"][camMode], '#cfe3ff');
 }
 function toggleGhost() {
   showGhost = !showGhost;
@@ -286,6 +288,37 @@ function refuseAt(o) {
   if (D < 0 || v < 1) return 1.6 * (horse.S || 1);
   return clamp((v * (v0 - Math.sqrt(D))) / G + 0.08, 1.6 * (horse.S || 1), 3.2);
 }
+// A few strides out the horse makes up its mind: just far enough away to stop comfortably at this speed, it judges
+// whether it can make the jump — the pace it will have at take-off (it can still pick up some speed) for the height,
+// and whether the line and balance suit its confidence. If not, it refuses there and stops short of the fence. A
+// horse that has refused won't be judged again at that fence until it has been taken well away to re-present.
+const STOP_DECEL = 7;
+function decideAt(f, B) {
+  const S = horse.S || 1;
+  for (const o of f.opts) {
+    if (o.noRefuse || !(o.need > 0) || o.type === 'bank') continue;
+    const c = crossed(o, st.px, st.pz, st.x, st.z),
+      ahead = -c.b, // distance still to go to the fence
+      dDec = (st.speed * st.speed) / (2 * STOP_DECEL) + 1.6 * S + 0.4;
+    if (st.rearm === o) {
+      if (ahead > dDec + 8 || ahead < -2) st.rearm = null;
+      continue;
+    }
+    if (st.decided === o) {
+      if (ahead > dDec + 3 || ahead < -2) st.decided = null;
+      continue;
+    }
+    if (!(ahead > 0 && ahead <= dDec) || c.lat > o.W / 2 + 0.4 || st.speed < 0.5) continue;
+    const vT = Math.max(
+        st.speed,
+        Math.min(gearV(st.gear) * GOING.v, Math.sqrt(st.speed * st.speed + 2 * 2.8 * B.accel * Math.max(0, ahead - 2))),
+      ),
+      q = approachDoubt(o);
+    if (jumpH(vT) < o.need - 0.03) return fault('refusal', o, ahead, 'not enough pace');
+    if (q.d > q.tol) return fault(o.narrow && q.a > 25 ? 'runout' : 'refusal', o, ahead, q.why);
+    st.decided = o;
+  }
+}
 // fences are solid: other than the one you're riding at (which has its own jump / refusal rules), the horse can't walk
 // through any fence, from either side, unless it's in the air high enough to clear it. Checked at the horse's chest.
 const SOLID = /^(log|rails|coop|hedge|barrels|table|wall|brush|arrow|triple)$/;
@@ -304,7 +337,7 @@ function solidFences() {
       if (!SOLID.test(o.type)) continue;
       const c = crossed(o, ax, az, bx, bz);
       if (!(c.a < 0 !== c.b < 0) || c.lat > o.W / 2 + 0.25) continue;
-      if (i === st.next && c.a < 0) continue; // riding at the current fence the right way: its own rules apply
+      if (i === st.next && c.a < 0 && st.air) continue; // jumping the current fence: its own rules apply
       if (st.jy >= o.need - 0.05) continue;
       st.x = st.px;
       st.z = st.pz;
@@ -365,15 +398,10 @@ function resetRails() {
   }
   FALLEN.length = 0;
 }
-const FADE = document.createElement('div');
-FADE.style.cssText =
-  'position:fixed;inset:0;background:#000;opacity:0;transition:opacity .22s;pointer-events:none;z-index:50';
-document.body.appendChild(FADE);
 function startRide() {
   audio();
   resetRide();
   resetRails();
-  FADE.style.opacity = 0;
   SWEAT = 0;
   renderGears();
   lastHud = '';
@@ -741,35 +769,11 @@ function ride(dt, steerIn) {
       grade = (H(st.x + sx, st.z + sz) - H(st.x - sx, st.z - sz)) / 3;
     if (grade > 0) target *= 1 - clamp(grade * 2.5, 0, 0.35) * (1 - B.power);
   }
-  // refusing: the horse brakes hard over the last metre (no instant halt), plants and either skids or rears; then,
-  // while the screen dips, the rider circles back to re-present
+  // refusing: the horse brakes to a stop short of the fence (see fault), plants and either skids or rears
   if (st.rear > 0) {
     st.rear -= dt;
     target = 0;
     st.speed = Math.max(0, st.speed - (st.rdec || 40) * dt);
-    if (st.refO && st.rear < 0.75 && !st.refFade) {
-      st.refFade = true;
-      FADE.style.opacity = 1;
-      st.refFrom = [st.x, st.z];
-    }
-    // while the screen is dark the horse is walked back to re-present (moved over half a second, never teleported)
-    if (st.refO && st.rear < 0.52) {
-      const o = st.refO,
-        u = sstep(0.52, 0.12, st.rear),
-        F = st.refFrom || [st.x, st.z];
-      st.x = lerp(F[0], o.c.x - o.t.x * 6, u);
-      st.z = lerp(F[1], o.c.z - o.t.z * 6, u);
-      st.yaw = Math.atan2(o.t.x, o.t.z);
-      st.speed = 0;
-      camSnap = true;
-      if (st.rear < 0.12) {
-        st.refO = null;
-        setTimeout(() => {
-          FADE.style.opacity = 0;
-          st.refFade = false;
-        }, 60);
-      }
-    }
   }
   // nature calls: every so often the tail lifts and a few road apples drop behind
   if (!st.finished) {
@@ -839,6 +843,24 @@ function ride(dt, steerIn) {
           }
         }
     }
+  // spectator ropes: the horse is held back from them (it won't go through a rope, or jump it into a crowd)
+  for (const r of ROPES) {
+    const ex = r.bx - r.ax,
+      ez = r.bz - r.az,
+      t = clamp(((st.x - r.ax) * ex + (st.z - r.az) * ez) / (ex * ex + ez * ez), 0, 1),
+      dx = st.x - (r.ax + ex * t),
+      dz = st.z - (r.az + ez * t),
+      d = Math.hypot(dx, dz),
+      rr = 0.9;
+    if (d < rr && d > 1e-4) {
+      st.x += (dx / d) * (rr - d);
+      st.z += (dz / d) * (rr - d);
+      st.speed *= 0.9;
+    } else if (d <= 1e-4) {
+      st.x = st.px;
+      st.z = st.pz;
+    }
+  }
   const R = Math.hypot(st.x, st.z);
   if (R > 300) {
     st.x *= 300 / R;
@@ -894,6 +916,7 @@ function ride(dt, steerIn) {
   }
   // fences: any of a fence's options counts (the direct line or the long route)
   const f = FENCES[st.next];
+  if (f && st.rear <= 0 && !st.air) decideAt(f, B);
   if (f) {
     let done = false;
     for (const o of f.opts) {
@@ -902,6 +925,7 @@ function ride(dt, steerIn) {
       const dR = refuseAt(o);
       if (
         !o.noRefuse &&
+        st.rearm !== o && // (just refused here: not again until it's been taken away to re-present)
         inW &&
         c.a < -dR &&
         c.b >= -dR &&
@@ -919,13 +943,12 @@ function ride(dt, steerIn) {
         const req = o.need + (st.tk && st.tk.o === o ? st.tk.extra : 0),
           clean = o.type === 'bank' || o.need <= 0 || st.jy >= req,
           vd = fenceVerdict(o, clean, f.label);
-        st.lastF = { type: o.type, t: st.time };
+        st.lastF = { type: o.type, t: st.time, perfect: !!vd.perfect };
         if (o.need > 0) {
           // a perfect jump is straight, balanced, at the right pace and from a good take-off spot
           if (vd.perfect) {
             toast('Perfect!', '#9ef0a8');
             snd('go', 0.5);
-            if (Math.random() < 0.55) snd('applause');
           } else if (clean) {
             toast((o.alt ? 'Clear — long route' : 'Clear') + (vd.note ? ' · ' + vd.note : '!'), '#9ef0a8');
             snd('go', 0.5);
@@ -966,7 +989,7 @@ function ride(dt, steerIn) {
         break;
       }
     }
-    if (!done && bumped && f.type === 'bank' && st.rear <= 0) {
+    if (!done && bumped && f.type === 'bank' && st.rear <= 0 && st.rearm !== f.opts[0]) {
       fault('refusal', f.opts[0], 1.8, 'never asked to jump');
       done = true;
     }
@@ -1002,14 +1025,16 @@ function ride(dt, steerIn) {
 }
 function fault(kind, o, dist, why) {
   const ev = EV();
-  st.refFade = false; // each refusal walks back from where it happened (never from an earlier one)
-  st.refFrom = null;
   st.rear = 1.6;
   st.pen += 5;
   st.jf += 20;
-  st.gear = Math.min(st.gear, 2);
-  st.rdec = Math.max(8, (st.speed * st.speed) / (2 * Math.max(0.18, (dist || 1.8) - 1.45 * (horse.S || 1))));
-  st.refO = o; // stop within about a metre: abrupt from a gallop, gentler from a trot
+  // the horse brakes to a stop a horse-length short of the fence (a natural stop when it decided a few strides out;
+  // a slide when the rider leaves it to the last moment), and stands there at a halt: no reset, the rider turns away
+  // and circles to present again. Until it has been taken well away, this fence won't count another refusal.
+  st.gear = 0;
+  st.rdec = clamp((st.speed * st.speed) / (2 * Math.max(0.3, (dist || 1.8) - 1.6 * (horse.S || 1))), 2.5, 14);
+  st.rearm = o;
+  st.decided = null;
   toast(
     (kind === 'runout' ? 'Run-out' : 'Refusal') + (why ? ' — ' + why : '') + (ev ? ' · 20 faults' : ' · +5 s'),
     '#ff8a8a',
@@ -1017,7 +1042,8 @@ function fault(kind, o, dist, why) {
   refusalNoted(kind === 'runout' ? 'run-out' : 'refusal', FENCES[st.next] ? FENCES[st.next].label : '', why);
   snd('bad');
   snd('snort');
-  if (st.speed > 5) snd('skid', Math.min(1.2, st.speed / 9));
+  if (st.speed > 5 && st.rdec > 9) snd('skid', Math.min(1.2, st.speed / 9)); // only a late stop skids
+  renderGears();
   st.jy = 0;
   st.air = false;
   st.vy = 0;

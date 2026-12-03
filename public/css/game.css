@@ -63,7 +63,7 @@ kbd{font:700 13px 'Barlow Condensed',sans-serif;background:#e7ebe5;border-radius
 #gears{display:flex;gap:4px}
 #gears span{font:700 15px 'Barlow Condensed',sans-serif;padding:5px 9px;border-radius:7px;background:rgba(0,0,0,.35);opacity:.75;text-shadow:none}
 #gears span.on{background:var(--red);opacity:1}
-#stamWrap,#confWrap{margin-top:8px;width:min(300px,60vw);height:10px;border-radius:6px;background:rgba(0,0,0,.4);overflow:hidden}
+#stamWrap{margin-top:8px;width:min(300px,60vw);height:10px;border-radius:6px;background:rgba(0,0,0,.4);overflow:hidden}
 #stam{height:100%;width:100%;background:linear-gradient(90deg,#ffcf3f,#7bd389);border-radius:6px}
 #spd{font:600 15px 'Barlow Condensed',sans-serif;margin-top:4px}
 #toast{position:absolute;left:50%;top:30%;transform:translate(-50%,-50%);font:400 clamp(28px,5vw,44px)/1 'Alfa Slab One',serif;white-space:nowrap;opacity:0;transition:opacity .25s}
@@ -146,7 +146,7 @@ kbd{font:700 13px 'Barlow Condensed',sans-serif;background:#e7ebe5;border-radius
 
 /* breath and confidence meters */
 .meter{display:flex;align-items:center;gap:8px}.meter span{width:78px;text-align:right;font:600 13px 'Barlow Condensed',sans-serif;opacity:.85;margin-top:8px}
-#confWrap{height:6px}#conf{height:100%;width:70%;background:linear-gradient(90deg,#ff8a8a,#8fc8ff);border-radius:6px;transition:width .4s}
+
 #jbar span.warn{color:#ffcf3f}
 /* fence-by-fence report on the results */
 #fxRep{margin:14px 0 4px;text-align:left}#fxList{list-style:none;margin:6px 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 10px;font-size:14px}
@@ -154,3 +154,4 @@ kbd{font:700 13px 'Barlow Condensed',sans-serif;background:#e7ebe5;border-radius
 #fxList small{opacity:.7;flex-basis:100%;padding-left:42px;margin-top:-2px}
 .fx-perfect i{color:#2f9b4f}.fx-clear i{color:#2f6b45}.fx-knock i{color:#c98a00}.fx-refusal i,.fx-run-out i{color:#d7263d}
 #fxTip{margin:8px 0 2px;font-size:14px}
+.credits{font-size:11px;opacity:.65;margin-top:8px}.credits a{color:inherit}

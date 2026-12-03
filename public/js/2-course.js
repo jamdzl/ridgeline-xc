@@ -300,11 +300,18 @@ function H0(x, z) {
   return h;
 }
 const inPond = (x, z) => Math.hypot(x - pondC.x, z - pondC.z) < POND_R * 1.25 && H(x, z) < WATER_Y - 0.05;
+// the water complex is dug into the land as a real one is: on a slope, cut into the uphill side and built up on the
+// downhill side to a level shoreline just above the water all round, the basin inside (~0.55 m deep at the middle),
+// and the ground blending back to the natural lie of the land over the next ~7 m. (Dug relative to the middle alone,
+// on a hillside the downhill shore fell away below the water, which hung in the air there.)
 function H(x, z) {
-  let h = H0(x, z);
-  const d = Math.hypot(x - pondC.x, z - pondC.z);
-  if (d < POND_R * 1.6) h = lerp(h, PY - 0.9, 1 - sstep(POND_R * 0.55, POND_R * 1.5, d));
-  return h;
+  const h = H0(x, z),
+    d = Math.hypot(x - pondC.x, z - pondC.z),
+    RE = POND_R * 1.2;
+  if (d >= RE + 7) return h;
+  const shore = WATER_Y + 0.15;
+  if (d < RE) return shore - 0.7 * (1 - sstep(POND_R * 0.5, RE, d));
+  return lerp(shore, h, sstep(RE, RE + 7, d));
 }
 function setCourse(C) {
   COURSE = C;

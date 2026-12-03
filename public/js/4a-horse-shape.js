@@ -402,7 +402,7 @@ function defineAnatomy(B) {
         head: [0, 2.1, 1.0],
         ear0: [0.06, 2.13, 1.03],
         ear1: [-0.06, 2.13, 1.03],
-        tail: [0, 1.55, -0.85],
+        tail: [0, 1.5, -0.86], // the dock's root, on its own axis (so lifting the tail turns the dock in place)
       }
     : {
         body: [0, 1.2, 0],
@@ -602,7 +602,11 @@ function skinW(x, y, z, tag) {
         az = lerp(J[1][2], J[0][2], t);
       wb = Math.max(
         wb,
-        sstep(L < 2 ? 0.13 : 0.09, L < 2 ? 0.22 : 0.17, Math.abs(z - az)) * sstep(J[0][1] - 0.45, J[0][1] - 0.22, y),
+        sstep(L < 2 ? 0.13 : 0.09, L < 2 ? 0.22 : 0.17, Math.abs(z - az)) *
+          sstep(J[0][1] - 0.45, J[0][1] - 0.22, y) *
+          // (a hind leg's only at the front, at the stifle fold: behind, the hamstring is part of the leg and swings with
+          // it, as the buttock above does; held back, it opened a pocket at the back of the thigh as the leg reached)
+          (L >= 2 ? sstep(-0.02, 0.04, z - az) : 1),
       );
     }
     wb *= wh;
@@ -629,7 +633,16 @@ function skinW(x, y, z, tag) {
           return Math.hypot(y - a[1] - vy * t, z - a[2] - vz * t);
         },
         side = sstep(0.09, 0.16, Math.abs(x)),
-        wH = (1 - sstep(0.07, 0.16, seg(J[4], J[3]))) * 0.9 * side,
+        // (and the breast in front of the arm, towards the middle of the chest, goes partly with it too, so as the arm
+        // reaches forward the chest comes with it instead of the leg sliding out from under a ledge of chest)
+        sideB =
+          sstep(0.0, 0.12, Math.abs(x)) *
+          sstep(J[3][1] - 0.2, J[3][1] - 0.02, y) *
+          sstep(J[4][1] + 0.12, J[4][1] - 0.02, y),
+        wH = Math.max(
+          (1 - sstep(0.07, 0.16, seg(J[4], J[3]))) * 0.9 * side,
+          (1 - sstep(0.1, 0.3, seg(J[4], J[3]))) * 0.75 * sideB * (z > J[3][2] - 0.05 ? 1 : 0),
+        ),
         wS = (1 - sstep(0.06, 0.15, seg(J[6], J[4]))) * sstep(J[6][1] + 0.02, J[5][1] - 0.04, y) * 0.8 * side;
       if (wH > 0) {
         add(23 + i, wH * rest);
