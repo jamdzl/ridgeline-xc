@@ -245,51 +245,75 @@ function buildTerrain() {
     tint(oaks);
     const oakTint = tint(oaks);
     const bark = new THREE.MeshStandardMaterial({ color: '#5b4331', roughness: 1, flatShading: true });
-    // leaves sway a little in the breeze, more towards the top of the crown
-    const sway = mat => {
+    // leaves sway a little in the breeze, more towards the top of the crown; and the near and far versions of a tree
+    // dissolve into each other across a 25 m band, pixel by pixel in a fine pattern (each pixel drawn by exactly one
+    // of them), so a tree never visibly swaps shape as you ride
+    const sway = (mat, lod) => {
       mat.onBeforeCompile = sh => {
         sh.uniforms.uT = U_TIME;
-        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', '#include <common>\nuniform float uT;varying float vLod;')
+          .replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
           {vec4 tw=instanceMatrix*vec4(0.,0.,0.,1.);float sw=max(0.,position.y-2.6);
           transformed.x+=sin(uT*.8+tw.x*.07+tw.z*.05)*sw*.02;transformed.z+=cos(uT*.65+tw.z*.06+tw.x*.03)*sw*.014;}`,
-        );
+          )
+          .replace(
+            '#include <project_vertex>',
+            `{vec4 t0=modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.);
+          vLod=smoothstep(${(TREE_NEAR - 25).toFixed(1)},${TREE_NEAR.toFixed(1)},distance(cameraPosition.xz,t0.xz));}
+          #include <project_vertex>`,
+          );
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying float vLod;')
+          .replace(
+            '#include <clipping_planes_fragment>',
+            `#include <clipping_planes_fragment>
+          {float dn=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));if(${lod > 0 ? 'dn<vLod' : 'dn>=vLod'})discard;}`,
+          );
       };
-      mat.customProgramCacheKey = () => 'tree-sway';
+      mat.customProgramCacheKey = () => 'tree-sway' + lod;
       return mat;
     };
-    const leafM = () =>
-      sway(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, flatShading: true, vertexColors: true }));
-    const pineM = leafM(),
-      oakM = leafM();
-    snowify(pineM, 0.8);
-    snowify(oakM, 0.7);
-    // up close (within ~110 m of the camera) each tree is drawn in full: an oak's crown a cluster of rounded masses
-    // over a tapering trunk that forks into it, a pine's in five tiers drooping to the ground; further off, the
-    // simple shapes they always were (see treeTick)
-    const oakCrown = treeGeo(
-        [
-          [0, 4.7, 0, 2.0],
-          [1.55, 4.25, 0.35, 1.45],
-          [-1.3, 4.4, 0.9, 1.5],
-          [-0.6, 4.3, -1.5, 1.4],
-          [0.9, 4.6, -1.2, 1.35],
-          [0.2, 5.95, 0.15, 1.5],
-          [-1.0, 5.4, -0.2, 1.1],
-        ].map(([x, y, z, r], i) => {
-          const g = new THREE.IcosahedronGeometry(r, 1);
-          g.scale(1, 0.86, 1).translate(x, y, z);
-          return [g, y2 => 0.66 + 0.4 * sstep(3, 6.8, y2) + (i % 3) * 0.03];
-        }),
-      ),
+    const leafM = (lod, sn) =>
+      snowify(
+        sway(
+          new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, flatShading: true, vertexColors: true }),
+          lod,
+        ),
+        sn,
+      );
+    const pineM = leafM(1, 0.8),
+      oakM = leafM(1, 0.7),
+      pineFarM = leafM(-1, 0.8),
+      oakFarM = leafM(-1, 0.7);
+    // up close each tree is drawn in full: an oak's crown a cluster of rounded masses over a tapering trunk that forks
+    // into it, a pine's in five tiers drooping to the ground; further off, the same crowns with fewer facets (an
+    // oak's masses a fifth as many, a pine's tiers six-sided), so the outline never changes (see treeTick)
+    const oakCrownG = det =>
+        treeGeo(
+          [
+            [0, 4.7, 0, 2.0],
+            [1.55, 4.25, 0.35, 1.45],
+            [-1.3, 4.4, 0.9, 1.5],
+            [-0.6, 4.3, -1.5, 1.4],
+            [0.9, 4.6, -1.2, 1.35],
+            [0.2, 5.95, 0.15, 1.5],
+            [-1.0, 5.4, -0.2, 1.1],
+          ].map(([x, y, z, r], i) => {
+            const g = new THREE.IcosahedronGeometry(r, det);
+            g.scale(1, 0.86, 1).translate(x, y, z);
+            return [g, y2 => 0.66 + 0.4 * sstep(3, 6.8, y2) + (i % 3) * 0.03];
+          }),
+        ),
       oakWood = treeGeo([
         [new THREE.CylinderGeometry(0.2, 0.42, 3.6, 7).translate(0, 1.8, 0), null],
         ...[
-          [0.9, 0.6, 0.55],
-          [2.9, 0.65, 0.5],
-          [4.9, 0.6, 0.55],
-        ].map(([a, tilt, w]) => [
+          [0.9, 0.6],
+          [2.9, 0.65],
+          [4.9, 0.6],
+        ].map(([a, tilt]) => [
           new THREE.CylinderGeometry(0.06, 0.13, 1.9, 5)
             .translate(0, 0.95, 0)
             .rotateZ(-tilt)
@@ -298,28 +322,21 @@ function buildTerrain() {
           null,
         ]),
       ]),
-      pineCrown = treeGeo(
-        [
-          [2.5, 2.6, 2.0],
-          [2.1, 2.4, 3.4],
-          [1.7, 2.2, 4.75],
-          [1.25, 2.0, 6.05],
-          [0.8, 1.9, 7.3],
-        ].map(([r, h, y0]) => {
-          const g = new THREE.ConeGeometry(r, h, 9, 1).translate(0, y0 + h / 2, 0);
-          // (each tier darker underneath, where its own branches shade it)
-          return [g, y2 => 0.62 + 0.42 * sstep(y0, y0 + h * 0.7, y2)];
-        }),
-      ),
+      pineCrownG = seg =>
+        treeGeo(
+          [
+            [2.5, 2.6, 2.0],
+            [2.1, 2.4, 3.4],
+            [1.7, 2.2, 4.75],
+            [1.25, 2.0, 6.05],
+            [0.8, 1.9, 7.3],
+          ].map(([r, h, y0]) => {
+            const g = new THREE.ConeGeometry(r, h, seg, 1).translate(0, y0 + h / 2, 0);
+            // (each tier darker underneath, where its own branches shade it)
+            return [g, y2 => 0.62 + 0.42 * sstep(y0, y0 + h * 0.7, y2)];
+          }),
+        ),
       pineWood = new THREE.CylinderGeometry(0.14, 0.3, 3.2, 6).translate(0, 1.6, 0);
-    const oakFar = treeGeo([
-        [new THREE.IcosahedronGeometry(2.6, 1).translate(0, 4.6, 0), y2 => 0.7 + 0.32 * sstep(2.5, 7, y2)],
-      ]),
-      oakFarWood = new THREE.CylinderGeometry(0.25, 0.4, 3.2, 6).translate(0, 1.6, 0),
-      pineFar = treeGeo([
-        [new THREE.ConeGeometry(2.3, 5, 7).translate(0, 4.4, 0), () => 0.85],
-        [new THREE.ConeGeometry(1.7, 4, 7).translate(0, 7, 0), () => 0.95],
-      ]);
     const mats = (list, sc) =>
       list.map(t => {
         const o = new THREE.Object3D();
@@ -333,14 +350,14 @@ function buildTerrain() {
       treeLod(
         mats(pines, (o, t) => (o.scale.setScalar(t.s), (o.rotation.y = t.rot))),
         pineTint,
-        [pineCrown, pineM, pineWood, bark],
-        [pineFar, pineM, pineWood, bark],
+        [pineCrownG(9), pineM, pineWood, bark],
+        [pineCrownG(6), pineFarM],
       ),
       treeLod(
         mats(oaks, (o, t) => (o.scale.set(t.s * 1.2, t.s, t.s * 1.1), (o.rotation.y = t.rot))),
         oakTint,
-        [oakCrown, oakM, oakWood, bark],
-        [oakFar, oakM, oakFarWood, bark],
+        [oakCrownG(1), oakM, oakWood, bark],
+        [oakCrownG(0), oakFarM],
       ),
     );
     TREE_LOD.forEach(l => l.meshes.forEach(m => world.add(m)));
@@ -969,12 +986,15 @@ function treeLod(M, tints, near, far) {
       return m;
     },
     nc = mk(near[0], near[1], true),
-    nw = mk(near[2], near[3]),
     fc = mk(far[0], far[1], true),
-    fw = mk(far[2], far[3]);
-  return { M, tints, nc, nw, fc, fw, meshes: [nc, nw, fc, fw] };
+    // (trunks are cheap: every tree keeps its own at any distance)
+    w = mk(near[2], near[3]);
+  M.forEach((m, i) => w.setMatrixAt(i, m));
+  w.count = n;
+  w.computeBoundingSphere();
+  return { M, tints, nc, fc, meshes: [nc, fc, w] };
 }
-const TREE_NEAR = 110;
+const TREE_NEAR = 120;
 function treeTick(cam) {
   const p = cam.position,
     L = TREE_LOD;
@@ -983,26 +1003,26 @@ function treeTick(cam) {
   for (const l of L) {
     let a = 0,
       b = 0;
+    // (a tree in the dissolve band, with a margin for the camera moving before the next sort, goes in both)
     for (let i = 0; i < l.M.length; i++) {
       const e = l.M[i].elements,
-        near = Math.hypot(e[12] - p.x, e[14] - p.z) < TREE_NEAR;
-      if (near) {
+        d = Math.hypot(e[12] - p.x, e[14] - p.z);
+      if (d < TREE_NEAR + 6) {
         l.nc.setMatrixAt(a, l.M[i]);
-        l.nw.setMatrixAt(a, l.M[i]);
         l.nc.setColorAt(a, l.tints[i]);
         a++;
-      } else {
+      }
+      if (d > TREE_NEAR - 31) {
         l.fc.setMatrixAt(b, l.M[i]);
-        l.fw.setMatrixAt(b, l.M[i]);
         l.fc.setColorAt(b, l.tints[i]);
         b++;
       }
     }
-    l.nc.count = l.nw.count = a;
-    l.fc.count = l.fw.count = b;
-    for (const m of l.meshes) {
+    l.nc.count = a;
+    l.fc.count = b;
+    for (const m of [l.nc, l.fc]) {
       m.instanceMatrix.needsUpdate = true;
-      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      m.instanceColor.needsUpdate = true;
       m.computeBoundingSphere();
     }
   }
