@@ -602,7 +602,11 @@ function skinW(x, y, z, tag) {
         az = lerp(J[1][2], J[0][2], t);
       wb = Math.max(
         wb,
-        sstep(L < 2 ? 0.13 : 0.09, L < 2 ? 0.22 : 0.17, Math.abs(z - az)) * sstep(J[0][1] - 0.45, J[0][1] - 0.22, y),
+        sstep(L < 2 ? 0.13 : 0.09, L < 2 ? 0.22 : 0.17, Math.abs(z - az)) *
+          sstep(J[0][1] - 0.45, J[0][1] - 0.22, y) *
+          // (a hind leg's only at the front, at the stifle fold: behind, the hamstring is part of the leg and swings with
+          // it, as the buttock above does; held back, it opened a pocket at the back of the thigh as the leg reached)
+          (L >= 2 ? sstep(-0.02, 0.04, z - az) : 1),
       );
     }
     wb *= wh;
