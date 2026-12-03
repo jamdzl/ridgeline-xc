@@ -559,27 +559,27 @@ function breath(I, exhale) {
     lo = typeof SH !== 'undefined' ? Math.pow(SH.S ** 3 * (SH.bulk || 1), -0.3) : 1;
   if (typeof camMode !== 'undefined' && camMode >= 3) I *= 1.9; // right there, between the ears
   if (exhale) {
-    noiseHit(t, 'bandpass', 170 * lo, 0.9, 0.34 * I, 0.5, 0, 0.15, 0.06);
-    noiseHit(t + 0.01, 'bandpass', 450 * lo, 1.3, 0.08 * I, 0.4, 0, 0.1, 0.06);
+    noiseHit(t, 'bandpass', 145 * lo, 0.9, 0.34 * I, 0.7, 0, 0.15, 0.085);
+    noiseHit(t + 0.01, 'bandpass', 380 * lo, 1.3, 0.08 * I, 0.56, 0, 0.1, 0.085);
     // the flutter: a soft low buzz under the rush of air
     {
       const o = AC.createOscillator(),
         f = AC.createBiquadFilter(),
         g = AC.createGain();
       o.type = 'sawtooth';
-      o.frequency.setValueAtTime(40 * lo, t);
-      o.frequency.linearRampToValueAtTime(30 * lo, t + 0.45);
+      o.frequency.setValueAtTime(34 * lo, t);
+      o.frequency.linearRampToValueAtTime(26 * lo, t + 0.63);
       f.type = 'lowpass';
-      f.frequency.value = 220 * lo;
+      f.frequency.value = 190 * lo;
       o.connect(f);
       f.connect(g);
       out(g, 0.08);
-      env(g, t + 0.02, 0.07, 0.05 * I, 0.4);
+      env(g, t + 0.02, 0.1, 0.05 * I, 0.56);
       o.start(t);
-      o.stop(t + 0.55);
+      o.stop(t + 0.8);
     }
-    if (I > 0.9) tone(t, 'sine', 66 * lo, 40 * lo, 0.14 * (I - 0.6), 0.22, 0, 0.1, 0.02); // chest grunt at full gallop
-  } else noiseHit(t, 'bandpass', 560 * lo, 1.1, 0.05 * I, 0.3, 0, 0.1, 0.09);
+    if (I > 0.9) tone(t, 'sine', 56 * lo, 34 * lo, 0.14 * (I - 0.6), 0.31, 0, 0.1, 0.03); // chest grunt at full gallop
+  } else noiseHit(t, 'bandpass', 475 * lo, 1.1, 0.05 * I, 0.42, 0, 0.1, 0.13);
 }
 // recorded sounds (see 5s-samples and tools/sounds): decoded once when audio starts, then played with a little
 // variation each time (pitch, level), lower for a bigger horse, so a repeated clip never sounds identical
