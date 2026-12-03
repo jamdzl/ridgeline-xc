@@ -562,6 +562,7 @@ function frame(now) {
   }
   if (mode !== 'count') $('#count').textContent = '';
   grassTick(camera);
+  treeTick(camera);
   renderer.render(scene, camera);
 }
 // build stamp: written by CI when a tested build is promoted (version.json), or embedded in the single-file copies
