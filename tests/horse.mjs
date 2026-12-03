@@ -341,6 +341,51 @@ for (const breed of BREEDS) {
     );
   ok(r.tailOk, `${breed}: tail stays attached and in reach at every speed`);
 }
+// long frames: a slow device (or one slow frame) gives the animation big time steps; every spring must stay stable,
+// or the horse flies apart (the head went to ~10^21 m at 50 ms frames once)
+{
+  const r = await page.evaluate(() => {
+    const h = horse,
+      a = new THREE.Vector3(),
+      res = {};
+    for (const dt of [0.016, 0.05, 0.1]) {
+      let T = 40,
+        lo = 1e9,
+        hi = -1e9;
+      h.root.position.set(0, 0, 0);
+      for (let k = 0; k < Math.round(6 / dt); k++) {
+        T += dt;
+        const v = Math.min(14, k * dt * 2.5);
+        h.root.position.z += v * dt;
+        h.root.updateMatrixWorld(true);
+        animHorse(h, dt, {
+          speed: v,
+          air: false,
+          vy: 0,
+          v0: 0,
+          time: T,
+          rear: 0,
+          stumble: 0,
+          steer: 0,
+          omega: 0,
+          idle: false,
+          gnd: () => 0,
+        });
+        h.root.updateMatrixWorld(true);
+        h.ears[0].getWorldPosition(a);
+        lo = Math.min(lo, a.y);
+        hi = Math.max(hi, a.y);
+      }
+      res[dt] = [lo, hi];
+    }
+    return res;
+  });
+  for (const [dt, [lo, hi]] of Object.entries(r))
+    ok(
+      Number.isFinite(lo) && lo > 0.3 && hi < 2.6,
+      `stable at ${Math.round(dt * 1000)} ms frames: the head stays between ${lo.toFixed(2)} and ${hi.toFixed(2)} m from standstill to a gallop`,
+    );
+}
 ok(errors.length === 0, 'no page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
 
 await browser.close();

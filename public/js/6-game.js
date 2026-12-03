@@ -134,6 +134,7 @@ addEventListener('keydown', e => {
   if (k === 'c') cycleCam();
   if (k === 'g') toggleGhost();
   if (k === 'm') toggleSnd();
+  if (k === 'h' && (mode === 'run' || mode === 'count' || mode === 'pause')) toggleHairDbg();
   if (k === 'r' && (mode === 'run' || mode === 'count' || mode === 'pause' || mode === 'done')) startRide();
   if (k === 'escape' || k === 'p') {
     if (mode === 'run' || mode === 'count') pause();
