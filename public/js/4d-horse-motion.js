@@ -589,7 +589,16 @@ function animHorse(rig, dt, s, onStep) {
   const g = gp(s.speed, rig.B && rig.B.gt === 'iceland' ? GT_ICE : GT),
     Bs = (rig.B && rig.B.st) || {},
     KN = Bs.knee || 1;
-  rig.phase += g.f * (Bs.stride || 1) * dt;
+  const fr = g.f * (Bs.stride || 1);
+  rig.phase += fr * dt;
+  // each leg keeps its own place in the stride (rig.lp), always running forwards and drawn towards where the gait
+  // puts it over a stride or so. (Read straight off the blended gait, a change of gait could run a leg's stride
+  // backwards: slowing from trot to walk the near hind moonwalked, dragging its hoof and stamping a trail of prints.)
+  if (!rig.lp) rig.lp = g.off.map(o => frac(rig.phase + o));
+  for (let i = 0; i < 4; i++) {
+    const d = frac(rig.phase + g.off[i] - rig.lp[i] + 0.5) - 0.5;
+    rig.lp[i] = frac(rig.lp[i] + fr * dt * (1 + clamp(d * 3, -0.6, 0.9)));
+  }
   const T = s.time;
   const air = (rig.airB = lerp(rig.airB || 0, s.air ? 1 : 0, 1 - Math.exp(-dt * 14))),
     k = clamp(s.vy / (s.v0 || 7), -1, 1),
@@ -611,6 +620,7 @@ function animHorse(rig, dt, s, onStep) {
     rig.landT = 0;
     rig.landK = clamp((s.v0 || 5) / 6, 0.6, 1.2);
     rig.phase = frac(0.04 - g.off[0]);
+    rig.lp = g.off.map(o => frac(rig.phase + o)); // (landing: every leg starts afresh)
   }
   rig.wasAir = !!s.air;
   rig.landT = rig.landT == null ? 9 : rig.landT + dt;
@@ -631,7 +641,7 @@ function animHorse(rig, dt, s, onStep) {
       Hn = 0,
       side = 0;
     rig.legs.forEach((L, i) => {
-      const p = frac(rig.phase + g.off[i]),
+      const p = rig.lp[i],
         d0 = du0(L),
         w = p < d0 ? Math.sin((Math.PI * p) / d0) * (L.front ? 0.58 : 0.42) : 0;
       if (L.front) F += w;
@@ -722,7 +732,7 @@ function animHorse(rig, dt, s, onStep) {
   // the back: rounds as the hind legs come under and push (gathered), lengthens as they trail behind (extended);
   // over a fence it rounds over the top
   {
-    const p2 = frac(rig.phase + g.off[2]),
+    const p2 = rig.lp[2],
       A = 0.006 * mv + 0.07 * cg + 0.02 * g.gal,
       fg = -A * Math.cos(TAU * (p2 - 0.3 * g.duty)),
       fa = -0.06 * (1 - Math.abs(k));
@@ -767,7 +777,7 @@ function animHorse(rig, dt, s, onStep) {
     ta = clamp(Math.abs(om) / 1.1, 0, 1) * (1 - 0.6 * cg) * sstep(0.2, 1, s.speed);
   rig.lat = rig.lat || [0, 0, 0, 0];
   rig.legs.forEach((L, i) => {
-    const p = frac(rig.phase + g.off[i]),
+    const p = rig.lp[i],
       du = L.front ? duF : duH,
       Ls = fs > 0 ? (s.speed * du) / fs : 0,
       st = p < du,
@@ -1097,7 +1107,7 @@ function animHorse(rig, dt, s, onStep) {
         const tz =
           Math.sin(T * (s.idle ? 2 : 3.4) - i * 0.45) *
             (s.idle ? 0.035 + 0.06 * Math.max(0, Math.sin(T * 0.4)) : 0.012) +
-          sw * Math.sin(TAU * frac(rig.phase + g.off[2]) - i * 0.35);
+          sw * Math.sin(TAU * rig.lp[2] - i * 0.35);
         const fx = -ay * 0.012 * (0.4 + f),
           fz = (-om * s.speed * 0.13 - yawAcc * 0.06) * (0.3 + f);
         P.vx += (k * (tx - P.x) - c * P.vx + fx) * h;
