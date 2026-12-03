@@ -345,9 +345,17 @@ function frame(now) {
     tmp.copy(want).addScaledVector(fw, 14);
     tmp.y = want.y - 1.1;
     want.addScaledVector(fw, -0.38 * S);
-    want.y += 0.2 * S;
+    // (a little higher over the mane, and following the head's up-and-down a touch more gently than its other
+    // movement: so close above the crest, every sharp nod swung the viewing angle and the mane seemed to flap from
+    // lying flat to standing at 45° twice a stride)
+    want.y += 0.27 * S;
     if (camSnap) camBase.copy(want);
-    else camBase.lerp(want, 1 - Math.exp(-dt * 22));
+    else {
+      const ky = 1 - Math.exp(-dt * 10);
+      camBase.x = lerp(camBase.x, want.x, 1 - Math.exp(-dt * 22));
+      camBase.z = lerp(camBase.z, want.z, 1 - Math.exp(-dt * 22));
+      camBase.y = lerp(camBase.y, want.y, ky);
+    }
     look.lerp(tmp, camSnap ? 1 : 1 - Math.exp(-dt * 10));
     camera.position.copy(camBase);
     camera.fov = lerp(camera.fov, 70 + st.speed * 0.6, 1 - Math.exp(-dt * 3));

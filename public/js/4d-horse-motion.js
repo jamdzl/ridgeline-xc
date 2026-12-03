@@ -82,7 +82,7 @@ function maneLife(rig, dt, s, T) {
         wx = clamp((vx - V0[0]) * idt, -25, 25),
         wy = clamp((vy - V0[1]) * idt, -25, 25),
         wz = clamp((vz - V0[2]) * idt, -25, 25),
-        e = 1 - Math.exp(-dt * 9);
+        e = 1 - Math.exp(-dt * 3.5);
       ac[0] += (wx * Math.cos(ry) - wz * Math.sin(ry) - ac[0]) * e;
       ac[1] += (wy - ac[1]) * e;
       ac[2] += (wx * Math.sin(ry) + wz * Math.cos(ry) - ac[2]) * e;
@@ -140,8 +140,10 @@ function maneLife(rig, dt, s, T) {
       tb = air * 0.8 + wg * 0.06 + cw * 0.08 + 0.05 * (air + wg * 0.3) * Math.sin(T * (1.7 + r) + r * 20 + f * 2),
       // inertia: the neck accelerating one way flings the hair the other (relative to the neck), in proportion to
       // how heavy it feels (lighter in the air)
-      fl = (-ac[1] * 0.016 * gk - st.sx * ac[0] * 0.014) * (0.6 + 0.4 * r),
-      fb = ac[2] * 0.015 + 0.005 * ac[1] * (r - 0.5);
+      // (gently: riding over bumpy ground the neck jolts hard and often, and hair that answered every jolt rocked
+      // through ~40° with each stride; it should answer the larger, slower movements)
+      fl = (-ac[1] * 0.007 * gk - st.sx * ac[0] * 0.008) * (0.6 + 0.4 * r),
+      fb = ac[2] * 0.006;
     for (let i = 0; i < steps; i++) {
       st.vl += (k * (tl - st.l) - c * st.vl + k * fl) * h;
       st.l += st.vl * h;

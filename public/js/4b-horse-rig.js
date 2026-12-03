@@ -234,6 +234,8 @@ function buildHorse(ghost) {
         side: THREE.DoubleSide,
         map: HAIRTEX,
         alphaTest: 0.5,
+        // (the strands' cut-out edges anti-aliased: hard on/off at each pixel, moving hair shimmered)
+        alphaToCoverage: true,
       }); // hair: a soft sheen, not gloss
   // the mane's locks bend rather than swing: rooted on the crest, each curves up more and more towards its tip (the
   // bend for each lock is set just before it's drawn, from maneLife)
@@ -243,14 +245,28 @@ function buildHorse(ghost) {
     maneM.onBeforeCompile = sh => {
       sh.uniforms.uBend = { value: new THREE.Vector2() };
       maneM.userData.sh = sh;
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 uBend;').replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
+      // (the lighting bends with the lock too: lit as if still straight, a lock curving up to the sky or back down to
+      // the neck kept the wrong brightness, and as the mane moved, locks flashed light and dark)
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform vec2 uBend;')
+        .replace(
+          '#include <beginnormal_vertex>',
+          `#include <beginnormal_vertex>
+          {
+            float nw = pow(clamp(-position.y, 0.0, 1.0), 1.5);
+            float na = uBend.x * nw, nf = uBend.y * nw;
+            objectNormal.yz = vec2(objectNormal.y * cos(na) - objectNormal.z * sin(na), objectNormal.y * sin(na) + objectNormal.z * cos(na));
+            objectNormal.xy = vec2(objectNormal.x * cos(nf) - objectNormal.y * sin(nf), objectNormal.x * sin(nf) + objectNormal.y * cos(nf));
+          }`,
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
           float bw = pow(clamp(-position.y, 0.0, 1.0), 1.5);
           float ba = uBend.x * bw, fa = uBend.y * bw;
           transformed.yz = vec2(transformed.y * cos(ba) - transformed.z * sin(ba), transformed.y * sin(ba) + transformed.z * cos(ba));
           transformed.xy = vec2(transformed.x * cos(fa) - transformed.y * sin(fa), transformed.x * sin(fa) + transformed.y * cos(fa));`,
-      );
+        );
     };
     maneM.customProgramCacheKey = () => 'mane-bend';
   }
