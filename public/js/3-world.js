@@ -120,6 +120,43 @@ const TEX_DIRT = detailTex((g, S) => {
     });
   }
 });
+// the track drawn into a texture over the terrain (about 0.4 m a pixel): red, how much of the dirt (full to 2.6 m from
+// the line, gone by 4.6 m); green, the mown verge (to 10 m). Built up as round-capped strokes from widest to
+// narrowest, each pixel keeping its highest value, then filtered smoothly by the GPU.
+function trackTex(S) {
+  const N = 2048,
+    cv = document.createElement('canvas');
+  cv.width = cv.height = N;
+  const x = cv.getContext('2d'),
+    k = N / S,
+    path = () => {
+      x.beginPath();
+      SAMP.forEach(([px, pz], i) => (i ? x.lineTo : x.moveTo).call(x, (px + S / 2) * k, (pz + S / 2) * k));
+      x.closePath();
+    };
+  x.fillStyle = '#000';
+  x.fillRect(0, 0, N, N);
+  x.globalCompositeOperation = 'lighten';
+  x.lineCap = x.lineJoin = 'round';
+  for (const [a, b, ch] of [
+    [5, 10, 'g'],
+    [2.6, 4.6, 'r'],
+  ])
+    for (let j = 16; j >= 0; j--) {
+      const d = a + ((b - a) * j) / 16,
+        v = Math.round(255 * (1 - sstep(a, b, d)));
+      x.strokeStyle = ch === 'r' ? `rgb(${v},0,0)` : `rgb(0,${v},0)`;
+      x.lineWidth = 2 * d * k;
+      path();
+      x.stroke();
+    }
+  const t = new THREE.CanvasTexture(cv);
+  t.flipY = false;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.anisotropy = 4;
+  return t;
+}
 function buildTerrain() {
   {
     const S = 820,
@@ -149,14 +186,9 @@ function buildTerrain() {
         .lerp(G1, sstep(0.3, 0.55, n))
         .lerp(G2, sstep(0.55, 0.8, n) * 0.8);
       c.multiplyScalar(0.9 + 0.18 * n2);
-      const d = trackDist(x, z);
+      // (the track itself, mown verge and dirt, is painted per pixel from TRACK_TEX in the shader: painted per vertex,
+      // 3 m apart, its edges came out in steps)
       let dk = 0;
-      if (d < 10) c.lerp(MOW, (1 - sstep(5, 10, d)) * 0.55);
-      if (d < 5) {
-        const k = 1 - sstep(2.6, 4.6 + n2 * 0.8, d);
-        c.lerp(n2 > 0.5 ? DIRT : DIRT2, k * 0.92);
-        dk = k;
-      }
       const pd = Math.hypot(x - pondC.x, z - pondC.z);
       if (pd < POND_R * 1.5) {
         const k = 1 - sstep(POND_R * 0.9, POND_R * 1.5, pd);
@@ -176,9 +208,14 @@ function buildTerrain() {
     g.computeVertexNormals();
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
     mat.name = 'terrain';
+    const TT = trackTex(S);
     mat.onBeforeCompile = sh => {
       sh.uniforms.tG = { value: TEX_GRASS };
       sh.uniforms.tD = { value: TEX_DIRT };
+      sh.uniforms.tTr = { value: TT };
+      sh.uniforms.cMow = { value: MOW };
+      sh.uniforms.cD1 = { value: DIRT };
+      sh.uniforms.cD2 = { value: DIRT2 };
       sh.vertexShader =
         'attribute float aDirt;varying float vDirt;varying vec2 vWXZ;\n' +
         sh.vertexShader.replace(
@@ -186,14 +223,21 @@ function buildTerrain() {
           '#include <begin_vertex>\nvDirt=aDirt;vWXZ=(modelMatrix*vec4(position,1.)).xz;',
         );
       sh.fragmentShader =
-        'uniform sampler2D tG,tD;varying float vDirt;varying vec2 vWXZ;\n' +
-        sh.fragmentShader.replace(
-          '#include <map_fragment>',
-          `vec3 g1=texture2D(tG,vWXZ*.42).rgb,g2=texture2D(tG,vWXZ*.067+.31).rgb,d1=texture2D(tD,vWXZ*.55).rgb,d2=texture2D(tD,vWXZ*.11+.17).rgb;
-     vec3 gd=mix(g1,g2,.45)*2.05,dd=mix(d1,d2,.35)*2.0;diffuseColor.rgb*=mix(gd,dd,smoothstep(.15,.75,vDirt));`,
-        );
+        'uniform sampler2D tG,tD,tTr;uniform vec3 cMow,cD1,cD2;varying float vDirt;varying vec2 vWXZ;float tDk;\n' +
+        sh.fragmentShader
+          .replace(
+            '#include <map_fragment>',
+            `vec3 g1=texture2D(tG,vWXZ*.42).rgb,g2=texture2D(tG,vWXZ*.067+.31).rgb,d1=texture2D(tD,vWXZ*.55).rgb,d2=texture2D(tD,vWXZ*.11+.17).rgb;
+     vec4 tr=texture2D(tTr,vWXZ/${S.toFixed(1)}+.5);float tn=dot(d2,vec3(.33))*2.-.6;
+     tDk=clamp(tr.r+(tn-.2)*.35*tr.r*(1.-tr.r)*4.,0.,1.);float dkk=max(vDirt,tDk);
+     vec3 gd=mix(g1,g2,.45)*2.05,dd=mix(d1,d2,.35)*2.0;diffuseColor.rgb*=mix(gd,dd,smoothstep(.15,.75,dkk));`,
+          )
+          .replace(
+            '#include <color_fragment>',
+            `{vec3 vc=vColor;vc=mix(vc,cMow,tr.g*.55);vc=mix(vc,mix(cD2,cD1,smoothstep(.35,.65,tn)),tDk*.92);diffuseColor.rgb*=vc;}`,
+          );
     };
-    snowify(mat, 1, '(1.-.55*smoothstep(.2,.8,vDirt))');
+    snowify(mat, 1, '(1.-.55*smoothstep(.2,.8,max(vDirt,tDk)))');
     const m = new THREE.Mesh(g, mat);
     m.receiveShadow = true;
     world.add(m);
