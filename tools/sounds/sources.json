@@ -56,5 +56,16 @@
     "credit": "\"210227 Red Tailed Hawk, eq isolated calls, roof 77mel 10am.wav\" by TRP, https://freesound.org/s/616926/",
     "license": "CC0 1.0",
     "note": "its three main calls: 4.52-5.27 s, 6.66-7.41 s, 11.52-12.67 s"
+  },
+  "nicker": {
+    "files": [
+      "src/nicker_1.flac",
+      "src/nicker_2.flac",
+      "src/nicker_3.flac"
+    ],
+    "channels": 1,
+    "credit": "\"ponies.wav.wav\" by gipsi, https://freesound.org/s/398091/",
+    "license": "CC0 1.0",
+    "note": "from 12-14 s of the original only: its two nicker bursts (12.03-12.78 s, 12.95-13.80 s) and both together; 70 Hz high-pass, 5.5 kHz low-pass, short fades"
   }
 }

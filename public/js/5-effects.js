@@ -629,8 +629,10 @@ function snort() {
 }
 function whinny(kind) {
   if (!AC || muted) return;
-  // a neigh is a recording (a real horse's two-toned call); the soft nicker is synthesised
+  // both are recordings (a real horse's two-toned neigh; a pony's low, pulsing nicker, pitched down a little for a
+  // horse), synthesised below if the recordings aren't there
   if (kind !== 'nicker' && playSample('neigh', { gain: 0.6, rate: 0.95, vary: 0.05, wet: 0.4 })) return;
+  if (kind === 'nicker' && playSample('nicker', { gain: 0.8, rate: 0.9, vary: 0.05, wet: 0.25 })) return;
   const t = AC.currentTime + 0.02,
     mw = typeof SH !== 'undefined' ? SH.S ** 3 * (SH.bulk || 1) : 1,
     // (the neigh sits about five semitones below a pony's: a big horse's voice; its resonances drop with it)
