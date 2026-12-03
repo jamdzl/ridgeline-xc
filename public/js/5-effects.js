@@ -551,20 +551,36 @@ function hoof(surface, I, front) {
     noiseHit(t + 0.008, 'bandpass', 1300 * r, 0.6, 0.05 * v, 0.07, pan, 0.2);
   } // turf: soft thud + grass swish
 }
-// breathing locked to the stride at canter/gallop (horses exhale once per stride)
+// breathing locked to the stride at canter/gallop (horses exhale once per stride, as the gut swings forward against
+// the diaphragm). A galloping horse's breath out is a deep "whuff" through the nostrils, carrying a low flutter from
+// the soft folds inside them vibrating ("high blowing"); the breath in is quieter. Lower and longer for a bigger horse.
 function breath(I, exhale) {
   if (!AC || muted) return;
-  const t = AC.currentTime;
+  const t = AC.currentTime,
+    lo = typeof SH !== 'undefined' ? Math.pow(SH.S ** 3 * (SH.bulk || 1), -0.3) : 1;
   if (typeof camMode !== 'undefined' && camMode === 3) I *= 1.9; // right there, between the ears
   if (exhale) {
-    noiseHit(t, 'bandpass', 360, 0.8, 0.3 * I, 0.22, 0, 0.15, 0.025);
-    noiseHit(t, 'bandpass', 950, 1.4, 0.09 * I, 0.15, 0, 0.1, 0.02);
-    if (I > 0.9) {
-      tone(t, 'sine', 96, 58, 0.16 * (I - 0.6), 0.1, 0, 0.1, 0.01);
-      noiseHit(t + 0.02, 'bandpass', 600, 3, 0.05 * I, 0.08, 0, 0.05, 0.005);
+    noiseHit(t, 'bandpass', 220 * lo, 0.9, 0.32 * I, 0.33, 0, 0.15, 0.045);
+    noiseHit(t + 0.01, 'bandpass', 580 * lo, 1.3, 0.08 * I, 0.26, 0, 0.1, 0.04);
+    // the flutter: a soft low buzz under the rush of air
+    {
+      const o = AC.createOscillator(),
+        f = AC.createBiquadFilter(),
+        g = AC.createGain();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(46 * lo, t);
+      o.frequency.linearRampToValueAtTime(36 * lo, t + 0.3);
+      f.type = 'lowpass';
+      f.frequency.value = 260 * lo;
+      o.connect(f);
+      f.connect(g);
+      out(g, 0.08);
+      env(g, t + 0.02, 0.05, 0.05 * I, 0.26);
+      o.start(t);
+      o.stop(t + 0.4);
     }
-  } // chest grunt + nostril flutter at full gallop
-  else noiseHit(t, 'bandpass', 1150, 1.2, 0.07 * I, 0.12, 0, 0.1, 0.04);
+    if (I > 0.9) tone(t, 'sine', 80 * lo, 48 * lo, 0.14 * (I - 0.6), 0.16, 0, 0.1, 0.015); // chest grunt at full gallop
+  } else noiseHit(t, 'bandpass', 700 * lo, 1.1, 0.05 * I, 0.18, 0, 0.1, 0.06);
 }
 // recorded sounds (see 5s-samples and tools/sounds): decoded once when audio starts, then played with a little
 // variation each time (pitch, level), lower for a bigger horse, so a repeated clip never sounds identical
