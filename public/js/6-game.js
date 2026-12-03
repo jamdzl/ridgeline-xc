@@ -998,15 +998,19 @@ function ride(dt, steerIn) {
             snd('go', 0.5);
           } else {
             st.pen += 3;
-            st.jf += 4;
             st.speed *= 0.45 + 0.4 * B.power;
             st.stumble = 0.7 * (1 - 0.5 * B.power);
             st.stam = Math.max(0, st.stam - 8); // hitting a fence costs pace, rhythm and breath
             const rail = (o.type === 'rails' || o.type === 'triple') && dropRail(o);
+            // eventing scores it as cross-country does: hitting a fence costs nothing in itself (only the time it
+            // loses), but breaking a frangible pin, so the rail drops, is 11 penalties
+            if (EV() && rail) st.jf += 11;
             toast(
-              (EV() ? 'Knocked it — 4 faults' : 'Clipped it +3 s') +
-                (rail ? ' (pin broke, rail down)' : '') +
-                (vd.note ? ' · ' + vd.note : ''),
+              (EV()
+                ? rail
+                  ? 'Frangible pin broke — 11 penalties'
+                  : 'Hit it — no penalty, but it cost pace'
+                : 'Clipped it +3 s' + (rail ? ' (pin broke, rail down)' : '')) + (vd.note ? ' · ' + vd.note : ''),
               '#ffcf3f',
             );
             snd(
@@ -1137,11 +1141,13 @@ function finish() {
       (ev ? ' (eventing)' : '') +
       ' — ' +
       (cfg.name || 'Your horse') +
-      (st.pen
+      ((ev ? st.jf : st.pen)
         ? ev
-          ? ' had ' + st.jf + ' jump faults.'
+          ? ' had ' + st.jf + ' jump penalties.'
           : ' picked up ' + st.pen + ' s of penalties.'
-        : ' went clear — every fence clean.');
+        : ev
+          ? ' jumped clear.'
+          : ' went clear — every fence clean.');
     $('#rTime').innerHTML = fmt(st.time) + (ev ? '<small>optimum ' + fmtS(sc.ot) + '</small>' : '');
     $('#lPen').textContent = ev ? 'Faults' : 'Penalties';
     $('#rPen').innerHTML = ev

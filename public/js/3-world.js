@@ -1379,10 +1379,10 @@ function buildFences() {
 // scoring: Speed (fastest total wins) or Eventing (fewest penalty points; ride to the optimum time)
 const EV = () => courseSel.scoring === 'eventing',
   OT = () => Math.round(LEN / 9),
-  boardKey = () => COURSE.key + (EV() ? ':ev' : '');
+  boardKey = () => COURSE.key + (EV() ? ':ev2' : ''); // (ev2: since knocks stopped counting and pins cost 11)
 const fmtS = t => Math.floor(t / 60) + ':' + String(Math.round(t % 60)).padStart(2, '0');
 const fmtTotal = v => (EV() ? (+v).toFixed(1) + ' pts' : fmt(v));
-const bestKey = () => (COURSE.key === 'classic' ? 'xc-horse-best' : 'xc-best-' + COURSE.key) + (EV() ? ':ev' : '');
+const bestKey = () => (COURSE.key === 'classic' ? 'xc-horse-best' : 'xc-best-' + COURSE.key) + (EV() ? ':ev2' : '');
 function courseFor(sel) {
   if (sel.mode === 'daily') {
     const d = new Date(),

@@ -138,7 +138,7 @@ const SK = `([type,ang,back,v,gear,conf,jump])=>{const g=__game,st=g.st;g.startR
   let jumped=false,hint='',c0=st.conf,c1=null;for(let n=0;n<600;n++){if(st.next!==i&&c1==null)c1=st.conf;const s=-((st.x-o.c.x)*dx+(st.z-o.c.z)*dz),hm=g.jumpPlan(st.speed,o.need),ds=st.speed*Math.sqrt(40*hm)/20;
     if(s<8&&s>5)hint=document.querySelector('#jbar span').textContent;
     if(jump&&!jumped&&!st.air&&s<ds+.2&&s>ds-.2){g.jump();jumped=true}g.ride(.02,0);if(st.next!==i&&!st.air&&st.time-(st.lastF?st.lastF.t:0)>1.5||st.rear>0)break}
-  const f=st.fx.filter(x=>x.label===g.FENCES[i].label).pop()||{};return{res:f.res,note:f.note,dConf:(c1==null?st.conf:c1)-c0,toast:document.querySelector('#toast').textContent,hint}}`;
+  const f=st.fx.filter(x=>x.label===g.FENCES[i].label).pop()||{};return{res:f.res,note:f.note,dConf:(c1==null?st.conf:c1)-c0,dEnd:st.conf-c0,toast:document.querySelector('#toast').textContent,hint}}`;
 const sk = async (...a) => page.evaluate(`(${SK})(${JSON.stringify(a)})`);
 let r = await sk('rails', 0, 40, 8.5, 3, 70, true);
 ok(
@@ -346,8 +346,10 @@ ok(
     'every script is cached for offline play' + (miss.length ? ' (missing: ' + miss.join(', ') + ')' : ''),
   );
 }
+await page.evaluate(() => __game.changeCourse({ mode: 'random', seed: 4821, diff: 'intermediate' }));
+await page.waitForTimeout(2500);
 r = await sk('step', 0, 30, 14.5, 4, 70, false);
-ok(/too fast|heavily/i.test(r.toast) && r.dConf < 0, `galloping off the water step jars the horse (${r.toast})`);
+ok(/too fast|heavily/i.test(r.toast) && r.dEnd < 0, `galloping off the water step jars the horse (${r.toast})`);
 
 await page.evaluate(() => __game.changeCourse({ mode: 'classic' }));
 await page.waitForTimeout(2500);

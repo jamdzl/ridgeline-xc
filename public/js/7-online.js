@@ -201,7 +201,7 @@ const DBNET = {
     if (typeof g.g !== 'string') return null;
     const rec = decGhost(g.g),
       dt = 0.1;
-    return validRun(rec, dt, g.time, g.total, /:ev$/.test(key)) ? { rec, dt, time: g.time, total: g.total } : null;
+    return validRun(rec, dt, g.time, g.total, /:ev2?$/.test(key)) ? { rec, dt, time: g.time, total: g.total } : null;
   },
   async submit(key, run) {
     if (!this.db || !this.uid || this.busy) return 'off';
@@ -336,7 +336,7 @@ const CREWNET = {
     const g = await this.call({ a: 'ghost', course: key, id: uid });
     if (typeof g.g !== 'string') return null;
     const rec = decGhost(g.g);
-    return validRun(rec, 0.1, g.time, g.total, /:ev$/.test(key))
+    return validRun(rec, 0.1, g.time, g.total, /:ev2?$/.test(key))
       ? { rec, dt: 0.1, time: g.time, total: g.total }
       : null;
   },
