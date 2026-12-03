@@ -74,9 +74,9 @@ function maneLife(rig, dt, s, T) {
       vz = (_mp.z - rig.mnp[2]) * idt;
     if (rig.mnv2) {
       const ry = rig.root.rotation.y,
-        wx = clamp((vx - rig.mnv2[0]) * idt, -60, 60),
-        wy = clamp((vy - rig.mnv2[1]) * idt, -60, 60),
-        wz = clamp((vz - rig.mnv2[2]) * idt, -60, 60),
+        wx = clamp((vx - rig.mnv2[0]) * idt, -25, 25),
+        wy = clamp((vy - rig.mnv2[1]) * idt, -25, 25),
+        wz = clamp((vz - rig.mnv2[2]) * idt, -25, 25),
         e = 1 - Math.exp(-dt * 25);
       ac[0] += (wx * Math.cos(ry) - wz * Math.sin(ry) - ac[0]) * e;
       ac[1] += (wy - ac[1]) * e;
@@ -123,20 +123,20 @@ function maneLife(rig, dt, s, T) {
       len = Math.max(0.05, m.scale.y),
       w0 = Math.sqrt(9.8 / len) * (0.9 + 0.2 * r),
       k = w0 * w0,
-      c = 2 * w0 * 0.45,
+      c = 2 * w0 * 0.65,
       // where it hangs: lying on the neck (curled in a touch) when still; lifted only a little by the air (gravity
       // holds it down) and streamed back along the crest by it; turbulence in the wind stirs each lock on its own
       tl =
         -(0.3 + 0.35 * sstep(0.8, 1, f)) * gk * (1 - 0.6 * air) +
         air * 0.1 +
         wg * 0.03 +
-        0.45 * fly * (0.6 + 0.4 * f) +
+        0.3 * fly * (0.6 + 0.4 * f) +
         (0.02 + 0.03 * air + 0.02 * wg) * Math.sin(T * (2.3 + 1.7 * r) + r * 40 + f * 3),
-      tb = air * 1.05 + wg * 0.06 + cw * 0.08 + 0.05 * (air + wg * 0.3) * Math.sin(T * (1.7 + r) + r * 20 + f * 2),
+      tb = air * 0.8 + wg * 0.06 + cw * 0.08 + 0.05 * (air + wg * 0.3) * Math.sin(T * (1.7 + r) + r * 20 + f * 2),
       // inertia: the neck accelerating one way flings the hair the other (relative to the neck), in proportion to
       // how heavy it feels (lighter in the air)
-      fl = (-ac[1] * 0.035 * gk - st.sx * ac[0] * 0.03) * (0.6 + 0.4 * r),
-      fb = ac[2] * 0.03 + 0.01 * ac[1] * (r - 0.5);
+      fl = (-ac[1] * 0.016 * gk - st.sx * ac[0] * 0.014) * (0.6 + 0.4 * r),
+      fb = ac[2] * 0.015 + 0.005 * ac[1] * (r - 0.5);
     for (let i = 0; i < steps; i++) {
       st.vl += (k * (tl - st.l) - c * st.vl + k * fl) * h;
       st.l += st.vl * h;
@@ -145,11 +145,14 @@ function maneLife(rig, dt, s, T) {
     }
     st.l = clamp(st.l, -0.45, 0.8);
     st.b = clamp(st.b, -0.6, 1.5);
+    // (and it reaches its full stretch only grudgingly: the further out, the harder it pulls back)
+    const sl = st.l > 0 ? 0.45 * Math.tanh(st.l / 0.45) : st.l,
+      sb = 1.1 * Math.tanh(st.b / 1.1);
     // the hair stays rooted on the crest: the lock bends (more and more towards its tip) rather than swinging from
     // its root, and the short, heavy locks up by the poll lift least
     const pf = 1 - 0.85 * sstep(0.6, 1, f),
-      lift = st.l < 0 ? st.l : st.l * pf,
-      flow = -st.b * u.wf * sstep(0.35, 0.85, u.al == null ? 1 : u.al) * (1 - 0.6 * sstep(0.75, 1, f));
+      lift = sl < 0 ? sl : sl * pf,
+      flow = -sb * u.wf * sstep(0.35, 0.85, u.al == null ? 1 : u.al) * (1 - 0.6 * sstep(0.75, 1, f));
     if (u.sw && sk) {
       // rooted on the skin: where the skin under the root has moved to, and how it has turned (the same blend of bones)
       _mv.set(0, 0, 0);
