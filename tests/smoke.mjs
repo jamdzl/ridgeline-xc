@@ -114,14 +114,17 @@ ok((await sc('alt', 1, 25, 0, 12, true)).passed, 'jumping the long-route option 
 ok(/Run-out/.test((await sc('alt', 0, 25, 2.4, 12, true)).toast), 'missing the narrow arrowhead is a run-out');
 // a corner: jumped on its stretch it's clear; wide of it, on the open side, the spread is too big; past the flag, a
 // run-out
-const cside = await page.evaluate(() => __game.FENCES.find(f => f.type === 'corner').opts[0].corner.side);
+const [cside, cdc] = await page.evaluate(() => {
+  const K = __game.FENCES.find(f => f.type === 'corner').opts[0].corner;
+  return [K.side, K.dc];
+});
 ok((await sc('corner', 0, 25, 0, 9.5, true)).passed, 'jumping a corner on its line clears it');
 ok(
   /too wide on the corner/.test((await sc('corner', 0, 25, -cside * 1.6, 9.5, true)).toast),
   'jumping a corner wide of its line is too wide',
 );
 ok(
-  /past the flag/.test((await sc('corner', 0, 25, cside * 1.4, 9.5, true)).toast),
+  /past the flag/.test((await sc('corner', 0, 25, cside * (cdc + 0.9), 9.5, true)).toast),
   'jumping a corner past its flag is a run-out',
 );
 ok((await sc('bank', 0, 20, 0, 8, false)).refused, 'riding at a bank without jumping is a refusal');

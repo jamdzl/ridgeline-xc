@@ -575,6 +575,8 @@ else
 setMode('menu');
 requestAnimationFrame(frame);
 window.__game = {
+  EVLOG,
+  SOLID,
   RP,
   PH,
   rpStart,

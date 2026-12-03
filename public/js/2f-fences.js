@@ -126,7 +126,20 @@ const boardM = snowify(new THREE.MeshStandardMaterial({ map: TEX_BOARD, roughnes
   mudM = new THREE.MeshStandardMaterial({ color: '#2c2217', roughness: 1, side: THREE.BackSide }),
   pinM = new THREE.MeshStandardMaterial({ color: '#f2c230', roughness: 0.5 }),
   brushCoreM = snowify(new THREE.MeshStandardMaterial({ color: '#5e5040', roughness: 1 }), 0.8),
-  dressM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true });
+  dressM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide });
+// plants sway in the wind, more the higher up them (aK: height × how loose the part is)
+dressM.onBeforeCompile = sh => {
+  sh.uniforms.uT = U_TIME;
+  sh.vertexShader = sh.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute float aK;uniform float uT;')
+    .replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+      {float w=uT*2.1+position.x*1.7+position.z*1.3;
+       transformed.x+=aK*0.05*sin(w);transformed.z+=aK*0.035*cos(w*1.3);}`,
+    );
+};
+dressM.customProgramCacheKey = () => 'dress';
 // boards are mapped in metres, each face on its own plane: so a 5 m table front shows 5 m of boards, not one board
 // stretched across it (box and extruded geometry map 0..1 to a face whatever its size)
 function uvMeters(geo, s = 1) {
@@ -366,73 +379,216 @@ function ditchPit(g, W, z0, z1, dd, revet = true) {
 }
 
 /* ---------- dressing ---------- */
-// what a course builder plants round a fence: a shrub or a planter of flowers at each wing, flowers along the foot of a
-// solid face (it shows the horse where the ground is), so it reads the fence. One merged mesh per fence.
+// What a course builder plants round a fence so a horse reads it: shrubs, conifers, planters and beds of flowers at the
+// wings, flowers along the foot of a solid face (it shows the horse where the ground is). Each plant is built up from
+// its parts — stems, leaves, petals, needles — and they sway a little in the wind. One merged mesh per fence.
+const PLANT = {
+  leaf: [
+    [0.16, 0.34, 0.13],
+    [0.2, 0.4, 0.15],
+    [0.25, 0.46, 0.18],
+    [0.13, 0.28, 0.11],
+  ],
+  // flowers: petal colour, centre colour, petals, petal length, cup (petals tilt up)
+  kinds: [
+    { p: [0.96, 0.95, 0.9], c: [0.98, 0.78, 0.1], n: 11, l: 0.05, cup: 0.15 }, // daisy
+    { p: [0.98, 0.45, 0.08], c: [0.35, 0.2, 0.05], n: 4, l: 0.05, cup: 0.7 }, // poppy
+    { p: [0.85, 0.12, 0.16], c: [0.95, 0.8, 0.3], n: 5, l: 0.04, cup: 0.35 }, // geranium red
+    { p: [0.98, 0.82, 0.12], c: [0.8, 0.45, 0.05], n: 8, l: 0.042, cup: 0.3 }, // marigold
+    { p: [0.95, 0.55, 0.7], c: [0.98, 0.9, 0.4], n: 7, l: 0.045, cup: 0.25 }, // pink cosmos
+  ],
+};
+// a leaf or a petal: a pointed diamond, its base at the origin pointing along +x, tilted up by `up`
+function leafTri(len, wid, yaw, up, x, y, z) {
+  const c = Math.cos(yaw),
+    s = Math.sin(yaw),
+    cu = Math.cos(up),
+    su = Math.sin(up),
+    P = (a, b) => {
+      // a: along the leaf, b: across it
+      const ax = a * cu,
+        ay = a * su;
+      return [x + ax * c - b * s, y + ay, z - ax * s - b * c];
+    },
+    tip = P(len, 0),
+    l = P(len * 0.45, wid / 2),
+    r = P(len * 0.45, -wid / 2),
+    o = P(0, 0);
+  return [...o, ...l, ...tip, ...o, ...tip, ...r];
+}
 function dressParts(parts, kind, x, z, rnd, s = 1) {
-  const add = (geo, col, px, py, pz, sx = 1, sy = 1, sz = 1) => {
-    geo.scale(sx, sy, sz);
-    geo.translate(px, py, pz);
-    parts.push([geo, col]);
+  // tri: flat triangles (x,y,z…), a colour, how much they sway
+  const tris = (P, col, sw = 1) => parts.push({ P, col, sw });
+  const geo = (g, col, px, py, pz, sx = 1, sy = 1, sz = 1, sw = 0, jit = 0) => {
+    g = g.index ? g.toNonIndexed() : g;
+    const a = g.attributes.position,
+      P = [];
+    for (let i = 0; i < a.count; i++) {
+      const j = jit ? 1 + (rnd() - 0.5) * jit : 1;
+      P.push(px + a.getX(i) * sx * j, py + a.getY(i) * sy * j, pz + a.getZ(i) * sz * j);
+    }
+    tris(P, col, sw);
   };
-  const FLOW = [
-    [0.86, 0.17, 0.2],
-    [0.98, 0.78, 0.2],
-    [0.95, 0.95, 0.92],
-    [0.62, 0.38, 0.85],
-    [0.95, 0.5, 0.15],
-  ];
+  const leafy = (n, cx, cy, cz, r, ry) => {
+    // leaves scattered over the surface of a rounded bush, pointing outwards
+    for (let i = 0; i < n; i++) {
+      const a = rnd() * TAU,
+        e = (rnd() - 0.2) * 1.2,
+        px = cx + Math.cos(a) * Math.cos(e) * r,
+        pz = cz + Math.sin(a) * Math.cos(e) * r,
+        py = cy + Math.sin(e) * ry;
+      tris(leafTri(0.07 + rnd() * 0.05, 0.035, -a, e + 0.3, px, py, pz), PLANT.leaf[(rnd() * 4) | 0], 0.6);
+    }
+  };
+  const flower = (fx, fz, h, K) => {
+    // a stem, two leaves, the head: petals round a centre
+    const lean = (rnd() - 0.5) * 0.12,
+      tx = fx + lean,
+      tz = fz + (rnd() - 0.5) * 0.12;
+    tris(
+      [fx - 0.005, 0, fz, fx + 0.005, 0, fz, tx, h, tz, fx, 0, fz - 0.005, fx, 0, fz + 0.005, tx, h, tz],
+      [0.22, 0.4, 0.16],
+      1,
+    );
+    for (let k = 0; k < 2; k++)
+      tris(leafTri(0.08, 0.03, rnd() * TAU, 0.5, fx + lean * 0.3, h * 0.3, fz), PLANT.leaf[(rnd() * 4) | 0], 1);
+    const yaw0 = rnd() * TAU;
+    for (let k = 0; k < K.n; k++)
+      tris(leafTri(K.l * (0.9 + rnd() * 0.2), K.l * 0.6, yaw0 + (k / K.n) * TAU, K.cup, tx, h, tz), K.p, 1);
+    geo(new THREE.OctahedronGeometry(K.l * 0.35, 0), K.c, tx, h + 0.006, tz, 1, 0.6, 1, 1);
+  };
+  const clump = (cx, cz, n, rad, hmin, hmax) => {
+    const K = PLANT.kinds[(rnd() * PLANT.kinds.length) | 0];
+    // a low mound of foliage under the flowers
+    for (let i = 0; i < n * 2; i++)
+      tris(
+        leafTri(0.14, 0.06, rnd() * TAU, 0.25 + rnd() * 0.5, cx + (rnd() - 0.5) * rad, 0.01, cz + (rnd() - 0.5) * rad),
+        PLANT.leaf[(rnd() * 4) | 0],
+        0.5,
+      );
+    for (let i = 0; i < n; i++) flower(cx + (rnd() - 0.5) * rad, cz + (rnd() - 0.5) * rad, lerp(hmin, hmax, rnd()), K);
+  };
   if (kind === 'shrub') {
+    // boxwood: two or three rounded bushes, each a lumpy core thick with leaves
     const n = 2 + ((rnd() * 2) | 0);
-    for (let i = 0; i < n; i++)
-      add(
-        new THREE.IcosahedronGeometry(0.42 * s * (0.8 + rnd() * 0.4), 0),
-        [0.18 + rnd() * 0.06, 0.34 + rnd() * 0.08, 0.14],
-        x + (rnd() - 0.5) * 0.6 * s,
-        0.3 * s,
-        z + (rnd() - 0.5) * 0.6 * s,
-        1,
-        0.85,
-        1,
-      );
+    for (let i = 0; i < n; i++) {
+      const r = 0.38 * s * (0.75 + rnd() * 0.45),
+        bx = x + (rnd() - 0.5) * 0.7 * s,
+        bz = z + (rnd() - 0.5) * 0.6 * s;
+      geo(new THREE.IcosahedronGeometry(r * 0.92, 1), PLANT.leaf[3], bx, r * 0.75, bz, 1, 0.85, 1, 0.15, 0.28);
+      leafy(110, bx, r * 0.75, bz, r, r * 0.8);
+    }
+    clump(x, z - 0.55 * s, 7, 0.5, 0.15, 0.3);
   } else if (kind === 'conifer') {
-    add(new THREE.ConeGeometry(0.42 * s, 1.5 * s, 7), [0.12, 0.27, 0.15], x, 0.75 * s, z);
+    // a clipped conifer: a short trunk, tiers of jagged needled cones, darker inside, lighter at the tips
+    geo(new THREE.CylinderGeometry(0.05, 0.07, 0.35, 6), [0.3, 0.2, 0.12], x, 0.17, z);
+    const T = 5;
+    for (let t = 0; t < T; t++) {
+      const y0 = 0.2 + t * 0.28 * s,
+        r = 0.5 * s * (1 - t / (T + 0.6)),
+        col = t % 2 ? [0.1, 0.25, 0.14] : [0.13, 0.3, 0.17];
+      geo(new THREE.ConeGeometry(r, 0.55 * s, 11, 2, true), col, x, y0 + 0.27 * s, z, 1, 1, 1, 0.25 * (t + 1), 0.22);
+      for (let k = 0; k < 26; k++) {
+        const a = rnd() * TAU;
+        tris(
+          leafTri(0.1 * s, 0.025, -a, -0.5, x + Math.cos(a) * r * 0.85, y0 + 0.05, z + Math.sin(a) * r * 0.85),
+          [0.16, 0.36 + rnd() * 0.08, 0.2],
+          0.3 * (t + 1),
+        );
+      }
+    }
+    clump(x + 0.4, z - 0.45, 5, 0.35, 0.1, 0.22);
   } else if (kind === 'planter') {
-    add(new THREE.BoxGeometry(0.8, 0.35, 0.55), [0.45, 0.31, 0.19], x, 0.17, z);
-    const col = FLOW[(rnd() * FLOW.length) | 0];
-    for (let i = 0; i < 9; i++)
-      add(
-        new THREE.IcosahedronGeometry(0.09, 0),
-        i % 3 ? col : [0.25, 0.45, 0.2],
-        x + (rnd() - 0.5) * 0.65,
-        0.4 + rnd() * 0.08,
-        z + (rnd() - 0.5) * 0.4,
+    // a timber planter (boards with dark joints, corner posts), dark soil, geraniums and trailing ivy over the front
+    const wd = 0.9,
+      dp = 0.55,
+      ht = 0.4,
+      wood = [0.5, 0.35, 0.21],
+      dark = [0.32, 0.22, 0.13];
+    for (let b = 0; b < 3; b++) {
+      const y = 0.07 + b * 0.13;
+      for (const [sx, sz, w, d] of [
+        [0, -dp / 2, wd, 0.04],
+        [0, dp / 2, wd, 0.04],
+        [-wd / 2, 0, 0.04, dp],
+        [wd / 2, 0, 0.04, dp],
+      ])
+        geo(new THREE.BoxGeometry(w, 0.115, d), b % 2 ? wood : [0.55, 0.38, 0.23], x + sx, y, z + sz);
+    }
+    for (const sx of [-1, 1])
+      for (const sz of [-1, 1])
+        geo(new THREE.BoxGeometry(0.07, ht + 0.04, 0.07), dark, x + (sx * wd) / 2, (ht + 0.04) / 2, z + (sz * dp) / 2);
+    geo(new THREE.BoxGeometry(wd - 0.06, 0.02, dp - 0.06), [0.17, 0.12, 0.08], x, ht - 0.04, z);
+    const K = PLANT.kinds[2 + ((rnd() * 3) | 0)];
+    for (let i = 0; i < 14; i++) {
+      const fx = x + (rnd() - 0.5) * (wd - 0.15),
+        fz = z + (rnd() - 0.5) * (dp - 0.15);
+      for (let k = 0; k < 3; k++)
+        tris(leafTri(0.09, 0.07, rnd() * TAU, 0.3, fx, ht - 0.02, fz), PLANT.leaf[(rnd() * 3) | 0], 0.8);
+      flower(fx, fz, ht + 0.1 + rnd() * 0.12, K);
+    }
+    // ivy: strings of small leaves spilling over the front and sides
+    for (let i = 0; i < 7; i++) {
+      let px = x + (rnd() - 0.5) * wd,
+        pz = z - dp / 2 - 0.02,
+        py = ht;
+      for (let k = 0; k < 6; k++) {
+        tris(leafTri(0.05, 0.04, rnd() * TAU, -1.2 + rnd() * 0.6, px, py, pz), [0.12, 0.3 + rnd() * 0.08, 0.12], 0.6);
+        py -= 0.05 + rnd() * 0.03;
+        pz -= 0.008;
+        px += (rnd() - 0.5) * 0.04;
+      }
+    }
+  } else if (kind === 'grasses') {
+    // ornamental grass: a fountain of arching blades, a few plumes
+    for (let i = 0; i < 70; i++) {
+      const a = rnd() * TAU,
+        l = (0.45 + rnd() * 0.35) * s,
+        bx = x + (rnd() - 0.5) * 0.15,
+        bz = z + (rnd() - 0.5) * 0.15,
+        mx = bx + Math.cos(a) * l * 0.25,
+        mz = bz + Math.sin(a) * l * 0.25,
+        tx = bx + Math.cos(a) * l * 0.6,
+        tz = bz + Math.sin(a) * l * 0.6,
+        w = 0.012,
+        col = [0.42 + rnd() * 0.1, 0.5 + rnd() * 0.1, 0.25];
+      tris(
+        [bx - w, 0, bz, bx + w, 0, bz, mx, l * 0.75, mz, mx - w, l * 0.75, mz, mx + w, l * 0.75, mz, tx, l * 0.55, tz],
+        col,
+        1,
       );
-  } else if (kind === 'flowers') {
-    const col = FLOW[(rnd() * FLOW.length) | 0];
-    add(new THREE.IcosahedronGeometry(0.16, 0), [0.24, 0.42, 0.18], x, 0.08, z, 1.3, 0.6, 1);
-    for (let i = 0; i < 3; i++)
-      add(new THREE.IcosahedronGeometry(0.06, 0), col, x + (rnd() - 0.5) * 0.3, 0.16, z + (rnd() - 0.5) * 0.2);
-  }
+    }
+    for (let i = 0; i < 6; i++)
+      geo(
+        new THREE.ConeGeometry(0.03, 0.18, 5),
+        [0.85, 0.78, 0.6],
+        x + (rnd() - 0.5) * 0.3,
+        0.75 * s,
+        z + (rnd() - 0.5) * 0.3,
+        1,
+        1,
+        1,
+        1.2,
+      );
+  } else if (kind === 'flowers') clump(x, z, 11, 0.45, 0.18, 0.42);
 }
 function dressMesh(parts) {
   const P = [],
-    N = [],
-    C = [];
-  for (const [g0, col] of parts) {
-    const g = g0.index ? g0.toNonIndexed() : g0;
-    g.computeVertexNormals();
-    const p = g.attributes.position,
-      n = g.attributes.normal;
-    for (let i = 0; i < p.count; i++) {
-      P.push(p.getX(i), p.getY(i), p.getZ(i));
-      N.push(n.getX(i), n.getY(i), n.getZ(i));
-      C.push(col[0], col[1], col[2]);
+    C = [],
+    K = [];
+  for (const { P: p, col, sw } of parts)
+    for (let i = 0; i < p.length; i += 3) {
+      P.push(p[i], p[i + 1], p[i + 2]);
+      // a little shade at the bottom of each plant (it's darker in among the leaves)
+      const sh = 0.72 + 0.28 * Math.min(1, Math.max(0, p[i + 1]) / 0.5);
+      C.push(col[0] * sh, col[1] * sh, col[2] * sh);
+      K.push(sw * Math.max(0, p[i + 1]));
     }
-  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+  g.setAttribute('aK', new THREE.Float32BufferAttribute(K, 1));
+  g.computeVertexNormals();
   const m = new THREE.Mesh(g, dressM);
   m.castShadow = m.receiveShadow = true;
   return m;
@@ -440,12 +596,19 @@ function dressMesh(parts) {
 // dress a fence: wings at each end, flowers along the foot of the take-off side of a solid fence
 function dress(g, type, W, front, rnd) {
   const parts = [],
-    wing = rnd() < 0.5 ? 'shrub' : rnd() < 0.5 ? 'planter' : 'conifer';
-  for (const s of [-1, 1]) dressParts(parts, wing, s * (W / 2 + 1.05), 0.2, rnd, 0.9 + rnd() * 0.3);
-  if (/^(table|wall|coop|skinny|log|barrels|hedge|corner)$/.test(type) && rnd() < 0.7) {
-    const n = Math.max(2, Math.round(W / 1.1));
+    pick = rnd(),
+    wing = pick < 0.3 ? 'shrub' : pick < 0.55 ? 'planter' : pick < 0.8 ? 'conifer' : 'grasses';
+  for (const s of [-1, 1]) {
+    const wx = s * (W / 2 + 1.05);
+    dressParts(parts, wing, wx, 0.2, rnd, 0.9 + rnd() * 0.3);
+    // and a few flowers at its foot, towards the track
+    if (wing !== 'planter') dressParts(parts, 'flowers', wx - s * 0.2, -0.45, rnd);
+  }
+  if (/^(table|wall|coop|skinny|log|barrels|hedge|corner)$/.test(type) && rnd() < 0.75) {
+    // a bed along the foot of the face: clumps every 60 cm or so, in two staggered rows
+    const n = Math.max(3, Math.round(W / 0.6));
     for (let i = 0; i < n; i++)
-      dressParts(parts, 'flowers', -W / 2 + 0.4 + ((W - 0.8) * i) / (n - 1), front - 0.25, rnd);
+      dressParts(parts, 'flowers', -W / 2 + 0.3 + ((W - 0.6) * i) / (n - 1), front - 0.22 - (i % 2) * 0.22, rnd);
   }
   if (parts.length) g.add(dressMesh(parts));
 }
@@ -687,3 +850,25 @@ const FENCE_NAMES = {
 };
 const fenceName = f =>
   f.coffin ? (f.type === 'ditch' ? 'coffin ditch' : 'coffin rails') : FENCE_NAMES[f.type] || f.type;
+// how deep a fence is, front to back, at the height the horse must clear: it has to be over all of it
+function fenceDepth(type, h, lv) {
+  return (
+    {
+      table: 1.6,
+      triple: 1.5,
+      hedge: 1.2,
+      wall: 0.7,
+      brush: 0.8,
+      bullfinch: 0.8,
+      dbrush: 0.8,
+      arrow: 0.8,
+      skinny: 0.9,
+      coop: 0.3,
+      trak: 0.45,
+      wlog: 0.4,
+      log: h * 0.8,
+      barrels: h * 0.8,
+      tbrush: lv === LEVELS.novice ? 0.9 : lv === LEVELS.advanced ? 1.83 : 1.68,
+    }[type] || 0
+  );
+}

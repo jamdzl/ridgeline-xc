@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "node tools/dev-server.mjs",
-    "test": "node tests/smoke.mjs && node tests/horse.mjs",
+    "test": "node tests/smoke.mjs && node tests/horse.mjs && node tests/jumps.mjs",
+    "test:jumps": "node tests/jumps.mjs",
     "format": "prettier --write \"public/js/*.js\" public/sw.js \"src/**/*.js\" \"tests/**/*.mjs\" \"tools/*.mjs\"",
     "format:check": "prettier --check \"public/js/*.js\" public/sw.js \"src/**/*.js\" \"tests/**/*.mjs\" \"tools/*.mjs\"",
     "test:horse": "node tests/horse.mjs"

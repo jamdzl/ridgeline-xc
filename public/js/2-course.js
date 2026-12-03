@@ -455,19 +455,29 @@ const inPond = (x, z) => Math.hypot(x - pondC.x, z - pondC.z) < POND_R * 1.25 &&
 // and the ground blending back to the natural lie of the land over the next ~7 m. (Dug relative to the middle alone,
 // on a hillside the downhill shore fell away below the water, which hung in the air there.)
 // a coffin sits in a dip dug for it: down from the first rails to the ditch at the bottom, and up again to the out
-const DIPS = [];
+const DIPS = [],
+  PADS = [];
 function H(x, z) {
   let h = H0(x, z);
   for (const D of DIPS) {
     const e = Math.hypot(x - D.x, z - D.z);
     if (e < D.r) h -= D.d * (1 - sstep(D.r * 0.3, D.r, e));
   }
+  // and every fence stands on ground the builders have levelled: within a few metres its slope is taken down to a
+  // third, blending back into the land by 7 m (a fence can't be jumped off a 20° bank, and isn't built on one)
+  for (const P of PADS) {
+    const e = (x - P.x) ** 2 + (z - P.z) ** 2;
+    if (e < 49) h = lerp(h, P.h + (h - P.h) * 0.3, 1 - sstep(9, 49, e));
+  }
   const d = Math.hypot(x - pondC.x, z - pondC.z),
     RE = POND_R * 1.2;
-  if (d >= RE + 7) return h;
+  if (d >= RE + 25) return h;
   const shore = WATER_Y + 0.15;
   if (d < RE) return shore - 0.7 * (1 - sstep(POND_R * 0.5, RE, d));
-  return lerp(shore, h, sstep(RE, RE + 7, d));
+  // (the bank cut or built up to the shore is ramped over a length to suit its height: never steeper than about 1 in 7,
+  // so a fence at the water's edge isn't on a slope)
+  const B = clamp(Math.abs(shore - h) / 0.1, 7, 25);
+  return lerp(shore, h, sstep(RE, RE + B, d));
 }
 function setCourse(C) {
   COURSE = C;
@@ -485,6 +495,12 @@ function setCourse(C) {
   pondC = curve.getPointAt(frac(fenceU[C.water] + 13 / LEN));
   PY = H0(pondC.x, pondC.z);
   DIPS.length = 0;
+  PADS.length = 0;
+  FDEF.forEach((F, i) => {
+    if (/^(step|wout|wlog|drop)$/.test(F[0]) || (F[2] && F[2].coffin)) return;
+    const p = curve.getPointAt(frac(fenceU[i]));
+    PADS.push({ x: p.x, z: p.z, h: H0(p.x, p.z) });
+  });
   FDEF.forEach((F, i) => {
     if (!(F[2] && F[2].dip)) return;
     const p = curve.getPointAt(frac(fenceU[i]));

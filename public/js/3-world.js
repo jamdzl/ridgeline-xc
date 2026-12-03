@@ -1193,7 +1193,7 @@ function buildFences() {
             ? c.y + h
             : type === 'wout'
               ? Math.max(WATER_Y + 0.2, H(c.x - t.x * 1.2, c.z - t.z * 1.2) + h) // (its height from the pond floor it's jumped from)
-              : Math.max(H(c.x - t.x * len, c.z - t.z * len), H(c.x - t.x * len * 0.5, c.z - t.z * len * 0.5)) + 0.05,
+              : H(c.x - t.x * len, c.z - t.z * len) + 0.05, // (level with the ground where it's ridden onto)
         z0 = type === 'step' ? -len : 0,
         cx = c.clone().addScaledVector(t, z0 + len / 2);
       let lo = top;
@@ -1266,6 +1266,7 @@ function buildFences() {
     const sW = corner ? 2 * Math.max(corner.dc, corner.dEnd - corner.dc) : W;
     const opts = [
       {
+        depth: fenceDepth(type, h, lv),
         c: c.clone(),
         t,
         n,
@@ -1301,6 +1302,7 @@ function buildFences() {
         h: extra.alt.h,
         need: extra.alt.h - 0.12,
         type: extra.alt.type,
+        depth: fenceDepth(extra.alt.type, extra.alt.h, lv),
         alt: true,
         g: ag,
         scare: extra.alt.type === 'dbrush' ? 0.1 : extra.alt.type === 'bullfinch' ? 0.08 : 0,

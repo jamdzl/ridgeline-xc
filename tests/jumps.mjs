@@ -1,0 +1,97 @@
+// Jump rules, ridden every way: each fence on a course at each level, at a trot, a canter and a gallop, taken off
+// early, at the right spot, late or not at all, straight down the middle and out near the edge. Whatever happens, the
+// rules must hold:
+//   • an attempt is a refusal / run-out, or the horse goes over — never both
+//   • the crowd applauds only a clean jump
+//   • every attempt has an outcome (never stuck at the fence with nothing said)
+//   • the horse is never standing inside a fence, and a refusing horse stops short of it
+// Run against tools/dev-server.mjs:  node tools/dev-server.mjs &  then  node tests/jumps.mjs
+import { chromium } from 'playwright';
+const URL = process.env.XC_URL || 'http://localhost:8788/';
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME_PATH || undefined,
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+});
+const page = await browser.newPage({ viewport: { width: 640, height: 400 } });
+const errors = [];
+page.on('pageerror', e => errors.push(String(e)));
+await page.goto(URL);
+// (poll with evaluate: waitForFunction's polling is blocked by the site's CSP)
+for (let t = 0; t < 60000; t += 250) {
+  if ((await page.evaluate(() => window.__game && __game.mode).catch(() => null)) === 'menu') break;
+  await page.waitForTimeout(250);
+}
+await page.evaluate(() => document.querySelector('#cQual [data-q="0"]').click());
+
+// one attempt at fence i, option k: approach straight from 18 m at speed v (gear), lateral offset lat, take off at
+// the ideal spot shifted by `spot` metres (+ = further back), or not at all (spot null)
+const ATTEMPT = `([i,k,v,gear,spot,lat])=>{const g=__game,st=g.st,F=g.FENCES[i],o=F.opts[k],S=g.horseRig.S||1;
+  g.startRide();st.count=0;g.setMode('run');st.next=i;st.conf=70;st.x=o.c.x-o.t.x*18+o.n.x*lat;st.z=o.c.z-o.t.z*18+o.n.z*lat;
+  st.yaw=Math.atan2(o.t.x,o.t.z);st.speed=v;st.gear=gear;st.air=false;st.jy=0;st.vy=0;g.EVLOG.length=0;
+  const sw=(o.sW||o.W)/2,dp=(o.depth||0)/2,bad=[];let jumped=false,passT=null,stopT=null,rearSeen=false;
+  for(let n=0;n<400;n++){const al=(st.x-o.c.x)*o.t.x+(st.z-o.c.z)*o.t.z,lt=(st.x-o.c.x)*o.n.x+(st.z-o.c.z)*o.n.z;
+    const hm=g.jumpPlan(st.speed,o.need,o),ds=st.speed*Math.sqrt(40*hm)/20;
+    if(spot!=null&&!jumped&&!st.air&&al>-ds-spot-.2&&al<-ds-spot+.2){g.jump();jumped=true}
+    g.ride(.02,0);
+    const a2=(st.x-o.c.x)*o.t.x+(st.z-o.c.z)*o.t.z,l2=Math.abs((st.x-o.c.x)*o.n.x+(st.z-o.c.z)*o.n.z);
+    // standing (on the ground) inside a solid fence's footprint: its middle, or (stopped) its chest or quarters
+    if(g.SOLID.test(o.type)&&!st.air&&l2<Math.min(sw,o.W/2+.3)){
+      const pts=st.speed<.5?[0,1.0*S,-1.0*S]:[0],fx=Math.sin(st.yaw),fz=Math.cos(st.yaw);
+      for(const d of pts){const pa=a2+d*(fx*o.t.x+fz*o.t.z);if(Math.abs(pa)<dp+.05&&st.jy<o.need-.25){bad.push('inside the fence (body '+d.toFixed(1)+', along '+pa.toFixed(2)+')');break}}}
+    if(st.rear>0&&st.next===i){rearSeen=true;if(a2>0.05&&l2<o.W/2)bad.push('refusing horse went past the fence line ('+a2.toFixed(2)+')')}
+    if(st.next!==i&&passT==null)passT=st.time;
+    if(passT!=null&&!st.air&&st.time-passT>1)break;
+    if(rearSeen&&st.rear<=0){if(stopT==null)stopT=st.time;if(st.time-stopT>.6)break}}
+  const ev=g.EVLOG.filter(e=>e.label===F.label).map(e=>e.k);
+  const no=ev.filter(k=>k==='refusal'||k==='run-out').length,go=ev.filter(k=>/clear|perfect|knock/.test(k)).length;
+  if(no&&go)bad.push('refused and went over: '+ev.join(','));
+  if(!no&&!go)bad.push('no outcome: stuck at the fence with no refusal');
+  if(ev.includes('applause')&&!ev.some(k=>k==='clear'||k==='perfect'))bad.push('applause without a clean jump: '+ev.join(','));
+  if(ev.includes('applause')&&ev.includes('knock'))bad.push('applause for a knock');
+  return{ev:ev.join(','),bad:[...new Set(bad)],type:o.type,label:F.label}}`;
+
+const COURSES = [
+  [4821, 'novice'],
+  [4821, 'intermediate'],
+  [3955, 'advanced'],
+];
+const SPEEDS = [
+  [4.5, 2],
+  [8.5, 3],
+  [12, 4],
+];
+const SPOTS = [null, 1.2, 0, -0.8];
+let attempts = 0,
+  violations = [];
+const tally = {};
+const t0 = Date.now();
+for (const [seed, diff] of COURSES) {
+  await page.evaluate(([s, d]) => __game.changeCourse({ mode: 'random', seed: s, diff: d }), [seed, diff]);
+  await page.waitForTimeout(1500);
+  const fences = await page.evaluate(() =>
+    __game.FENCES.map((f, i) => f.opts.map((o, k) => [i, k, o.type, o.W, o.noRefuse])).flat(),
+  );
+  for (const [i, k, type, W, noRefuse] of fences) {
+    if (noRefuse || type === 'drop') continue;
+    for (const [v, gear] of SPEEDS)
+      for (const spot of SPOTS)
+        for (const lat of [0, W / 2 + 0.25]) {
+          const r = await page.evaluate(`(${ATTEMPT})(${JSON.stringify([i, k, v, gear, spot, lat])})`);
+          attempts++;
+          const out = /refusal|run-out/.test(r.ev) ? 'stop' : /knock/.test(r.ev) ? 'knock' : r.ev ? 'clear' : 'none';
+          tally[out] = (tally[out] || 0) + 1;
+          for (const b of r.bad)
+            violations.push(`${diff} ${r.label} ${r.type}: v=${v} spot=${spot} lat=${lat.toFixed(1)} — ${b}`);
+        }
+  }
+}
+console.log(`${attempts} attempts in ${((Date.now() - t0) / 1000).toFixed(0)} s:`, JSON.stringify(tally));
+const uniq = [...new Set(violations)];
+for (const v of uniq.slice(0, 40)) console.log('FAIL ' + v);
+if (errors.length) console.log('FAIL page errors: ' + errors[0]);
+await browser.close();
+if (uniq.length || errors.length) {
+  console.log(`\n${uniq.length} rule violation(s)`);
+  process.exit(1);
+}
+console.log('All jump rules hold');
