@@ -263,9 +263,12 @@ function frame(now) {
         hoof(surf, v * (i < 2 ? 1 : 0.85) * (pivot > st.speed ? 0.6 : 1), i < 2);
         {
           const tired = 1 - st.stam / 100;
-          if (g.v > 6 && i === 0) breath(0.75 + g.gal * 0.75 + tired * 0.6, true);
-          else if (g.v > 6 && i === 2) breath(0.6 + g.gal * 0.6 + tired * 0.4, false);
-          else if (g.v <= 6 && i === 0 && st.stam < 70 && st.speed > 0.5) breath(0.25 + tired * 0.6, true);
+          // (a breath out every second stride, and in on the stride between)
+          if (g.v > 6 && i === 0) {
+            horse.brN = (horse.brN || 0) + 1;
+            if (horse.brN % 2) breath(0.75 + g.gal * 0.75 + tired * 0.6, true);
+            else breath(0.6 + g.gal * 0.6 + tired * 0.4, false);
+          } else if (g.v <= 6 && i === 0 && st.stam < 70 && st.speed > 0.5) breath(0.25 + tired * 0.6, true);
         }
         const hp = horse.legs[i].fet.getWorldPosition(_hv);
         if (!st.inWater && mode !== 'replay')
@@ -331,7 +334,26 @@ function frame(now) {
   const chase = riding && !(mode === 'photo' || (mode === 'replay' && RP.cam !== 1));
   if (!chase && riding) rpCamera(dt);
   else if (riding && camMode === 3) {
-    // between the ears: a rider's-eye view over the horse's head, moving with its neck
+    // between the ears: right over the horse's head, riding with every nod of its neck
+    horse.ears[0].getWorldPosition(tmp);
+    want.copy(tmp);
+    horse.ears[1].getWorldPosition(tmp);
+    want.add(tmp).multiplyScalar(0.5);
+    const S = horse.S || 1;
+    tmp.copy(want).addScaledVector(fw, 14);
+    tmp.y = want.y - 1.1;
+    want.addScaledVector(fw, -0.38 * S);
+    want.y += 0.2 * S;
+    if (camSnap) camBase.copy(want);
+    else camBase.lerp(want, 1 - Math.exp(-dt * 22));
+    look.lerp(tmp, camSnap ? 1 : 1 - Math.exp(-dt * 10));
+    camera.position.copy(camBase);
+    camera.fov = lerp(camera.fov, 70 + st.speed * 0.6, 1 - Math.exp(-dt * 3));
+    camera.updateProjectionMatrix();
+    camSnap = false;
+    CAMF.off = 0;
+  } else if (riding && camMode === 4) {
+    // the rider's view: from the saddle, over the horse's head, moving with its neck
     horse.ears[0].getWorldPosition(tmp);
     want.copy(tmp);
     horse.ears[1].getWorldPosition(tmp);
@@ -425,7 +447,7 @@ function frame(now) {
     camera.fov = o[6] || 30;
     camera.updateProjectionMatrix();
   }
-  if (chase && !window.__camOv && camMode === 3) {
+  if (chase && !window.__camOv && camMode >= 3) {
     camera.lookAt(look);
     camera.rotateZ(-(st.roll || 0) * 0.8);
   } else if (chase && !window.__camOv) {

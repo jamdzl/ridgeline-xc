@@ -145,8 +145,8 @@ addEventListener('keyup', e => {
 });
 function cycleCam() {
   if (mode === 'replay') return rpCycleCam();
-  camMode = (camMode + 1) % 4;
-  toast(['Chase camera', 'High camera', 'Close camera', 'Between the ears'][camMode], '#cfe3ff');
+  camMode = (camMode + 1) % 5;
+  toast(['Chase camera', 'High camera', 'Close camera', 'Between the ears', "Rider's view"][camMode], '#cfe3ff');
 }
 function toggleGhost() {
   showGhost = !showGhost;
