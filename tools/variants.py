@@ -10,6 +10,8 @@ out = sys.argv[1] if len(sys.argv) > 1 else 'single'
 s = hosted_meta.sub('', src)
 # re-join the modular site into one page: stylesheet and the ordered game scripts
 s = s.replace('<link rel="stylesheet" href="css/game.css">', '<style>\n' + open(os.path.join(root, 'public/css/game.css'), encoding='utf-8').read() + '</style>')
+# (fail loudly if index.html's tags were reformatted and the stylesheet wasn't inlined: the page would load unstyled)
+assert 'href="css/game.css"' not in s and head_local in s, 'variants.py: index.html link tags changed; stylesheet not inlined'
 js = sorted(f for f in os.listdir(os.path.join(root, 'public/js')) if f.endswith('.js'))
 for f in js: s = s.replace('<script src="js/%s"></script>' % f, '<script>\n' + open(os.path.join(root, 'public/js', f), encoding='utf-8').read().replace('</script', '<\\/script') + '</script>')
 if out == 'single':

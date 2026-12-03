@@ -385,10 +385,25 @@ function audio() {
     const comp = AC.createDynamicsCompressor();
     comp.threshold.value = -14;
     comp.ratio.value = 3;
-    comp.connect(AC.destination);
+    // and a limiter after it: whatever piles up (hooves, splashes, a whinny, the crowd), the output never clips
+    const lim = AC.createDynamicsCompressor();
+    lim.threshold.value = -3;
+    lim.knee.value = 0;
+    lim.ratio.value = 20;
+    lim.attack.value = 0.001;
+    lim.release.value = 0.12;
+    comp.connect(lim);
+    lim.connect(AC.destination);
     MASTER = AC.createGain();
     MASTER.gain.value = muted ? 0 : 0.9;
-    MASTER.connect(comp);
+    // (nothing below ~40 Hz: the deepest end of the hoof thumps is felt more than heard, and small speakers can't make
+    // it, so it only made them distort)
+    const hp = AC.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 40;
+    hp.Q.value = 0.7;
+    MASTER.connect(hp);
+    hp.connect(comp);
     // short outdoor reflection tail
     const ir = AC.createBuffer(2, (AC.sampleRate * 0.7) | 0, AC.sampleRate);
     for (let c = 0; c < 2; c++) {
@@ -518,17 +533,18 @@ function hoof(surface, I, front) {
     hw = Math.pow(mw, -0.45); // a heavy horse lands deeper and harder
   const t = AC.currentTime + Math.random() * 0.012,
     r = (1 + (Math.random() - 0.5) * 0.16) * hw,
-    v = I * (0.85 + Math.random() * 0.3) * Math.pow(mw, 0.25),
+    // (about 40% quieter than they were: four hooves overlapping at a gallop drove the output into clipping)
+    v = 0.6 * I * (0.85 + Math.random() * 0.3) * Math.pow(mw, 0.25),
     pan = (Math.random() - 0.5) * 0.2;
   if (surface === 'water') {
     // a horse's hoof in water is heavy: a deep plunge and the hollow rising "gloop" of the air it drags under, then
     // the spray (a recorded splash, pitched well down for a half-tonne animal; synthesised if the recording isn't
     // there) and the slosh of the water closing back round the leg
-    tone(t, 'sine', 120 * r, 42 * hw, 0.55 * v, 0.13 / hw, pan, 0.25, 0.003);
-    tone(t + 0.02, 'sine', 210 * r, 520 * r, 0.11 * v, 0.07, pan, 0.4, 0.004);
+    tone(t, 'sine', 120 * r, 42 * hw, 0.7 * v, 0.13 / hw, pan, 0.25, 0.008);
+    tone(t + 0.02, 'sine', 210 * r, 520 * r, 0.14 * v, 0.07, pan, 0.4, 0.004);
     if (
       !playSample('splash', {
-        gain: 0.28 + 0.3 * Math.min(1, v),
+        gain: 0.28 + 0.4 * Math.min(1, v),
         rate: 0.66 * r,
         pan,
         vary: 0.1,
@@ -537,10 +553,10 @@ function hoof(surface, I, front) {
       })
     )
       waterStep(t, v, r, pan);
-    noiseHit(t + 0.05, 'lowpass', 650 * r, 0.7, 0.13 * v, 0.3, pan, 0.45, 0.03);
+    noiseHit(t + 0.05, 'lowpass', 650 * r, 0.7, 0.17 * v, 0.3, pan, 0.45, 0.03);
     return;
   }
-  tone(t, 'sine', (front ? 96 : 84) * r, (front ? 48 : 42) * hw, 0.95 * v, 0.15 / hw, pan, 0.25); // chest-deep thump
+  tone(t, 'sine', (front ? 96 : 84) * r, (front ? 58 : 52) * hw, 0.95 * v, 0.15 / hw, pan, 0.25, 0.008); // chest-deep thump
   tone(t, 'triangle', 190 * r, 110, 0.18 * v, 0.06, pan, 0.2);
   if (surface === 'dirt') {
     noiseHit(t, 'bandpass', 420 * r, 1.1, 0.55 * v, 0.09, pan);

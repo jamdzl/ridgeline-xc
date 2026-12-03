@@ -54,11 +54,11 @@ The repository deploys as a Cloudflare **Worker with static assets**: `wrangler.
    Bindings live in this file rather than the dashboard, because each deploy applies the file.
 4. **Set the crew key**: the Worker → Settings → Variables and Secrets → Add → type **Secret**, name **`CREW_KEY`**,
    value: a long random phrase. Secrets are kept across deploys.
-   Use the top-level **Variables and Secrets** section, not the one under _Build_ (build variables never reach the
+   Use the top-level **Variables and Secrets** section, not the one under *Build* (build variables never reach the
    running site), and choose **Deploy** rather than only saving a version. If the game says
    "no CREW_KEY secret is set", one of those two is the cause.
-5. **Make your crew**: open the site → Leaderboard → _Join or set up a crew_ → _Set up a new crew_.
-   The server address is filled in; enter the same crew key and a crew name, then _Check and save_.
+5. **Make your crew**: open the site → Leaderboard → *Join or set up a crew* → *Set up a new crew*.
+   The server address is filled in; enter the same crew key and a crew name, then *Check and save*.
    Copy the **invite link** and send it to family and friends — opening it joins them.
 
 ## Testing and going live
@@ -71,6 +71,7 @@ Three checks run on every push to `main`, and only a build that passes all three
 - **Horse health** (`tests/horse.mjs`): for every breed, the mesh is left/right symmetric, the horse stands still
   without jitter, hooves stay planted for a realistic share of each stride without skating at walk, trot and canter,
   the pose stays valid through a jump, a turn and a refusal, and the tail stays attached at every speed.
+
 
 Every push to `main` runs `tests/smoke.mjs` on GitHub (the game loads, an autopilot rides a full lap,
 random courses generate, all five breeds build, the results store accepts riders and refuses impostors).
@@ -107,7 +108,7 @@ python3 tools/variants.py single   # dist/ridgeline-xc.html — the whole game i
 Recorded sounds come from freesound.org. Each one is listed with its source and the parts used in
 `tools/sounds/sources.json`, and built into the game by `tools/sounds/build.py`. The game's menu credits them too.
 
-- Snort: "Horse(snort)\_3.wav" by o_ciz, https://freesound.org/s/475483/ (CC0 1.0)
+- Snort: "Horse(snort)_3.wav" by o_ciz, https://freesound.org/s/475483/ (CC0 1.0)
 - Whinnies: "horse.mp3" by 3bagbrew, https://freesound.org/s/59569/ (CC0 1.0)
 - Crowd: "applause cheer medium crowd ext close outdoor festival performance.flac" by kyles,
   https://freesound.org/s/629852/ (CC0 1.0)

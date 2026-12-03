@@ -1,349 +1,150 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
-    <title>Ridgeline Cross-Country</title>
-    <link rel="stylesheet" href="fonts/fonts.css" />
-    <link rel="manifest" href="manifest.webmanifest" />
-    <meta name="theme-color" content="#123a2a" />
-    <link rel="icon" href="icon-192.png" />
-    <link rel="apple-touch-icon" href="icon-192.png" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <link rel="stylesheet" href="css/game.css" />
-  </head>
-  <body>
-    <canvas id="c"></canvas>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Ridgeline Cross-Country</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#123a2a">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="css/game.css">
+</head>
+<body>
+<canvas id="c"></canvas>
 
-    <div id="hud" class="hide">
-      <div class="tl">
-        <div id="time">0:00.00</div>
-        <div id="pen">Penalties 0</div>
-      </div>
-      <div class="tc">
-        <div id="fence">Fence 1 / 12</div>
-        <svg id="arrow" viewBox="0 0 54 54">
-          <path d="M27 4 L46 40 L27 31 L8 40 Z" fill="#fff" stroke="#d7263d" stroke-width="3" stroke-linejoin="round" />
-        </svg>
-        <div id="dist">—</div>
-      </div>
-      <canvas id="map" width="300" height="300"></canvas>
-      <div class="bl">
-        <div id="gears"></div>
-        <div class="meter">
-          <span>Breath</span>
-          <div id="stamWrap"><div id="stam"></div></div>
-        </div>
-        <div class="meter">
-          <span>Confidence</span>
-          <div id="confWrap"><div id="conf"></div></div>
-        </div>
-        <div id="spd">0 km/h</div>
-      </div>
-      <div id="hudBtns">
-        <button id="bCam" title="Camera (C)">Cam</button><button id="bGhost" title="Ghost (G)">Ghost</button
-        ><button id="bSnd" title="Sound (M)">Sound</button><button id="bPause" title="Pause (Esc)">II</button>
-      </div>
-      <div id="jbar">
-        <div id="jzone"></div>
-        <div id="jcur"></div>
-        <span>Jump zone</span>
-      </div>
-      <div id="toast"></div>
-      <div id="split"></div>
-      <div id="count"></div>
-    </div>
+<div id="hud" class="hide">
+  <div class="tl"><div id="time">0:00.00</div><div id="pen">Penalties 0</div></div>
+  <div class="tc"><div id="fence">Fence 1 / 12</div>
+    <svg id="arrow" viewBox="0 0 54 54"><path d="M27 4 L46 40 L27 31 L8 40 Z" fill="#fff" stroke="#d7263d" stroke-width="3" stroke-linejoin="round"/></svg>
+    <div id="dist">—</div></div>
+  <canvas id="map" width="300" height="300"></canvas>
+  <div class="bl">
+    <div id="gears"></div>
+    <div class="meter"><span>Breath</span><div id="stamWrap"><div id="stam"></div></div></div>
+    <div class="meter"><span>Confidence</span><div id="confWrap"><div id="conf"></div></div></div>
+    <div id="spd">0 km/h</div>
+  </div>
+  <div id="hudBtns"><button id="bCam" title="Camera (C)">Cam</button><button id="bGhost" title="Ghost (G)">Ghost</button><button id="bSnd" title="Sound (M)">Sound</button><button id="bPause" title="Pause (Esc)">II</button></div>
+  <div id="jbar"><div id="jzone"></div><div id="jcur"></div><span>Jump zone</span></div><div id="toast"></div><div id="split"></div><div id="count"></div>
+</div>
 
-    <div id="touch" class="hide">
-      <button class="tbtn" id="tL" aria-label="Turn left">◀</button
-      ><button class="tbtn" id="tR" aria-label="Turn right">▶</button>
-      <button class="tbtn" id="tU" aria-label="Faster">▲</button
-      ><button class="tbtn" id="tD" aria-label="Slower">▼</button>
-      <button class="tbtn" id="tJ" aria-label="Jump">JUMP</button>
-    </div>
+<div id="touch" class="hide">
+  <button class="tbtn" id="tL" aria-label="Turn left">◀</button><button class="tbtn" id="tR" aria-label="Turn right">▶</button>
+  <button class="tbtn" id="tU" aria-label="Faster">▲</button><button class="tbtn" id="tD" aria-label="Slower">▼</button>
+  <button class="tbtn" id="tJ" aria-label="Jump">JUMP</button>
+</div>
 
-    <div id="menu" class="overlay">
-      <div class="card">
-        <svg class="rosette" viewBox="0 0 64 64" aria-hidden="true">
-          <g fill="#d7263d">
-            <path d="M22 40 L14 62 L22 57 L27 63 L30 42Z" />
-            <path d="M42 40 L50 62 L42 57 L37 63 L34 42Z" />
-          </g>
-          <circle cx="32" cy="27" r="24" fill="#d7263d" />
-          <circle cx="32" cy="27" r="17" fill="#fbfaf5" />
-          <circle cx="32" cy="27" r="12" fill="#123a2a" />
-        </svg>
-        <h1>Ridgeline Cross-Country</h1>
-        <div class="chips seg stable" id="stable" aria-label="Your stable"></div>
-        <p id="menuHorse">Comet</p>
-        <p id="menuBest">No best time yet — set one!</p>
-        <div class="course">
-          <div class="chips seg" id="cScore">
-            <button class="chip" data-s="speed">Speed</button><button class="chip" data-s="eventing">Eventing</button>
-          </div>
-          <div class="chips seg" id="cMode" style="margin-top: 8px">
-            <button class="chip" data-m="classic">Classic</button
-            ><button class="chip" data-m="daily">Today's course</button
-            ><button class="chip" data-m="random">Random</button>
-          </div>
-          <div id="randRow" class="hide">
-            <div class="chips seg" id="cDiff">
-              <button class="chip" data-d="easy">Easy</button><button class="chip" data-d="normal">Normal</button
-              ><button class="chip" data-d="hard">Hard</button>
-            </div>
-            <div class="coderow">
-              <label for="cCode">Course code</label
-              ><input id="cCode" inputmode="numeric" maxlength="6" autocomplete="off" /><button class="chip" id="bLoad">
-                Load</button
-              ><button class="chip" id="bNew">New course</button>
-            </div>
-          </div>
-          <p id="cInfo"></p>
-          <div id="lbWrap">
-            <details id="lbMenu">
-              <summary class="lbhead" id="lbSum">Leaderboard</summary>
-              <div id="lbSlotMenu">
-                <div id="lbBox">
-                  <div id="lb"></div>
-                  <p id="lbNote" class="hint"></p>
-                </div>
-              </div>
-            </details>
-            <div class="crewrow hide" id="crewRow">
-              <span id="crewName"></span><button class="chip" id="bCrew">Join or set up a crew</button>
-            </div>
-            <div id="crewPanel" class="hide">
-              <div id="crewHave" class="hide">
-                <label for="crewCode" id="crewHaveLbl">Invite code — send this to friends</label>
-                <div class="coderow">
-                  <input id="crewCode" readonly /><button class="chip" id="bCopy">Copy</button
-                  ><button class="chip" id="bLeave">Leave crew</button>
-                </div>
-              </div>
-              <label for="joinCode" id="joinLbl">Join with an invite link or code</label>
-              <div class="coderow">
-                <input id="joinCode" placeholder="XC1-…" autocomplete="off" /><button class="chip" id="bJoin">
-                  Join
-                </button>
-              </div>
-              <details id="crewSetup">
-                <summary>Set up a new crew (you run the results server)</summary>
-                <div class="crewform">
-                  <label
-                    >Results server URL<input
-                      id="cUrl"
-                      placeholder="https://xc-results.you.workers.dev"
-                      autocomplete="off"
-                  /></label>
-                  <label>Crew key<input id="cKey" autocomplete="off" /></label
-                  ><label
-                    >Crew name<input id="cName" maxlength="24" placeholder="Dalziel Stables" autocomplete="off"
-                  /></label>
-                  <button class="chip" id="bMake">Check and save</button>
-                </div>
-              </details>
-              <p class="hint" id="crewMsg"></p>
-            </div>
-            <div class="coderow">
-              <label for="rider">Your rider name</label
-              ><input id="rider" maxlength="20" autocomplete="off" placeholder="e.g. Zoë" />
-            </div>
-          </div>
-        </div>
-        <div class="row">
-          <button class="btn" id="bRide">Ride the course</button
-          ><button class="btn2" id="bCust">Customize horse</button>
-        </div>
-        <div class="qrow">
-          <span>Graphics</span>
-          <div class="chips seg" id="cQual">
-            <button class="chip" data-q="auto">Auto</button><button class="chip" data-q="0">Low</button
-            ><button class="chip" data-q="1">Medium</button><button class="chip" data-q="2">High</button
-            ><button class="chip" data-q="3">Ultra</button>
-          </div>
-        </div>
-        <div class="keys">
-          <kbd>W / S ↑ ↓</kbd><span>Change gait: halt → walk → trot → canter → gallop</span> <kbd>A / D ← →</kbd
-          ><span>Steer</span> <kbd>Space</kbd><span>Jump — faster approach = higher jump</span> <kbd>C · G · R</kbd
-          ><span>Camera · ghost of your best run · restart</span>
-        </div>
-        <p class="hint" style="margin-top: 14px">
-          Jump the fences in number order, red flag on your right. Clip a fence +3 s, refuse +5 s. Galloping burns
-          stamina; trot or canter to get it back.
-        </p>
-        <p class="hint credits">
-          Sounds: snort by o_ciz, whinnies by 3bagbrew, nicker by gipsi, crowd by kyles, hawk by TRP (CC0); splashes by
-          soundmary (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a
-          >), all via freesound.org.
-        </p>
-        <p id="build" class="build"></p>
+<div id="menu" class="overlay">
+  <div class="card">
+    <svg class="rosette" viewBox="0 0 64 64" aria-hidden="true"><g fill="#d7263d"><path d="M22 40 L14 62 L22 57 L27 63 L30 42Z"/><path d="M42 40 L50 62 L42 57 L37 63 L34 42Z"/></g><circle cx="32" cy="27" r="24" fill="#d7263d"/><circle cx="32" cy="27" r="17" fill="#fbfaf5"/><circle cx="32" cy="27" r="12" fill="#123a2a"/></svg>
+    <h1>Ridgeline Cross-Country</h1>
+    <div class="chips seg stable" id="stable" aria-label="Your stable"></div>
+    <p id="menuHorse">Comet</p>
+    <p id="menuBest">No best time yet — set one!</p>
+    <div class="course">
+      <div class="chips seg" id="cScore"><button class="chip" data-s="speed">Speed</button><button class="chip" data-s="eventing">Eventing</button></div>
+      <div class="chips seg" id="cMode" style="margin-top:8px"><button class="chip" data-m="classic">Classic</button><button class="chip" data-m="daily">Today's course</button><button class="chip" data-m="random">Random</button></div>
+      <div id="randRow" class="hide">
+        <div class="chips seg" id="cDiff"><button class="chip" data-d="easy">Easy</button><button class="chip" data-d="normal">Normal</button><button class="chip" data-d="hard">Hard</button></div>
+        <div class="coderow"><label for="cCode">Course code</label><input id="cCode" inputmode="numeric" maxlength="6" autocomplete="off"><button class="chip" id="bLoad">Load</button><button class="chip" id="bNew">New course</button></div>
       </div>
+      <p id="cInfo"></p>
+      <div id="lbWrap"><details id="lbMenu"><summary class="lbhead" id="lbSum">Leaderboard</summary><div id="lbSlotMenu"><div id="lbBox"><div id="lb"></div><p id="lbNote" class="hint"></p></div></div></details>
+        <div class="crewrow hide" id="crewRow"><span id="crewName"></span><button class="chip" id="bCrew">Join or set up a crew</button></div>
+        <div id="crewPanel" class="hide">
+          <div id="crewHave" class="hide"><label for="crewCode" id="crewHaveLbl">Invite code — send this to friends</label><div class="coderow"><input id="crewCode" readonly><button class="chip" id="bCopy">Copy</button><button class="chip" id="bLeave">Leave crew</button></div></div>
+          <label for="joinCode" id="joinLbl">Join with an invite link or code</label><div class="coderow"><input id="joinCode" placeholder="XC1-…" autocomplete="off"><button class="chip" id="bJoin">Join</button></div>
+          <details id="crewSetup"><summary>Set up a new crew (you run the results server)</summary>
+            <div class="crewform"><label>Results server URL<input id="cUrl" placeholder="https://xc-results.you.workers.dev" autocomplete="off"></label>
+            <label>Crew key<input id="cKey" autocomplete="off"></label><label>Crew name<input id="cName" maxlength="24" placeholder="Dalziel Stables" autocomplete="off"></label>
+            <button class="chip" id="bMake">Check and save</button></div></details>
+          <p class="hint" id="crewMsg"></p>
+        </div>
+        <div class="coderow"><label for="rider">Your rider name</label><input id="rider" maxlength="20" autocomplete="off" placeholder="e.g. Zoë"></div></div>
     </div>
+    <div class="row"><button class="btn" id="bRide">Ride the course</button><button class="btn2" id="bCust">Customize horse</button></div>
+    <div class="qrow"><span>Graphics</span><div class="chips seg" id="cQual"><button class="chip" data-q="auto">Auto</button><button class="chip" data-q="0">Low</button><button class="chip" data-q="1">Medium</button><button class="chip" data-q="2">High</button><button class="chip" data-q="3">Ultra</button></div></div>
+    <div class="keys">
+      <kbd>W / S  ↑ ↓</kbd><span>Change gait: halt → walk → trot → canter → gallop</span>
+      <kbd>A / D  ← →</kbd><span>Steer</span>
+      <kbd>Space</kbd><span>Jump — faster approach = higher jump</span>
+      <kbd>C · G · R</kbd><span>Camera · ghost of your best run · restart</span>
+    </div>
+    <p class="hint" style="margin-top:14px">Jump the fences in number order, red flag on your right. Clip a fence +3 s, refuse +5 s. Galloping burns stamina; trot or canter to get it back.</p>
+    <p class="hint credits">Sounds: snort by o_ciz, whinnies by 3bagbrew, nicker by gipsi, crowd by kyles, hawk by TRP (CC0); splashes by soundmary (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), all via freesound.org.</p>
+    <p id="build" class="build"></p>
+  </div>
+</div>
 
-    <div id="pause" class="overlay hide">
-      <div class="card">
-        <h2>Paused</h2>
-        <div class="row">
-          <button class="btn" id="bResume">Resume</button><button class="btn2" id="bRestart">Restart</button
-          ><button class="btn3" id="bQuit">Menu</button>
-        </div>
-        <div class="row" style="margin-top: 10px"><button class="chip" id="bPhoto">Photo mode</button></div>
-      </div>
-    </div>
+<div id="pause" class="overlay hide"><div class="card"><h2>Paused</h2><div class="row"><button class="btn" id="bResume">Resume</button><button class="btn2" id="bRestart">Restart</button><button class="btn3" id="bQuit">Menu</button></div><div class="row" style="margin-top:10px"><button class="chip" id="bPhoto">Photo mode</button></div></div></div>
 
-    <div id="done" class="overlay hide">
-      <div class="card">
-        <svg class="rosette" viewBox="0 0 64 64" aria-hidden="true">
-          <g fill="#2f6b45">
-            <path d="M22 40 L14 62 L22 57 L27 63 L30 42Z" />
-            <path d="M42 40 L50 62 L42 57 L37 63 L34 42Z" />
-          </g>
-          <circle cx="32" cy="27" r="24" fill="#2f6b45" />
-          <circle cx="32" cy="27" r="17" fill="#fbfaf5" />
-          <circle cx="32" cy="27" r="12" fill="#d7263d" />
-        </svg>
-        <h2 id="doneTitle">Finished!</h2>
-        <p id="doneSub"></p>
-        <div class="res">
-          <span>Course time</span><b id="rTime"></b><span id="lPen">Penalties</span><b id="rPen"></b
-          ><span>Road apples dropped</span><b id="rApples"></b><span class="tot" id="lTot">Final</span
-          ><b class="tot" id="rTot"></b><span>Personal best</span><b id="rBest"></b>
-        </div>
-        <div id="fxRep" class="hide">
-          <div class="lbhead">Fence by fence</div>
-          <ol id="fxList"></ol>
-          <p id="fxTip"></p>
-          <p id="fxConf" class="hint"></p>
-        </div>
-        <div id="ana" class="hide">
-          <div class="lbhead">Ride analysis</div>
-          <div id="anaLegend" class="analeg"></div>
-          <div id="anaWrap">
-            <div id="anaChart"></div>
-            <div id="anaTip"></div>
-          </div>
-          <div id="anaCall"></div>
-        </div>
-        <p id="netMsg" class="hint"></p>
-        <div id="lbDone">
-          <div class="lbhead">Leaderboard</div>
-          <div id="lbSlotDone"></div>
-        </div>
-        <div class="coderow hide" id="postRow">
-          <label for="rider2">Rider name</label><input id="rider2" maxlength="20" autocomplete="off" /><button
-            class="chip"
-            id="bPost"
-          >
-            Post my time
-          </button>
-        </div>
-        <div class="row">
-          <button class="btn" id="bAgain">Ride again</button><button class="btn2" id="bReplay">Watch replay</button
-          ><button class="btn2" id="bCust2">Customize</button><button class="btn3" id="bMenu2">Menu</button>
-        </div>
-      </div>
-    </div>
+<div id="done" class="overlay hide"><div class="card">
+  <svg class="rosette" viewBox="0 0 64 64" aria-hidden="true"><g fill="#2f6b45"><path d="M22 40 L14 62 L22 57 L27 63 L30 42Z"/><path d="M42 40 L50 62 L42 57 L37 63 L34 42Z"/></g><circle cx="32" cy="27" r="24" fill="#2f6b45"/><circle cx="32" cy="27" r="17" fill="#fbfaf5"/><circle cx="32" cy="27" r="12" fill="#d7263d"/></svg>
+  <h2 id="doneTitle">Finished!</h2><p id="doneSub"></p>
+  <div class="res"><span>Course time</span><b id="rTime"></b><span id="lPen">Penalties</span><b id="rPen"></b><span>Road apples dropped</span><b id="rApples"></b><span class="tot" id="lTot">Final</span><b class="tot" id="rTot"></b><span>Personal best</span><b id="rBest"></b></div>
+  <div id="fxRep" class="hide"><div class="lbhead">Fence by fence</div><ol id="fxList"></ol><p id="fxTip"></p><p id="fxConf" class="hint"></p></div>
+  <div id="ana" class="hide"><div class="lbhead">Ride analysis</div><div id="anaLegend" class="analeg"></div><div id="anaWrap"><div id="anaChart"></div><div id="anaTip"></div></div><div id="anaCall"></div></div>
+  <p id="netMsg" class="hint"></p>
+  <div id="lbDone"><div class="lbhead">Leaderboard</div><div id="lbSlotDone"></div></div>
+  <div class="coderow hide" id="postRow"><label for="rider2">Rider name</label><input id="rider2" maxlength="20" autocomplete="off"><button class="chip" id="bPost">Post my time</button></div>
+  <div class="row"><button class="btn" id="bAgain">Ride again</button><button class="btn2" id="bReplay">Watch replay</button><button class="btn2" id="bCust2">Customize</button><button class="btn3" id="bMenu2">Menu</button></div>
+</div></div>
 
-    <div id="rp" class="hide">
-      <div class="rptag"><span class="dot"></span>REPLAY <b id="rpName"></b> <span id="rpClock">0:00.00</span></div>
-      <div id="rpToast"></div>
-      <div class="rpbar">
-        <button id="rpBack" title="Back 5 s (←)">−5s</button><button id="rpPlay">❚❚</button>
-        <input type="range" id="rpScrub" min="0" max="1000" value="0" aria-label="Replay position" />
-        <button id="rpRate" title="Speed (S)">1×</button><button id="rpCam" title="Camera (C)">Cam: TV</button
-        ><button id="rpPhoto" title="Photo mode (P)">Photo</button
-        ><button id="rpDone" title="Back to results (Esc)">Done</button>
-      </div>
-    </div>
-    <div id="photo" class="hide">
-      <div class="phhint">Drag to orbit · pinch or scroll to zoom</div>
-      <div class="phbar">
-        <div class="chips" id="phLens"></div>
-        <div class="chips" id="phLook"></div>
-        <div class="row" style="margin-top: 6px">
-          <button class="chip" id="phCap">Caption</button><button class="btn" id="phSnap">Take photo</button
-          ><button class="btn3" id="phBack">Back</button>
-        </div>
-      </div>
-    </div>
-    <div id="shot" class="overlay hide">
-      <div class="card">
-        <h2>Photo</h2>
-        <img id="shotImg" alt="Your photo" />
-        <p class="hint">If Save doesn't download here, right-click or long-press the picture to save it.</p>
-        <div class="row">
-          <button class="btn" id="bShotSave">Save</button><button class="btn2 hide" id="bShotShare">Share</button
-          ><button class="btn3" id="bShotClose">Back to camera</button>
-        </div>
-      </div>
-    </div>
+<div id="rp" class="hide">
+  <div class="rptag"><span class="dot"></span>REPLAY <b id="rpName"></b> <span id="rpClock">0:00.00</span></div>
+  <div id="rpToast"></div>
+  <div class="rpbar"><button id="rpBack" title="Back 5 s (←)">−5s</button><button id="rpPlay">❚❚</button>
+    <input type="range" id="rpScrub" min="0" max="1000" value="0" aria-label="Replay position">
+    <button id="rpRate" title="Speed (S)">1×</button><button id="rpCam" title="Camera (C)">Cam: TV</button><button id="rpPhoto" title="Photo mode (P)">Photo</button><button id="rpDone" title="Back to results (Esc)">Done</button></div>
+</div>
+<div id="photo" class="hide">
+  <div class="phhint">Drag to orbit · pinch or scroll to zoom</div>
+  <div class="phbar"><div class="chips" id="phLens"></div><div class="chips" id="phLook"></div>
+    <div class="row" style="margin-top:6px"><button class="chip" id="phCap">Caption</button><button class="btn" id="phSnap">Take photo</button><button class="btn3" id="phBack">Back</button></div></div>
+</div>
+<div id="shot" class="overlay hide"><div class="card"><h2>Photo</h2><img id="shotImg" alt="Your photo">
+  <p class="hint">If Save doesn't download here, right-click or long-press the picture to save it.</p>
+  <div class="row"><button class="btn" id="bShotSave">Save</button><button class="btn2 hide" id="bShotShare">Share</button><button class="btn3" id="bShotClose">Back to camera</button></div></div></div>
 
-    <div id="cust" class="hide">
-      <header>
-        <h2>Your horse</h2>
-        <p class="hint" style="margin: 4px 0 0">Drag the scene to look around.</p>
-      </header>
-      <div class="body">
-        <div class="grp">
-          <span class="lab">Breed</span>
-          <div class="chips" id="cBreed"></div>
-          <p class="hint" id="breedBlurb"></p>
-          <div class="stats" id="breedStats"></div>
-        </div>
-        <div class="grp"><label for="name">Name</label><input id="name" maxlength="20" autocomplete="off" /></div>
-        <div class="grp">
-          <span class="lab">Coat colour</span>
-          <div class="chips" id="cCoat"></div>
-        </div>
-        <div class="grp">
-          <span class="lab">Pattern</span>
-          <div class="chips" id="cPat"></div>
-        </div>
-        <div class="grp">
-          <span class="lab">Face marking</span>
-          <div class="chips" id="cFace"></div>
-        </div>
-        <div class="grp">
-          <span class="lab">Leg markings <span class="hint">(tap a leg to cycle)</span></span>
-          <div class="legs" id="cLegs"></div>
-          <div class="chips" style="margin-top: 8px" id="cLegP"></div>
-        </div>
-        <div class="grp">
-          <span class="lab">Mane &amp; tail</span>
-          <div class="chips" id="cHair"></div>
-        </div>
-        <div class="grp">
-          <span class="lab">Make it unique</span>
-          <div class="chips">
-            <button class="chip" id="bShuffle">Reshuffle patches</button
-            ><button class="chip" id="bRandom">Random horse</button
-            ><button class="chip hide" id="bRetire">Retire</button>
-          </div>
-        </div>
-      </div>
-      <footer><button class="btn3" id="bCustBack">Back</button><button class="btn" id="bCustRide">Ride</button></footer>
-    </div>
+<div id="cust" class="hide">
+  <header><h2>Your horse</h2><p class="hint" style="margin:4px 0 0">Drag the scene to look around.</p></header>
+  <div class="body">
+    <div class="grp"><span class="lab">Breed</span><div class="chips" id="cBreed"></div><p class="hint" id="breedBlurb"></p><div class="stats" id="breedStats"></div></div>
+    <div class="grp"><label for="name">Name</label><input id="name" maxlength="20" autocomplete="off"></div>
+    <div class="grp"><span class="lab">Coat colour</span><div class="chips" id="cCoat"></div></div>
+    <div class="grp"><span class="lab">Pattern</span><div class="chips" id="cPat"></div></div>
+    <div class="grp"><span class="lab">Face marking</span><div class="chips" id="cFace"></div></div>
+    <div class="grp"><span class="lab">Leg markings <span class="hint">(tap a leg to cycle)</span></span><div class="legs" id="cLegs"></div>
+      <div class="chips" style="margin-top:8px" id="cLegP"></div></div>
+    <div class="grp"><span class="lab">Mane &amp; tail</span><div class="chips" id="cHair"></div></div>
+    <div class="grp"><span class="lab">Make it unique</span><div class="chips"><button class="chip" id="bShuffle">Reshuffle patches</button><button class="chip" id="bRandom">Random horse</button><button class="chip hide" id="bRetire">Retire</button></div></div>
+  </div>
+  <footer><button class="btn3" id="bCustBack">Back</button><button class="btn" id="bCustRide">Ride</button></footer>
+</div>
 
-    <script src="three.min.js"></script>
-    <script src="js/1-core.js"></script>
-    <script src="js/2-course.js"></script>
-    <script src="js/3-world.js"></script>
-    <script src="js/3h-horsefield.js"></script>
-    <script src="js/4-horse.js"></script>
-    <script src="js/4a-horse-shape.js"></script>
-    <script src="js/4b-horse-rig.js"></script>
-    <script src="js/4c-horse-color.js"></script>
-    <script src="js/4d-horse-motion.js"></script>
-    <script src="js/4e-horse-init.js"></script>
-    <script src="js/5-effects.js"></script>
-    <script src="js/5a-atmos.js"></script>
-    <script src="js/5s-samples.js"></script>
-    <script src="js/6-game.js"></script>
-    <script src="js/6b-approach.js"></script>
-    <script src="js/7-online.js"></script>
-    <script src="js/7a-analysis.js"></script>
-    <script src="js/7r-replay.js"></script>
-    <script src="js/7s-stable.js"></script>
-    <script src="js/8-main.js"></script>
-  </body>
+<script src="three.min.js"></script>
+<script src="js/1-core.js"></script>
+<script src="js/2-course.js"></script>
+<script src="js/3-world.js"></script>
+<script src="js/3h-horsefield.js"></script>
+<script src="js/4-horse.js"></script>
+<script src="js/4a-horse-shape.js"></script>
+<script src="js/4b-horse-rig.js"></script>
+<script src="js/4c-horse-color.js"></script>
+<script src="js/4d-horse-motion.js"></script>
+<script src="js/4e-horse-init.js"></script>
+<script src="js/5-effects.js"></script>
+<script src="js/5a-atmos.js"></script>
+<script src="js/5s-samples.js"></script>
+<script src="js/6-game.js"></script>
+<script src="js/6b-approach.js"></script>
+<script src="js/7-online.js"></script>
+<script src="js/7a-analysis.js"></script>
+<script src="js/7r-replay.js"></script>
+<script src="js/7s-stable.js"></script>
+<script src="js/8-main.js"></script>
+</body>
 </html>
