@@ -19,8 +19,20 @@ const PACE_MAX = {
   arrow: 10.5,
   drop: 9.5,
   step: 9.5,
+  corner: 10.5,
+  skinny: 10.5,
+  tbrush: 10.5,
+  trak: 11.5,
+  bullfinch: 12,
+  dbrush: 12,
+  wout: 9,
+  wlog: 7.5,
 };
-const paceMax = o => PACE_MAX[o.type] || 99;
+// banks: jumped up onto (from dry land or out of the water), judged by getting up, not by height to spare
+const isBank = o => o.type === 'bank' || o.type === 'wout';
+// what a narrow fence is called when a horse runs out at it
+const NARROW_NAME = { arrow: 'the arrowhead', skinny: 'the skinny', tbrush: 'the triple brush', corner: 'the corner' };
+const paceMax = o => (o.coffin ? 9.5 : PACE_MAX[o.type] || 99);
 
 // how much extra lift over what the fence needs a horse puts in: a bold, confident horse jumps with room to spare
 // (a wide take-off zone); a worried one barely makes the height (a narrow one)
@@ -40,6 +52,11 @@ function approachDoubt(o) {
       [Math.max(0, ((st.ub || 0) - 2.5) / 3), 'pulled up too late'],
       [st.stam < 20 ? (20 - st.stam) / 40 : 0, 'too tired'],
       [Math.max(0, o.need - 0.95) * 0.8, 'big fence'],
+      // a ditch under or in front of a fence, or tall brush: a horse short of confidence looks at it
+      [
+        (o.scare || 0) * (1.6 - st.conf / 100),
+        /trak|ditch|dbrush/.test(o.type) ? 'looked at the ditch' : 'backed off it',
+      ],
     ];
   const d = parts.reduce((s, p) => s + p[0], 0),
     why = parts.reduce((b, p) => (p[0] > b[0] ? p : b), [0, ''])[1];
@@ -65,7 +82,7 @@ function takeoff(o) {
   const q = approachDoubt(o);
   if (q.d > q.tol) return q;
   const v = st.speed,
-    hm = jumpPlan(v, o.need),
+    hm = jumpPlan(v, o.need, o),
     v0 = Math.sqrt(2 * G * hm),
     ideal = (v * v0) / G, // take-off distance that puts the top of the arc over the fence
     dist = -((st.x - o.c.x) * o.t.x + (st.z - o.c.z) * o.t.z),
@@ -87,9 +104,13 @@ function takeoff(o) {
 function fenceVerdict(o, clean, label) {
   const tk = st.tk && st.tk.o === o ? st.tk : null;
   st.tk = null;
-  if (!(o.need > 0) || o.type === 'bank') {
+  if (!(o.need > 0) || isBank(o)) {
     if (clean) addConf(3);
-    st.fx.push({ label, res: 'clear', note: o.type === 'bank' ? 'up the bank' : '' });
+    st.fx.push({
+      label,
+      res: 'clear',
+      note: o.type === 'bank' ? 'up the bank' : o.type === 'wout' ? 'out of the water' : '',
+    });
     return { perfect: false, note: '' };
   }
   const flaws = [];

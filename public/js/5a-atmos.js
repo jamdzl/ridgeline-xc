@@ -56,7 +56,7 @@ const hashStr = s => {
   return h >>> 0;
 };
 function condFor(c) {
-  if (c.key === 'classic' || !c.key) return { tod: 'midday', wx: 'clear' };
+  if (/^classic/.test(c.key || '') || !c.key) return { tod: 'midday', wx: 'clear' };
   const r = mulberry(hashStr(c.key));
   const a = r(),
     b = r();
@@ -125,7 +125,7 @@ function applyAtmos() {
     ? { v: 0.93, d: 1.2, name: 'Snowy' }
     : W.wet
       ? { v: 0.95, d: 1.15, name: 'Soft' }
-      : COND.wx === 'clear' && COND.tod === 'midday' && COURSE.key !== 'classic'
+      : COND.wx === 'clear' && COND.tod === 'midday' && !/^classic/.test(COURSE.key)
         ? { v: 1.01, d: 1, name: 'Good to firm' }
         : { v: 1, d: 1, name: 'Good' };
   rain.visible = !!W.wet;
@@ -776,7 +776,22 @@ function deerHerd(h, dt, hx, hz, mv) {
     d.g.rotation.y = d.yaw;
   }
 }
-let lastNext = -1;
+// spectators at a fence react to how it was jumped (called from the jump judging, once per fence): clear, they jump
+// up and applaud; hit, they gasp and stay put. Applause only ever comes from a crowd that's there.
+function crowdCheer(f, clean, perfect) {
+  for (const c of crowds) {
+    if (c.f !== f) continue;
+    if (!clean) {
+      evlog('gasp', f.label);
+      continue;
+    }
+    c.people.forEach(p => (p.jump = 0.8 + Math.random() * 0.4));
+    if (Math.hypot(c.x - st.x, c.z - st.z) < 40) {
+      snd('applause', perfect ? 1.2 : 0.9);
+      evlog('applause', f.label);
+    }
+  }
+}
 function lifeTick(dt, riding) {
   rainTick(dt);
   snowTick(dt);
@@ -805,19 +820,6 @@ function lifeTick(dt, riding) {
       if (COND.wx !== 'rain' && COND.wx !== 'snow') hawkCry(clamp((x - camera.position.x) / 60, -1, 1));
     }
   }
-  // spectators: shuffle, and cheer when you clear their fence
-  if (riding && st.next !== lastNext) {
-    const cleared = FENCES[st.next - 1];
-    if (lastNext >= 0 && st.next === lastNext + 1)
-      for (const c of crowds)
-        if (c.f === cleared) {
-          c.people.forEach(p => (p.jump = 0.8 + Math.random() * 0.4));
-          // (applause only ever comes from a crowd that's there: the spectators at the fence just jumped)
-          if (Math.hypot(c.x - hx, c.z - hz) < 40) snd('applause', st.lastF && st.lastF.perfect ? 1.2 : 0.9);
-        }
-    lastNext = st.next;
-  }
-  if (!riding) lastNext = -1;
   // ride at them and they scatter: anyone close to the horse, or ahead of it and in its path, runs clear,
   // then wanders back to their spot behind the rope once the horse has gone
   const sp = riding ? st.speed : 0,

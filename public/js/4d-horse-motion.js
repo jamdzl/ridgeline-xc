@@ -201,6 +201,84 @@ function maneLife(rig, dt, s, T) {
         .multiply(_mq.setFromAxisAngle(_mz, flow * 0.15));
     if (u.bend) u.bend.set(-lift, flow * 0.9);
   }
+  if (HAIRDBG && typeof horse !== 'undefined' && rig === horse) hairDbg(rig, dt, s);
+}
+// hair debug (H while riding): each mane lock tinted by how far it's bent (blue straight .. red fully bent), and a
+// readout of what the hair is doing on this machine: how much it lifts and streams, how fast it swings, how jumpy any
+// single lock is from frame to frame, and how evenly frames arrive. A screenshot of it says what the hair is really
+// doing, rather than guessing from how it looks.
+let HAIRDBG = false;
+function toggleHairDbg() {
+  HAIRDBG = !HAIRDBG;
+  const el = document.getElementById('hairDbg');
+  if (el) el.style.display = HAIRDBG ? 'block' : 'none';
+  const rig = typeof horse !== 'undefined' ? horse : null;
+  if (!HAIRDBG && rig && rig.maneS)
+    for (const m of rig.maneS) if (m.userData.c0) (m.material.color = m.userData.c0), delete m.userData.c0;
+}
+const HD = { dt: [], lift: [], t: 0, jump: 0, jn: 0 };
+function hairDbg(rig, dt, s) {
+  let el = document.getElementById('hairDbg');
+  if (!el) {
+    el = document.createElement('pre');
+    el.id = 'hairDbg';
+    el.style.cssText =
+      'position:fixed;left:8px;top:8px;z-index:50;margin:0;padding:8px 10px;background:rgba(0,0,0,.72);color:#dfe;font:12px/1.35 ui-monospace,monospace;border-radius:8px;pointer-events:none';
+    document.body.appendChild(el);
+  }
+  const M = rig.maneS;
+  let sl = 0,
+    sb = 0,
+    mx = 0;
+  for (const m of M) {
+    const u = m.userData,
+      b = u.bend;
+    if (!b) continue;
+    const L = -b.x,
+      F = Math.abs(b.y);
+    sl += L;
+    sb += F;
+    mx = Math.max(mx, L);
+    // frame-to-frame jumps of a single lock (a lock that leaps between frames is what reads as flicker)
+    if (u.pb) {
+      const j = Math.hypot(b.x - u.pb.x, b.y - u.pb.y);
+      if (j > 0.15) HD.jump++;
+      HD.jn++;
+    }
+    u.pb = (u.pb || new THREE.Vector2()).copy(b);
+    // tint: blue (straight) .. green .. red (fully bent)
+    if (!u.c0) u.c0 = m.material.color;
+    const k = clamp(Math.hypot(b.x, b.y) / 1.2, 0, 1);
+    if (m.material.color === u.c0) m.material.color = new THREE.Color();
+    m.material.color.setHSL(0.62 * (1 - k), 0.9, 0.5);
+  }
+  sl /= M.length;
+  sb /= M.length;
+  HD.dt.push(dt);
+  HD.lift.push(sl);
+  if (HD.dt.length > 180) HD.dt.shift(), HD.lift.shift();
+  HD.t += dt;
+  if (HD.t < 0.25) return;
+  HD.t = 0;
+  const n = HD.dt.length,
+    mdt = HD.dt.reduce((a, b) => a + b, 0) / n,
+    sdt = Math.sqrt(HD.dt.reduce((a, b) => a + (b - mdt) ** 2, 0) / n),
+    ml = HD.lift.reduce((a, b) => a + b, 0) / n;
+  let cross = 0;
+  for (let i = 1; i < n; i++) if (HD.lift[i - 1] - ml < 0 !== HD.lift[i] - ml < 0) cross++;
+  const span = mdt * n,
+    pp = Math.max(...HD.lift) - Math.min(...HD.lift),
+    deg = r => (r * 57.3).toFixed(0) + '°';
+  el.textContent = [
+    'HAIR DEBUG (H to close)',
+    `camera ${typeof camMode !== 'undefined' ? ['chase', 'high', 'close', 'ears', 'rider'][camMode] : '?'}   speed ${s.speed.toFixed(1)} m/s${s.air ? '  airborne' : ''}`,
+    `frames ${(1 / mdt).toFixed(0)} fps, ${(mdt * 1000).toFixed(1)} ± ${(sdt * 1000).toFixed(1)} ms`,
+    `mane lift  mean ${deg(sl)}  max ${deg(mx)}   swing ${deg(pp)} at ${(cross / 2 / span).toFixed(1)}/s`,
+    `mane stream back  mean ${deg(sb)}`,
+    `locks jumping >9° in one frame: ${((100 * HD.jump) / Math.max(1, HD.jn)).toFixed(2)}%`,
+    `neck accel  up ${rig.mac ? rig.mac[1].toFixed(1) : '-'}  side ${rig.mac ? rig.mac[0].toFixed(1) : '-'}  fwd ${rig.mac ? rig.mac[2].toFixed(1) : '-'} m/s²`,
+  ].join('\n');
+  HD.jump = HD.jn = 0;
 }
 const DOCK = 4,
   NTS = 14,
@@ -511,12 +589,21 @@ function animHorse(rig, dt, s, onStep) {
   const g = gp(s.speed, rig.B && rig.B.gt === 'iceland' ? GT_ICE : GT),
     Bs = (rig.B && rig.B.st) || {},
     KN = Bs.knee || 1;
-  rig.phase += g.f * (Bs.stride || 1) * dt;
+  const fr = g.f * (Bs.stride || 1);
+  rig.phase += fr * dt;
+  // each leg keeps its own place in the stride (rig.lp), always running forwards and drawn towards where the gait
+  // puts it over a stride or so. (Read straight off the blended gait, a change of gait could run a leg's stride
+  // backwards: slowing from trot to walk the near hind moonwalked, dragging its hoof and stamping a trail of prints.)
+  if (!rig.lp) rig.lp = g.off.map(o => frac(rig.phase + o));
+  for (let i = 0; i < 4; i++) {
+    const d = frac(rig.phase + g.off[i] - rig.lp[i] + 0.5) - 0.5;
+    rig.lp[i] = frac(rig.lp[i] + fr * dt * (1 + clamp(d * 3, -0.6, 0.9)));
+  }
   const T = s.time;
   const air = (rig.airB = lerp(rig.airB || 0, s.air ? 1 : 0, 1 - Math.exp(-dt * 14))),
     k = clamp(s.vy / (s.v0 || 7), -1, 1),
     kk = (k + 1) / 2;
-  if (s.rear > 0 && !(rig.prear > 0)) rig.rk = s.speed > 6.5 ? 'stop' : 'rear';
+  if (s.rear > 0 && !(rig.prear > 0)) rig.rk = s.rk || (s.speed > 6.5 ? 'stop' : 'rear');
   rig.prear = s.rear;
   const rt = s.rear > 0 ? 1.6 - s.rear : 0,
     rr =
@@ -533,6 +620,7 @@ function animHorse(rig, dt, s, onStep) {
     rig.landT = 0;
     rig.landK = clamp((s.v0 || 5) / 6, 0.6, 1.2);
     rig.phase = frac(0.04 - g.off[0]);
+    rig.lp = g.off.map(o => frac(rig.phase + o)); // (landing: every leg starts afresh)
   }
   rig.wasAir = !!s.air;
   rig.landT = rig.landT == null ? 9 : rig.landT + dt;
@@ -553,7 +641,7 @@ function animHorse(rig, dt, s, onStep) {
       Hn = 0,
       side = 0;
     rig.legs.forEach((L, i) => {
-      const p = frac(rig.phase + g.off[i]),
+      const p = rig.lp[i],
         d0 = du0(L),
         w = p < d0 ? Math.sin((Math.PI * p) / d0) * (L.front ? 0.58 : 0.42) : 0;
       if (L.front) F += w;
@@ -616,9 +704,15 @@ function animHorse(rig, dt, s, onStep) {
     // (leaning into a turn, the inside legs fold under the body: they don't hold it up off the outside ones)
     const T2 = (rig.up || 0) * (1 - sstep(0.04, 0.15, Math.abs(s.roll || 0))) - rig.drop,
       w = 20,
-      h = Math.min(dt, 0.05);
-    rig.cv = (rig.cv || 0) + (w * w * (T2 - (rig.cy || 0)) - 2 * w * (rig.cv || 0)) * h;
-    rig.cy = (rig.cy || 0) + rig.cv * h;
+      // (in small fixed steps: one big step on a long frame overshot, and grew each frame until the horse flew apart)
+      ns = Math.max(1, Math.ceil(Math.min(dt, 0.1) / 0.008)),
+      h = Math.min(dt, 0.1) / ns;
+    rig.cv = rig.cv || 0;
+    rig.cy = rig.cy || 0;
+    for (let i = 0; i < ns; i++) {
+      rig.cv += (w * w * (T2 - rig.cy) - 2 * w * rig.cv) * h;
+      rig.cy += rig.cv * h;
+    }
     if (s.air || s.speed < 0.3) (rig.cy = T2), (rig.cv = 0);
   }
   rig.body.position.y = rig.by + bob - (s.speed > 0 ? 0.02 : 0) + rig.cy;
@@ -638,7 +732,7 @@ function animHorse(rig, dt, s, onStep) {
   // the back: rounds as the hind legs come under and push (gathered), lengthens as they trail behind (extended);
   // over a fence it rounds over the top
   {
-    const p2 = frac(rig.phase + g.off[2]),
+    const p2 = rig.lp[2],
       A = 0.006 * mv + 0.07 * cg + 0.02 * g.gal,
       fg = -A * Math.cos(TAU * (p2 - 0.3 * g.duty)),
       fa = -0.06 * (1 - Math.abs(k));
@@ -683,7 +777,7 @@ function animHorse(rig, dt, s, onStep) {
     ta = clamp(Math.abs(om) / 1.1, 0, 1) * (1 - 0.6 * cg) * sstep(0.2, 1, s.speed);
   rig.lat = rig.lat || [0, 0, 0, 0];
   rig.legs.forEach((L, i) => {
-    const p = frac(rig.phase + g.off[i]),
+    const p = rig.lp[i],
       du = L.front ? duF : duH,
       Ls = fs > 0 ? (s.speed * du) / fs : 0,
       st = p < du,
@@ -1013,7 +1107,7 @@ function animHorse(rig, dt, s, onStep) {
         const tz =
           Math.sin(T * (s.idle ? 2 : 3.4) - i * 0.45) *
             (s.idle ? 0.035 + 0.06 * Math.max(0, Math.sin(T * 0.4)) : 0.012) +
-          sw * Math.sin(TAU * frac(rig.phase + g.off[2]) - i * 0.35);
+          sw * Math.sin(TAU * rig.lp[2] - i * 0.35);
         const fx = -ay * 0.012 * (0.4 + f),
           fz = (-om * s.speed * 0.13 - yawAcc * 0.06) * (0.3 + f);
         P.vx += (k * (tx - P.x) - c * P.vx + fx) * h;

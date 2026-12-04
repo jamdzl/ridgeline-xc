@@ -120,6 +120,43 @@ const TEX_DIRT = detailTex((g, S) => {
     });
   }
 });
+// the track drawn into a texture over the terrain (about 0.4 m a pixel): red, how much of the dirt (full to 2.6 m from
+// the line, gone by 4.6 m); green, the mown verge (to 10 m). Built up as round-capped strokes from widest to
+// narrowest, each pixel keeping its highest value, then filtered smoothly by the GPU.
+function trackTex(S) {
+  const N = 2048,
+    cv = document.createElement('canvas');
+  cv.width = cv.height = N;
+  const x = cv.getContext('2d'),
+    k = N / S,
+    path = () => {
+      x.beginPath();
+      SAMP.forEach(([px, pz], i) => (i ? x.lineTo : x.moveTo).call(x, (px + S / 2) * k, (pz + S / 2) * k));
+      x.closePath();
+    };
+  x.fillStyle = '#000';
+  x.fillRect(0, 0, N, N);
+  x.globalCompositeOperation = 'lighten';
+  x.lineCap = x.lineJoin = 'round';
+  for (const [a, b, ch] of [
+    [5, 10, 'g'],
+    [2.6, 4.6, 'r'],
+  ])
+    for (let j = 16; j >= 0; j--) {
+      const d = a + ((b - a) * j) / 16,
+        v = Math.round(255 * (1 - sstep(a, b, d)));
+      x.strokeStyle = ch === 'r' ? `rgb(${v},0,0)` : `rgb(0,${v},0)`;
+      x.lineWidth = 2 * d * k;
+      path();
+      x.stroke();
+    }
+  const t = new THREE.CanvasTexture(cv);
+  t.flipY = false;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.anisotropy = 4;
+  return t;
+}
 function buildTerrain() {
   {
     const S = 820,
@@ -149,14 +186,9 @@ function buildTerrain() {
         .lerp(G1, sstep(0.3, 0.55, n))
         .lerp(G2, sstep(0.55, 0.8, n) * 0.8);
       c.multiplyScalar(0.9 + 0.18 * n2);
-      const d = trackDist(x, z);
+      // (the track itself, mown verge and dirt, is painted per pixel from TRACK_TEX in the shader: painted per vertex,
+      // 3 m apart, its edges came out in steps)
       let dk = 0;
-      if (d < 10) c.lerp(MOW, (1 - sstep(5, 10, d)) * 0.55);
-      if (d < 5) {
-        const k = 1 - sstep(2.6, 4.6 + n2 * 0.8, d);
-        c.lerp(n2 > 0.5 ? DIRT : DIRT2, k * 0.92);
-        dk = k;
-      }
       const pd = Math.hypot(x - pondC.x, z - pondC.z);
       if (pd < POND_R * 1.5) {
         const k = 1 - sstep(POND_R * 0.9, POND_R * 1.5, pd);
@@ -176,9 +208,14 @@ function buildTerrain() {
     g.computeVertexNormals();
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
     mat.name = 'terrain';
+    const TT = trackTex(S);
     mat.onBeforeCompile = sh => {
       sh.uniforms.tG = { value: TEX_GRASS };
       sh.uniforms.tD = { value: TEX_DIRT };
+      sh.uniforms.tTr = { value: TT };
+      sh.uniforms.cMow = { value: MOW };
+      sh.uniforms.cD1 = { value: DIRT };
+      sh.uniforms.cD2 = { value: DIRT2 };
       sh.vertexShader =
         'attribute float aDirt;varying float vDirt;varying vec2 vWXZ;\n' +
         sh.vertexShader.replace(
@@ -186,16 +223,24 @@ function buildTerrain() {
           '#include <begin_vertex>\nvDirt=aDirt;vWXZ=(modelMatrix*vec4(position,1.)).xz;',
         );
       sh.fragmentShader =
-        'uniform sampler2D tG,tD;varying float vDirt;varying vec2 vWXZ;\n' +
-        sh.fragmentShader.replace(
-          '#include <map_fragment>',
-          `vec3 g1=texture2D(tG,vWXZ*.42).rgb,g2=texture2D(tG,vWXZ*.067+.31).rgb,d1=texture2D(tD,vWXZ*.55).rgb,d2=texture2D(tD,vWXZ*.11+.17).rgb;
-     vec3 gd=mix(g1,g2,.45)*2.05,dd=mix(d1,d2,.35)*2.0;diffuseColor.rgb*=mix(gd,dd,smoothstep(.15,.75,vDirt));`,
-        );
+        'uniform sampler2D tG,tD,tTr;uniform vec3 cMow,cD1,cD2;varying float vDirt;varying vec2 vWXZ;float tDk;\n' +
+        sh.fragmentShader
+          .replace(
+            '#include <map_fragment>',
+            `vec3 g1=texture2D(tG,vWXZ*.42).rgb,g2=texture2D(tG,vWXZ*.067+.31).rgb,d1=texture2D(tD,vWXZ*.55).rgb,d2=texture2D(tD,vWXZ*.11+.17).rgb;
+     vec4 tr=texture2D(tTr,vWXZ/${S.toFixed(1)}+.5);float tn=dot(d2,vec3(.33))*2.-.6;
+     tDk=clamp(tr.r+(tn-.2)*.35*tr.r*(1.-tr.r)*4.,0.,1.);float dkk=max(vDirt,tDk);
+     vec3 gd=mix(g1,g2,.45)*2.05,dd=mix(d1,d2,.35)*2.0;diffuseColor.rgb*=mix(gd,dd,smoothstep(.15,.75,dkk));`,
+          )
+          .replace(
+            '#include <color_fragment>',
+            `{vec3 vc=vColor;vc=mix(vc,cMow,tr.g*.55);vc=mix(vc,mix(cD2,cD1,smoothstep(.35,.65,tn)),tDk*.92);diffuseColor.rgb*=vc;}`,
+          );
     };
-    snowify(mat, 1, '(1.-.55*smoothstep(.2,.8,vDirt))');
+    snowify(mat, 1, '(1.-.55*smoothstep(.2,.8,max(vDirt,tDk)))');
     const m = new THREE.Mesh(g, mat);
     m.receiveShadow = true;
+    m.renderOrder = -3; // (first: ditches open holes in it, see ditchPit)
     world.add(m);
   }
   // water
@@ -235,50 +280,133 @@ function buildTerrain() {
       (rnd() < 0.62 ? pines : oaks).push(t);
       TREES.push(t);
     }
-    const mk = (geo, mat, list, fn) => {
-      const m = new THREE.InstancedMesh(geo, mat, list.length),
-        o = new THREE.Object3D(),
-        c = new THREE.Color();
-      list.forEach((t, i) => {
-        fn(o, t);
-        o.updateMatrix();
-        m.setMatrixAt(i, o.matrix);
-        c.setHSL(0.27 + rnd() * 0.06, 0.35 + rnd() * 0.15, 0.2 + rnd() * 0.08);
-        m.setColorAt && mat.userData.tint && m.setColorAt(i, c);
-      });
-      m.castShadow = true;
-      m.receiveShadow = true;
-      world.add(m);
+    // each tree's leaf tint (drawn from the course's random sequence exactly as before, so everything placed after the
+    // trees, grass, flowers and rocks, lands where it always did)
+    const tint = list =>
+      list.map(() => new THREE.Color().setHSL(0.27 + rnd() * 0.06, 0.35 + rnd() * 0.15, 0.2 + rnd() * 0.08));
+    tint(pines);
+    const pineTint = tint(pines);
+    tint(pines);
+    tint(oaks);
+    const oakTint = tint(oaks);
+    const bark = new THREE.MeshStandardMaterial({ color: '#5b4331', roughness: 1, flatShading: true });
+    // leaves sway a little in the breeze, more towards the top of the crown; and the near and far versions of a tree
+    // dissolve into each other across a 25 m band, pixel by pixel in a fine pattern (each pixel drawn by exactly one
+    // of them), so a tree never visibly swaps shape as you ride
+    const sway = (mat, lod) => {
+      mat.onBeforeCompile = sh => {
+        sh.uniforms.uT = U_TIME;
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', '#include <common>\nuniform float uT;varying float vLod;')
+          .replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+          {vec4 tw=instanceMatrix*vec4(0.,0.,0.,1.);float sw=max(0.,position.y-2.6);
+          transformed.x+=sin(uT*.8+tw.x*.07+tw.z*.05)*sw*.02;transformed.z+=cos(uT*.65+tw.z*.06+tw.x*.03)*sw*.014;}`,
+          )
+          .replace(
+            '#include <project_vertex>',
+            `{vec4 t0=modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.);
+          vLod=smoothstep(${(TREE_NEAR - 25).toFixed(1)},${TREE_NEAR.toFixed(1)},distance(cameraPosition.xz,t0.xz));}
+          #include <project_vertex>`,
+          );
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying float vLod;')
+          .replace(
+            '#include <clipping_planes_fragment>',
+            `#include <clipping_planes_fragment>
+          {float dn=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));if(${lod > 0 ? 'dn<vLod' : 'dn>=vLod'})discard;}`,
+          );
+      };
+      mat.customProgramCacheKey = () => 'tree-sway' + lod;
+      return mat;
     };
-    const bark = new THREE.MeshStandardMaterial({ color: '#5b4331', roughness: 1 });
-    const pineM = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, flatShading: true });
-    pineM.userData.tint = 1;
-    snowify(pineM, 0.8);
-    const oakM = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, flatShading: true });
-    oakM.userData.tint = 1;
-    snowify(oakM, 0.7);
-    mk(new THREE.CylinderGeometry(0.18, 0.3, 3, 6).translate(0, 1.5, 0), bark, pines, (o, t) => {
-      o.position.set(t.x, t.y, t.z);
-      o.scale.setScalar(t.s);
-      o.rotation.set(0, t.rot, 0);
-    });
-    mk(new THREE.ConeGeometry(2.3, 5, 7).translate(0, 4.4, 0), pineM, pines, (o, t) => {
-      o.position.set(t.x, t.y, t.z);
-      o.scale.setScalar(t.s);
-    });
-    mk(new THREE.ConeGeometry(1.7, 4, 7).translate(0, 7, 0), pineM, pines, (o, t) => {
-      o.position.set(t.x, t.y, t.z);
-      o.scale.setScalar(t.s);
-    });
-    mk(new THREE.CylinderGeometry(0.25, 0.4, 3.2, 6).translate(0, 1.6, 0), bark, oaks, (o, t) => {
-      o.position.set(t.x, t.y, t.z);
-      o.scale.setScalar(t.s);
-    });
-    mk(new THREE.IcosahedronGeometry(2.6, 1).translate(0, 4.6, 0), oakM, oaks, (o, t) => {
-      o.position.set(t.x, t.y, t.z);
-      o.scale.set(t.s * 1.2, t.s, t.s * 1.1);
-      o.rotation.y = t.rot;
-    });
+    const leafM = (lod, sn) =>
+      snowify(
+        sway(
+          new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, flatShading: true, vertexColors: true }),
+          lod,
+        ),
+        sn,
+      );
+    const pineM = leafM(1, 0.8),
+      oakM = leafM(1, 0.7),
+      pineFarM = leafM(-1, 0.8),
+      oakFarM = leafM(-1, 0.7);
+    // up close each tree is drawn in full: an oak's crown a cluster of rounded masses over a tapering trunk that forks
+    // into it, a pine's in five tiers drooping to the ground; further off, the same crowns with fewer facets (an
+    // oak's masses a fifth as many, a pine's tiers six-sided), so the outline never changes (see treeTick)
+    const oakCrownG = det =>
+        treeGeo(
+          [
+            [0, 4.7, 0, 2.0],
+            [1.55, 4.25, 0.35, 1.45],
+            [-1.3, 4.4, 0.9, 1.5],
+            [-0.6, 4.3, -1.5, 1.4],
+            [0.9, 4.6, -1.2, 1.35],
+            [0.2, 5.95, 0.15, 1.5],
+            [-1.0, 5.4, -0.2, 1.1],
+          ].map(([x, y, z, r], i) => {
+            const g = new THREE.IcosahedronGeometry(r, det);
+            g.scale(1, 0.86, 1).translate(x, y, z);
+            return [g, y2 => 0.66 + 0.4 * sstep(3, 6.8, y2) + (i % 3) * 0.03];
+          }),
+        ),
+      oakWood = treeGeo([
+        [new THREE.CylinderGeometry(0.2, 0.42, 3.6, 7).translate(0, 1.8, 0), null],
+        ...[
+          [0.9, 0.6],
+          [2.9, 0.65],
+          [4.9, 0.6],
+        ].map(([a, tilt]) => [
+          new THREE.CylinderGeometry(0.06, 0.13, 1.9, 5)
+            .translate(0, 0.95, 0)
+            .rotateZ(-tilt)
+            .rotateY(a)
+            .translate(0, 2.9, 0),
+          null,
+        ]),
+      ]),
+      pineCrownG = seg =>
+        treeGeo(
+          [
+            [2.5, 2.6, 2.0],
+            [2.1, 2.4, 3.4],
+            [1.7, 2.2, 4.75],
+            [1.25, 2.0, 6.05],
+            [0.8, 1.9, 7.3],
+          ].map(([r, h, y0]) => {
+            const g = new THREE.ConeGeometry(r, h, seg, 1).translate(0, y0 + h / 2, 0);
+            // (each tier darker underneath, where its own branches shade it)
+            return [g, y2 => 0.62 + 0.42 * sstep(y0, y0 + h * 0.7, y2)];
+          }),
+        ),
+      pineWood = new THREE.CylinderGeometry(0.14, 0.3, 3.2, 6).translate(0, 1.6, 0);
+    const mats = (list, sc) =>
+      list.map(t => {
+        const o = new THREE.Object3D();
+        o.position.set(t.x, t.y, t.z);
+        sc(o, t);
+        o.updateMatrix();
+        return o.matrix.clone();
+      });
+    TREE_LOD.length = 0;
+    TREE_LOD.push(
+      treeLod(
+        mats(pines, (o, t) => (o.scale.setScalar(t.s), (o.rotation.y = t.rot))),
+        pineTint,
+        [pineCrownG(9), pineM, pineWood, bark],
+        [pineCrownG(6), pineFarM],
+      ),
+      treeLod(
+        mats(oaks, (o, t) => (o.scale.set(t.s * 1.2, t.s, t.s * 1.1), (o.rotation.y = t.rot))),
+        oakTint,
+        [oakCrownG(1), oakM, oakWood, bark],
+        [oakCrownG(0), oakFarM],
+      ),
+    );
+    TREE_LOD.forEach(l => l.meshes.forEach(m => world.add(m)));
+    TREE_LOD.last = null;
     for (const t of TREES) {
       const k = Math.floor(t.x / TB) + ',' + Math.floor(t.z / TB);
       if (!tgrid.has(k)) tgrid.set(k, []);
@@ -327,15 +455,27 @@ function buildTerrain() {
         );
         sh.vertexShader =
           'uniform float uT;\n' +
-          sh.vertexShader.replace(
-            '#include <begin_vertex>',
-            `#include <begin_vertex>
+          sh.vertexShader
+            .replace(
+              '#include <begin_vertex>',
+              `#include <begin_vertex>
      vec4 wp0=instanceMatrix*vec4(0.,0.,0.,1.);float hh=position.y;
-     transformed.x+=sin(uT*1.6+wp0.x*.13+wp0.z*.09)*hh*.28+sin(uT*3.7+wp0.z*.7)*hh*.06;transformed.z+=cos(uT*1.2+wp0.z*.11)*hh*.18;`,
-          );
+     transformed.x+=sin(uT*1.6+wp0.x*.13+wp0.z*.09)*hh*.28+sin(uT*3.7+wp0.z*.7)*hh*.06;transformed.z+=cos(uT*1.2+wp0.z*.11)*hh*.18;
+     // thinning with distance: each clump has its own rank (aR) and stays while the density here is above it,
+     // shrinking smoothly away as it crosses, so the grass thins out with no popping
+     float gd=distance(cameraPosition.xz,(modelMatrix*wp0).xz);
+     float gf=gd<GR_NEAR?1.:gd<GR_MID?mix(1.,GR_MIDK,(gd-GR_NEAR)/(GR_MID-GR_NEAR)):mix(GR_MIDK,0.,clamp((gd-GR_MID)/(GR_FAR-GR_MID),0.,1.));
+     transformed*=smoothstep(aR,aR+.08,gf*uQ);`,
+            )
+            .replace('#include <common>', '#include <common>\nattribute float aR;\nuniform float uQ;');
+        for (const [k, v] of Object.entries(GR_D).sort((p, q) => q[0].length - p[0].length))
+          sh.vertexShader = sh.vertexShader.split(k).join(v.toFixed(2));
+        sh.uniforms.uQ = GR_Q;
       };
+      // laid out in 40 m tiles, each its own batch: tiles out of view are skipped, and far ones drawn only as far as
+      // their grass reaches (see grassTick)
       const n = matchMedia('(pointer:coarse)').matches ? 24000 : 52000,
-        gm = new THREE.InstancedMesh(geo, mat, n),
+        tiles = new Map(),
         o = new THREE.Object3D(),
         c = new THREE.Color();
       let k = 0;
@@ -359,17 +499,39 @@ function buildTerrain() {
         const s = (0.7 + rnd() * 0.8) * tall;
         o.scale.set(s, s * (0.8 + rnd() * 0.5), s);
         o.updateMatrix();
-        gm.setMatrixAt(k, o.matrix);
         const nn = fbm(x * 0.018, 0, z * 0.018);
         c.setHSL(0.21 + nn * 0.06 + rnd() * 0.03, 0.5 + rnd() * 0.12, 0.29 + nn * 0.1 + rnd() * 0.07);
-        gm.setColorAt(k, c);
+        const tk = Math.floor(x / GR_TILE) + ',' + Math.floor(z / GR_TILE);
+        if (!tiles.has(tk))
+          tiles.set(tk, {
+            m: [],
+            c: [],
+            x: (Math.floor(x / GR_TILE) + 0.5) * GR_TILE,
+            z: (Math.floor(z / GR_TILE) + 0.5) * GR_TILE,
+          });
+        const T = tiles.get(tk);
+        T.m.push(o.matrix.clone());
+        T.c.push(c.clone());
         k++;
       }
-      gm.count = k;
-      gm.userData.full = k;
-      gm.receiveShadow = true;
-      world.add(gm);
-      GRASS = gm;
+      const all = [];
+      for (const T of tiles.values()) {
+        const nt = T.m.length,
+          gm = new THREE.InstancedMesh(geo.clone(), mat, nt),
+          rk = new Float32Array(nt);
+        T.m.forEach((m, i) => {
+          gm.setMatrixAt(i, m);
+          gm.setColorAt(i, T.c[i]);
+          rk[i] = (i + 0.5) / nt; // (placed in random order, so the first so-many are an even thinning)
+        });
+        gm.geometry.setAttribute('aR', new THREE.InstancedBufferAttribute(rk, 1));
+        gm.computeBoundingSphere();
+        gm.receiveShadow = true;
+        gm.userData = { full: nt, x: T.x, z: T.z };
+        world.add(gm);
+        all.push(gm);
+      }
+      GRASS = { tiles: all, full: k, visible: true };
     }
     // wildflowers in drifts (California poppies, lupine, white yarrow, buttercups)
     {
@@ -660,7 +822,7 @@ function flagPole(grp, x, red) {
   grp.add(f);
   return p;
 }
-function buildFence(type, h, W) {
+function buildFence(type, h, W, lv = lvOf(COURSE.diff), rnd = mulberry(h * 1000 + W * 77)) {
   const g = new THREE.Group(),
     hw = W / 2;
   const post = (x, ph) => {
@@ -672,12 +834,7 @@ function buildFence(type, h, W) {
     l.rotation.z = Math.PI / 2;
     l.position.y = h / 2;
     g.add(l);
-    for (const s of [-1, 1]) {
-      const e = new THREE.Mesh(new THREE.CircleGeometry(h / 2, 14), wood2);
-      e.position.set(s * hw, h / 2, 0);
-      e.rotation.y = (s * Math.PI) / 2;
-      g.add(e);
-    }
+    logEnds(g, W, h / 2, (h / 2) * 0.92, h / 2, 14);
   }
   // triple bar: three rails stepping up from front to back over a spread, like a staircase the horse jumps in one go
   else if (type === 'triple') {
@@ -695,6 +852,8 @@ function buildFence(type, h, W) {
       r.userData.rail = Hs[k] + k * 0.001;
       g.add(r);
     });
+    pins(g, hw + 0.15, h, 0.75);
+    groundLine(g, W, -1.05);
   } else if (type === 'rails') {
     for (const x of [-hw, -hw / 3, hw / 3, hw]) post(x, h + 0.1);
     for (const y of [h, h * 0.55]) {
@@ -704,36 +863,52 @@ function buildFence(type, h, W) {
       r.userData.rail = y;
       g.add(r);
     }
+    pins(g, hw + 0.15, h, 0);
+    // a ground line (an upright with none is only for Advanced, and then rarely)
+    groundLine(g, W, -0.4);
   } else if (type === 'hedge') {
-    g.add(box(W, h + 0.2, 1.3, hedgeM, 0, (h - 0.2) / 2, 0));
-    g.add(box(W - 0.3, 0.2, 0.9, hedgeM, 0, h + 0.02, 0));
+    buildHedge(g, W, h, rnd);
   } else if (type === 'wall') {
-    g.add(box(W, h + 0.4, 0.75, stoneM, 0, (h - 0.4) / 2, 0));
+    g.add(boards(W, h + 0.4, 0.75, 0, (h - 0.4) / 2, 0, wallM));
     g.add(box(W + 0.1, 0.14, 0.85, capM, 0, h - 0.02, 0));
   } else if (type === 'table') {
-    g.add(box(W, h + 0.4, 1.6, wood, 0, (h - 0.4) / 2, 0));
-    g.add(box(W + 0.2, 0.1, 1.8, wood2, 0, h, 0));
-  } else if (type === 'brush') {
-    g.add(box(W, 0.9, 1, wood, 0, 0.05, 0));
-    const n = Math.floor(W * 3);
-    for (let i = 0; i < n; i++) {
-      const c = new THREE.Mesh(new THREE.ConeGeometry(0.22, h - 0.3, 5), hedgeM);
-      c.position.set(-hw + 0.2 + (i * (W - 0.4)) / (n - 1), 0.5 + (h - 0.3) / 2 - 0.05, ((i % 3) - 1) * 0.15);
-      c.castShadow = true;
-      g.add(c);
-    }
-  } else if (type === 'coop') {
-    const s = new THREE.Shape();
-    s.moveTo(-0.9, -0.3);
-    s.lineTo(0, h);
-    s.lineTo(0.9, -0.3);
-    s.lineTo(-0.9, -0.3);
-    const geo = new THREE.ExtrudeGeometry(s, { depth: W, bevelEnabled: false, steps: 12 });
-    geo.translate(0, 0, -hw);
-    geo.rotateY(Math.PI / 2);
-    const m = new THREE.Mesh(geo, wood);
-    m.castShadow = m.receiveShadow = true;
-    g.add(m);
+    // a boarded table, its leading edge sloped and rounded off as the guidelines ask (it's what a horse that gets in
+    // close meets first)
+    g.add(
+      profile(
+        [
+          [1.05, -0.3],
+          [0.98, h - 0.3],
+          [0.9, h - 0.08],
+          [0.78, h],
+          [-0.8, h],
+          [-0.8, -0.3],
+        ],
+        W,
+      ),
+    );
+    g.add(boards(W + 0.16, 0.06, 1.66, 0, h + 0.01, -0.02, boardDkM));
+  } else if (type === 'brush') brushBox(g, W, h, -0.5, 0.5, rnd);
+  else if (type === 'bullfinch') brushBox(g, W, h, -0.5, 0.5, rnd, { bull: 0.8 });
+  else if (type === 'tbrush') return buildTBrush(h, lv, rnd);
+  else if (type === 'dbrush') return buildDBrush(h, W, lv, rnd);
+  else if (type === 'wlog') return buildWLog(h, W);
+  else if (type === 'coop') {
+    g.add(
+      profile(
+        [
+          [0.9, -0.3],
+          [0.05, h],
+          [-0.05, h],
+          [-0.9, -0.3],
+        ],
+        W,
+      ),
+    );
+    const ridge = cyl(0.07, 0.07, W + 0.1, wood2, 8);
+    ridge.rotation.z = Math.PI / 2;
+    ridge.position.y = h - 0.02;
+    g.add(ridge);
   } else if (type === 'barrels') {
     const n = Math.round(W / 1.15);
     for (let i = 0; i < n; i++) {
@@ -810,6 +985,106 @@ function fitBank(g, c, t) {
     o.geometry.computeBoundingSphere();
   });
 }
+// grass density by distance from the camera: full to GR_NEAR, thinning to GR_MIDK by GR_MID, gone by GR_FAR (a 30 cm
+// blade is a pixel or two out there, and the ground's own texture carries the grass)
+const GR_TILE = 40,
+  GR_D = { GR_NEAR: 45, GR_MID: 110, GR_MIDK: 0.35, GR_FAR: 160 },
+  GR_Q = { value: 1 };
+function grDens(d) {
+  const { GR_NEAR: a, GR_MID: b, GR_MIDK: k, GR_FAR: f } = GR_D;
+  return d < a ? 1 : d < b ? lerp(1, k, (d - a) / (b - a)) : lerp(k, 0, Math.min(1, (d - b) / (f - b)));
+}
+// each frame: draw each tile only as far through its clumps as the densest point of it needs
+function grassTick(cam) {
+  if (!GRASS) return;
+  const R = GR_TILE * 0.71;
+  for (const t of GRASS.tiles) {
+    const u = t.userData,
+      d = Math.max(0, Math.hypot(u.x - cam.position.x, u.z - cam.position.z) - R),
+      f = grDens(d) * GR_Q.value,
+      n = Math.min(u.full, Math.ceil(u.full * Math.min(1, f + 0.08)));
+    t.count = n;
+    t.visible = GRASS.visible && f > 0;
+  }
+}
+// trees: one flat-shaded geometry from several parts, with a light-to-shade colour per part by height (vertex colours,
+// multiplied by each tree's own leaf tint)
+function treeGeo(parts) {
+  const P = [],
+    N = [],
+    C = [];
+  for (const [g0, shade] of parts) {
+    const g = g0.index ? g0.toNonIndexed() : g0;
+    g.computeVertexNormals();
+    const p = g.attributes.position,
+      n = g.attributes.normal;
+    for (let i = 0; i < p.count; i++) {
+      P.push(p.getX(i), p.getY(i), p.getZ(i));
+      N.push(n.getX(i), n.getY(i), n.getZ(i));
+      const k = shade ? shade(p.getY(i)) : 1;
+      C.push(k, k, k);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+  return g;
+}
+// one kind of tree drawn two ways: in full near the camera, simply further off. Each holds every tree's placement and
+// tint; treeTick sorts them between the two each time the camera has moved a few metres.
+const TREE_LOD = [];
+function treeLod(M, tints, near, far) {
+  const n = M.length,
+    mk = (geo, mat, tinted) => {
+      const m = new THREE.InstancedMesh(geo, mat, n);
+      m.castShadow = m.receiveShadow = true;
+      m.count = 0;
+      if (tinted) m.setColorAt(0, new THREE.Color());
+      return m;
+    },
+    nc = mk(near[0], near[1], true),
+    fc = mk(far[0], far[1], true),
+    // (trunks are cheap: every tree keeps its own at any distance)
+    w = mk(near[2], near[3]);
+  M.forEach((m, i) => w.setMatrixAt(i, m));
+  w.count = n;
+  w.computeBoundingSphere();
+  return { M, tints, nc, fc, meshes: [nc, fc, w] };
+}
+const TREE_NEAR = 120;
+function treeTick(cam) {
+  const p = cam.position,
+    L = TREE_LOD;
+  if (!L.length || (L.last && Math.hypot(L.last.x - p.x, L.last.z - p.z) < 4)) return;
+  L.last = { x: p.x, z: p.z };
+  for (const l of L) {
+    let a = 0,
+      b = 0;
+    // (a tree in the dissolve band, with a margin for the camera moving before the next sort, goes in both)
+    for (let i = 0; i < l.M.length; i++) {
+      const e = l.M[i].elements,
+        d = Math.hypot(e[12] - p.x, e[14] - p.z);
+      if (d < TREE_NEAR + 6) {
+        l.nc.setMatrixAt(a, l.M[i]);
+        l.nc.setColorAt(a, l.tints[i]);
+        a++;
+      }
+      if (d > TREE_NEAR - 31) {
+        l.fc.setMatrixAt(b, l.M[i]);
+        l.fc.setColorAt(b, l.tints[i]);
+        b++;
+      }
+    }
+    l.nc.count = a;
+    l.fc.count = b;
+    for (const m of [l.nc, l.fc]) {
+      m.instanceMatrix.needsUpdate = true;
+      m.instanceColor.needsUpdate = true;
+      m.computeBoundingSphere();
+    }
+  }
+}
 let START;
 function buildFences() {
   FENCES.length = 0;
@@ -845,44 +1120,76 @@ function buildFences() {
         }
       }
     }
+    if (type === 'wout') {
+      // the step up out of the water: its face where the water shallows on the far side of the pond
+      const up = frac(fenceU[COURSE.water] + 13 / LEN);
+      for (let d = 0; d < 24; d += 0.25) {
+        const q = curve.getPointAt(frac(up + d / LEN));
+        if (H(q.x, q.z) > WATER_Y - 0.12) {
+          c.copy(curve.getPointAt(frac(up + (d - 0.4) / LEN)));
+          break;
+        }
+      }
+    }
     c.y = H(c.x, c.z);
+    const lv = lvOf(COURSE.diff),
+      frnd = mulberry((COURSE.seed || 7) * 131 + i * 17 + 5);
     let W = type === 'barrels' ? 4.6 : 4.8,
       g = new THREE.Group(),
       need = h - 0.12,
-      noRefuse = false;
+      noRefuse = false,
+      narrow = false,
+      scare = 0,
+      front = -0.6,
+      corner = null;
     if (type === 'arrow') {
-      W = 2.4;
-      g = buildFence('brush', h, W);
-      const nose = new THREE.Mesh(new THREE.ConeGeometry(0.9, 1.6, 4, 1), hedgeM);
-      nose.rotation.set(Math.PI / 2, 0, Math.PI / 4);
-      nose.scale.set(1, 1, 0.45);
-      nose.position.set(0, h * 0.45, -0.9);
-      g.add(nose);
+      W = extra && extra.nw ? Math.max(1.4, extra.nw) : 2.4;
+      narrow = true;
+      front = -1.5;
+      g = buildArrow(h, W, frnd);
+    } else if (type === 'skinny') {
+      W = extra.nw;
+      narrow = true;
+      front = -0.85;
+      g = buildSkinny(h, W, frnd);
+    } else if (type === 'corner') {
+      W = cornerDims(extra.deg, lv).W;
+      narrow = true;
+      g = buildCorner(h, extra, lv, frnd);
+      corner = g.userData.corner;
+    } else if (type === 'tbrush') {
+      W = lv.tbrush[1];
+      narrow = true;
+      g = buildFence(type, h, W, lv, frnd);
+    } else if (type === 'trak') {
+      scare = extra.dd > 0.4 ? 0.16 : 0.08;
+      front = -extra.dw / 2 - 0.3;
+      g = buildTrak(h, W, extra);
     } else if (type === 'ditch') {
+      // an open ditch: dug and revetted (a shallow scoop at Novice), a log along each lip, the front one its ground line
       W = 5;
       need = 0.32;
-      const tr = new THREE.Mesh(
-        new THREE.PlaneGeometry(W, 2.2),
-        new THREE.MeshStandardMaterial({ color: '#2b2116', roughness: 1 }),
-      );
-      tr.rotation.x = -Math.PI / 2;
-      tr.position.y = 0.03;
-      tr.receiveShadow = true;
-      g.add(tr);
-      for (const z of [-1.15, 1.15]) {
+      const dw = (extra && extra.dw) || 1.4,
+        dd = dw < 1 ? 0.35 : 0.6;
+      scare = dw < 1 ? 0.06 : 0.12;
+      ditchPit(g, W, -dw / 2, dw / 2, dd, dw >= 1);
+      for (const z of [-dw / 2 - 0.13, dw / 2 + 0.13]) {
         const l = cyl(0.13, 0.13, W, barkM, 10);
         l.rotation.z = Math.PI / 2;
         l.position.set(0, 0.08, z);
         g.add(l);
       }
-    } else if (type === 'bank' || type === 'step') {
-      // a raised earth bank with a timber face: jump up onto it (bank) or ride off its end into the water (step)
-      const len = type === 'bank' ? 9 : 8,
+    } else if (type === 'bank' || type === 'step' || type === 'wout') {
+      // a raised earth bank with a timber face: jump up onto it (bank, or out of the water) or ride off its end into the
+      // water (step)
+      const len = type === 'bank' ? 9 : type === 'wout' ? 6 : 8,
         top =
           type === 'bank'
             ? c.y + h
-            : Math.max(H(c.x - t.x * len, c.z - t.z * len), H(c.x - t.x * len * 0.5, c.z - t.z * len * 0.5)) + 0.05,
-        z0 = type === 'bank' ? 0 : -len,
+            : type === 'wout'
+              ? Math.max(WATER_Y + 0.2, H(c.x - t.x * 1.2, c.z - t.z * 1.2) + h) // (its height from the pond floor it's jumped from)
+              : H(c.x - t.x * len, c.z - t.z * len) + 0.05, // (level with the ground where it's ridden onto)
+        z0 = type === 'step' ? -len : 0,
         cx = c.clone().addScaledVector(t, z0 + len / 2);
       let lo = top;
       for (let k = 0; k <= 8; k++)
@@ -895,9 +1202,14 @@ function buildFences() {
         }
       // built into the hillside as a real one is: its top follows the lie of the land, so the timber face is the same
       // height all the way across (a bank: its height above the ground everywhere on it; a water step: level along its
-      // length, to the edge it drops off, but following the slope across it)
+      // length, to the edge it drops off, but following the slope across it; out of the water: level, at the step's
+      // height above the water, until the land rises to meet it)
       const topAt =
-          type === 'bank' ? (x, z) => H(x, z) + h : (x, z, lt) => top + H(x, z) - H(cx.x + t.x * lt, cx.z + t.z * lt),
+          type === 'bank'
+            ? (x, z) => H(x, z) + h
+            : type === 'wout'
+              ? (x, z) => Math.max(top, H(x, z) + 0.15)
+              : (x, z, lt) => top + H(x, z) - H(cx.x + t.x * lt, cx.z + t.z * lt),
         ht = top - lo + 0.4,
         faceM = revetM(W + 1, ht),
         sideM = revetM(len, ht),
@@ -924,26 +1236,56 @@ function buildFences() {
       }
       SOLIDS.push({ c: new V3(cx.x, 0, cx.z), t: t.clone(), n: n.clone(), hl: len / 2, hw: (W + 1) / 2, top, topAt });
       if (type === 'bank') need = h - 0.05;
+      else if (type === 'wout') need = top - H(c.x - t.x * 1.2, c.z - t.z * 1.2) - 0.05;
       else {
         noRefuse = true;
         need = 0;
+        scare = 0.08; // (a horse backs off a drop into water)
       }
     } else if (type === 'drop') {
       noRefuse = true;
       need = 0;
-    } else g = buildFence(type, h, W);
+    } else {
+      g = buildFence(type, h, W, lv, frnd);
+      if (type === 'dbrush') scare = lv === LEVELS.novice ? 0.05 : 0.1;
+      if (type === 'bullfinch') scare = 0.08;
+      front =
+        { table: -1.05, wall: -0.42, coop: -0.9, log: -h / 2, barrels: -h / 2, hedge: -0.66, triple: -1.1 }[type] ??
+        front;
+    }
     if (type !== 'drop') flags(g, W, label);
+    if (!/^(drop|step|wout|bank|wlog|corner|ditch)$/.test(type)) dress(g, type, W, front, frnd);
     place(g, c, t);
-    if (type !== 'bank' && type !== 'step') fitGround(g, c.y);
+    if (type !== 'bank' && type !== 'step' && type !== 'wout') fitGround(g, c.y);
     else fitBank(g, c, t);
-    const opts = [{ c: c.clone(), t, n, W, h, need, type, narrow: type === 'arrow', noRefuse, g }];
+    const sW = corner ? 2 * Math.max(corner.dc, corner.dEnd - corner.dc) : W;
+    const opts = [
+      {
+        depth: type === 'ditch' ? ((extra && extra.dw) || 1.4) + 0.3 : fenceDepth(type, h, lv),
+        c: c.clone(),
+        t,
+        n,
+        W,
+        sW,
+        h,
+        need,
+        type,
+        narrow,
+        noRefuse,
+        g,
+        scare,
+        corner,
+        coffin: !!(extra && extra.coffin),
+      },
+    ];
     const alt = ALTS.find(a => a.i === i);
     if (alt) {
       const ac = alt.c.clone();
       ac.y = H(ac.x, ac.z);
-      const aW = alt.c && extra.alt.type === 'barrels' ? 4.6 : 4.6,
-        ag = buildFence(extra.alt.type, extra.alt.h, aW);
+      const aW = 4.6,
+        ag = buildFence(extra.alt.type, extra.alt.h, aW, lv, frnd);
       flags(ag, aW, label);
+      dress(ag, extra.alt.type, aW, -0.6, frnd);
       place(ag, ac, t);
       fitGround(ag, ac.y);
       opts.push({
@@ -951,14 +1293,17 @@ function buildFences() {
         t,
         n,
         W: aW,
+        sW: aW,
         h: extra.alt.h,
         need: extra.alt.h - 0.12,
         type: extra.alt.type,
+        depth: fenceDepth(extra.alt.type, extra.alt.h, lv),
         alt: true,
         g: ag,
+        scare: extra.alt.type === 'dbrush' ? 0.1 : extra.alt.type === 'bullfinch' ? 0.08 : 0,
       });
     }
-    FENCES.push({ i, label, type, h, W, c: c.clone(), t, n, g, opts, need, noRefuse });
+    FENCES.push({ i, label, type, h, W, c: c.clone(), t, n, g, opts, need, noRefuse, coffin: opts[0].coffin });
   });
   // start / finish
   START = { c: curve.getPointAt(0), t: curve.getTangentAt(0).setY(0).normalize(), W: 16 };
@@ -1031,19 +1376,23 @@ function buildFences() {
 // scoring: Speed (fastest total wins) or Eventing (fewest penalty points; ride to the optimum time)
 const EV = () => courseSel.scoring === 'eventing',
   OT = () => Math.round(LEN / 9),
-  boardKey = () => COURSE.key + (EV() ? ':ev' : '');
+  boardKey = () => COURSE.key + (EV() ? ':ev2' : ''); // (ev2: since knocks stopped counting and pins cost 11)
 const fmtS = t => Math.floor(t / 60) + ':' + String(Math.round(t % 60)).padStart(2, '0');
 const fmtTotal = v => (EV() ? (+v).toFixed(1) + ' pts' : fmt(v));
-const bestKey = () => (COURSE.key === 'classic' ? 'xc-horse-best' : 'xc-best-' + COURSE.key) + (EV() ? ':ev' : '');
+const bestKey = () => (COURSE.key === 'classic' ? 'xc-horse-best' : 'xc-best-' + COURSE.key) + (EV() ? ':ev2' : '');
 function courseFor(sel) {
   if (sel.mode === 'daily') {
     const d = new Date(),
       k = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(),
-      C = genCourse(k, 'normal');
-    C.key = 'daily-' + k;
+      dk = lvKey(sel.diff),
+      C = genCourse(k, dk);
+    // (Intermediate keeps the original daily key; the other levels have their own boards)
+    C.key = 'daily-' + k + (dk === 'intermediate' ? '' : '-' + dk[0].toUpperCase());
     C.seed = k;
     C.name =
       "Today's course · " +
+      LEVELS[dk].label +
+      ' · ' +
       d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) +
       ' · ' +
       C.terrain +
@@ -1055,7 +1404,7 @@ function courseFor(sel) {
     C.key =
       'r' +
       sel.seed +
-      sel.diff[0] +
+      lvKey(sel.diff)[0].toUpperCase() + // (upper case since the levels were renamed: new courses, new leaderboards)
       (C.hill !== 1 ? 't' + C.terrain[0] : '') +
       (C.shape && C.shape !== 'loop' ? 's' + C.shape[0] : '');
     C.seed = sel.seed;
@@ -1063,14 +1412,24 @@ function courseFor(sel) {
       'Course ' +
       sel.seed +
       ' · ' +
-      DIFF[sel.diff].label +
+      lvOf(sel.diff).label +
       ' · ' +
       C.terrain +
       (C.shape && C.shape !== 'loop' ? ' · ' + C.shape : '');
     C.code = sel.seed;
     return C;
   }
-  return CLASSIC;
+  // Classic at a level: the same layout, its fences scaled to the level's heights (Intermediate is the original)
+  const dk = lvKey(sel.diff);
+  if (dk === 'intermediate') return CLASSIC;
+  const L = LEVELS[dk].h,
+    C = Object.assign({}, CLASSIC, {
+      key: 'classic-' + dk[0].toUpperCase(),
+      diff: dk,
+      name: 'Classic course · ' + LEVELS[dk].label,
+      FDEF: CLASSIC.FDEF.map(([t, h]) => [t, Math.round(lerp(L[0], L[1], (h - 0.8) / 0.35) * 20) / 20]),
+    });
+  return C;
 }
 function disposeWorld() {
   world.traverse(o => {
@@ -1094,9 +1453,10 @@ function loadCourse(sel) {
   window.__mapDirty = true;
   console.log('course', COURSE.key, NF, 'fences', Math.round(LEN), 'm', Math.round(performance.now() - t0), 'ms');
 }
-let courseSel = { mode: 'classic', seed: 1000 + ((Math.random() * 9000) | 0), diff: 'normal' };
+let courseSel = { mode: 'classic', seed: 1000 + ((Math.random() * 9000) | 0), diff: 'intermediate' };
 try {
   const s = JSON.parse(localStorage.getItem('xc-course'));
   if (s && s.mode) courseSel = Object.assign(courseSel, s);
 } catch (e) {}
+courseSel.diff = lvKey(courseSel.diff);
 loadCourse(courseSel);
