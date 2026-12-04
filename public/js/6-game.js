@@ -294,7 +294,12 @@ function setMode(m) {
   const ride = m === 'run' || m === 'count' || m === 'pause' || m === 'done';
   show('#hud', ride && m !== 'done');
   show('#touch', (m === 'run' || m === 'count') && !!$('#touch').dataset.on);
-  if (m === 'menu') refreshMenu();
+  if (m === 'custom') menuSpot();
+  if (m === 'menu') {
+    menuSpot();
+    menuPop(null);
+    refreshMenu();
+  }
 }
 function refreshCourseUI() {
   [...$('#cMode').children].forEach(b => b.classList.toggle('on', b.dataset.m === courseSel.mode));
@@ -345,6 +350,70 @@ function refreshMenu() {
       fmtTotal(best.total) +
       (EV() ? '' : best.pen ? ' (incl. ' + best.pen + ' s penalties)' : ' clean')
     : 'No best time yet — set one!';
+  menuPicks();
+}
+// The main menu: the dock along the bottom (horse, course, level, scoring, Ride) shows what's chosen; each opens a
+// small pop-up above it with the choices. The corner buttons open sheets: leaderboard and crew, settings, how to play.
+// The menu itself lets clicks through to the scene, so the horse can be dragged round.
+const LEVEL_BLURB = {
+  novice: 'Fences up to 0.90 m. Wide corners and narrows, a half coffin, a log into the water.',
+  intermediate: 'Fences up to 1.15 m. A coffin, a trakehner, bullfinches, a drop into the water and a step out.',
+  advanced: 'Fences up to 1.20 m. Sharp corners, tight narrows, a log in the water.',
+};
+const SCORE_BLURB = {
+  speed: 'Fastest time wins. A knock costs 3 s, a refusal or run-out 5 s.',
+  eventing:
+    'Fewest penalties, as in real cross-country: 20 for a refusal or run-out, 11 for breaking a frangible pin, and time penalties over the optimum time.',
+};
+function menuPicks() {
+  $('#pkHorse').textContent = cfg.name || 'Your horse';
+  $('#pkCourse').textContent =
+    { classic: 'Classic', daily: "Today's", random: 'Random · ' + courseSel.seed }[courseSel.mode] || 'Classic';
+  $('#pkLevel').textContent = lvOf(courseSel.diff).label;
+  $('#pkScore').textContent = EV() ? 'Eventing' : 'Speed';
+  $('#lvBlurb').textContent = LEVEL_BLURB[lvKey(courseSel.diff)];
+  $('#scBlurb').textContent = SCORE_BLURB[EV() ? 'eventing' : 'speed'];
+}
+let menuOpen = null;
+function menuPop(id) {
+  menuOpen = id && menuOpen !== id ? id : null;
+  document
+    .querySelectorAll('#menu .mpop, #menu .msheet')
+    .forEach(e => e.classList.toggle('hide', e.id !== 'pop-' + menuOpen));
+  document.querySelectorAll('#menu [data-p]').forEach(b => b.classList.toggle('on', b.dataset.p === menuOpen));
+  $('#menu').classList.toggle('sheet', !!menuOpen && $('#pop-' + menuOpen).classList.contains('msheet'));
+  const pp = menuOpen && $('#pop-' + menuOpen),
+    b = menuOpen && $('#menu .pick[data-p="' + menuOpen + '"]');
+  // (a pop-up sits above the choice it belongs to, kept on screen)
+  if (pp && b && pp.classList.contains('mpop') && innerWidth > 700) {
+    const r = b.getBoundingClientRect(),
+      w = pp.offsetWidth;
+    pp.style.left = clamp(r.left + r.width / 2 - w / 2, 12, innerWidth - w - 12) + 'px';
+  }
+}
+$('#menu').addEventListener('click', e => {
+  const t = e.target.closest('[data-p]');
+  if (t && t.closest('.dock, .mtr')) return menuPop(t.dataset.p);
+  if (e.target.closest('.mclose')) return menuPop(null);
+  // a choice made in one of the single-choice pop-ups closes it (the course one stays open for a random course's code)
+  if (e.target.closest('#cDiff button, #cScore button, #cMode button'))
+    setTimeout(() => {
+      if (!(menuOpen === 'course' && courseSel.mode === 'random')) menuPop(null);
+    }, 0);
+});
+canvas.addEventListener('pointerdown', () => {
+  if (mode === 'menu' && menuOpen) menuPop(null);
+});
+addEventListener('keydown', e => {
+  if (e.key === 'Escape' && mode === 'menu' && menuOpen) menuPop(null);
+});
+// in the menu the horse stands out in the open, just past the start, turned three-quarters on to the camera
+function menuSpot() {
+  const d = Math.max(4, Math.min(10, fenceU[0] * LEN - 24)),
+    u = frac(d / LEN),
+    p = curve.getPointAt(u),
+    t = curve.getTangentAt(u);
+  Object.assign(st, { x: p.x, z: p.z, px: p.x, pz: p.z, yaw: Math.atan2(t.x, t.z) + 0.95, speed: 0, gear: 0 });
 }
 // knocked rails: the top pole of a rail fence falls, rolls a little and stays down until the next ride
 // the last distance before a fence from which a jump could still clear it at this speed: no take-off by then, the horse stops

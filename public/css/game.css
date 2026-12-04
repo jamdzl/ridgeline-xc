@@ -155,3 +155,53 @@ kbd{font:700 13px 'Barlow Condensed',sans-serif;background:#e7ebe5;border-radius
 .fx-perfect i{color:#2f9b4f}.fx-clear i{color:#2f6b45}.fx-knock i{color:#c98a00}.fx-refusal i,.fx-run-out i{color:#d7263d}
 #fxTip{margin:8px 0 2px;font-size:14px}
 .credits{font-size:11px;opacity:.65;margin-top:8px}.credits a{color:inherit}
+/* main menu: the horse stands in the open; a brand top left, three icon buttons top right, a dock along the bottom
+   (horse, course, level, scoring, Ride). Each dock choice opens a small pop-up above it; the icons open side sheets
+   (bottom sheets on phones). */
+#menu.menu2{display:block;padding:0;pointer-events:none;background:linear-gradient(180deg,rgba(8,26,17,.38) 0,rgba(8,26,17,0) 150px,rgba(8,26,17,0) calc(100% - 190px),rgba(8,26,17,.42) 100%)}
+.menu2>*{pointer-events:auto}
+.menu2 .mtop{position:absolute;pointer-events:none;left:24px;right:24px;top:20px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.menu2 .mtop>*{pointer-events:auto}
+.menu2 .brand{display:flex;align-items:center;gap:14px}
+.menu2 .logo{width:58px;height:58px;border-radius:15px;flex:none;box-shadow:0 4px 16px rgba(0,0,0,.3)}
+.menu2 h1{margin:0;font:400 28px/1.02 'Alfa Slab One',serif;color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.45)}
+.menu2 .mtr{display:flex;gap:8px}
+.menu2 .mib{width:46px;height:46px;min-height:0;padding:0;border-radius:14px;background:rgba(251,250,245,.93);color:var(--forest);display:grid;place-items:center;box-shadow:0 4px 14px rgba(0,0,0,.22)}
+.menu2 .mib svg{width:22px;height:22px}
+.menu2 .mib.on{background:var(--forest);color:#fff}
+.menu2 .mbest{position:absolute;left:50%;bottom:110px;transform:translateX(-50%);margin:0;background:rgba(18,58,42,.84);color:#fff;border-radius:999px;padding:7px 16px;font-size:14px;white-space:nowrap;max-width:calc(100% - 24px);overflow:hidden;text-overflow:ellipsis}
+.menu2 .dock{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);display:flex;gap:10px;background:rgba(251,250,245,.96);border-radius:20px;padding:10px;box-shadow:0 14px 40px rgba(8,30,18,.35)}
+.menu2 .pick{display:flex;flex-direction:column;justify-content:center;align-items:stretch;padding:6px 14px;border-radius:14px;background:#eef1ec;min-width:150px;max-width:200px;text-align:left;min-height:58px;color:var(--forest)}
+.menu2 .pick span{font:700 10px/1 Barlow;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+.menu2 .pick b{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:17px;margin-top:4px}
+.menu2 .pick em{font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.menu2 .pick.h em{font:400 18px 'Alfa Slab One',serif}
+.menu2 .pick svg{width:16px;height:16px;opacity:.55;flex:none;transition:transform .15s}
+.menu2 .pick.on{background:var(--forest);color:#fff}.menu2 .pick.on span{color:#cfe0d2}.menu2 .pick.on svg{transform:rotate(180deg);opacity:.9}
+.menu2 .ride{min-height:58px;padding:0 34px;font-size:20px;border-radius:14px}
+.menu2 .mpop{position:absolute;bottom:104px;width:340px;max-width:calc(100% - 24px);background:var(--paper);border-radius:18px;padding:16px;box-shadow:0 14px 40px rgba(8,30,18,.35)}
+.menu2 .mpop .chips{justify-content:flex-start}
+.menu2 .mpop p{margin:10px 0 0;font-size:14px;color:var(--mute)}
+.menu2 .mpop .row{margin-top:12px;justify-content:flex-start}
+.menu2 #pop-horse .stable{display:flex;flex-wrap:wrap;gap:6px}
+.menu2 .msheet{position:absolute;right:24px;top:78px;width:400px;max-width:calc(100% - 24px);max-height:calc(100% - 210px);overflow:auto;background:var(--paper);border-radius:20px;padding:6px 18px 18px;box-shadow:0 18px 50px rgba(8,30,18,.35)}
+.menu2 .mshead{display:flex;align-items:center;justify-content:space-between;padding:10px 0 6px} /* (not sticky: a sticky header over the WebGL canvas left an unpainted patch on it) */
+.menu2 .mshead h2{margin:0;font:400 22px 'Alfa Slab One',serif;color:var(--forest)}
+.menu2 .mclose{width:40px;height:40px;min-height:0;padding:0;border-radius:50%;background:#eef1ec;color:var(--forest);display:grid;place-items:center}
+.menu2 .mclose svg{width:18px;height:18px}
+.menu2 .msheet .keys{margin-top:8px}
+.menu2 .msheet .qrow{justify-content:flex-start;flex-wrap:wrap}
+.menu2 #lbMenu>summary{display:none}
+@media(max-width:700px){
+ .menu2 .mtop{left:14px;right:14px;top:14px}
+ .menu2 h1{font-size:19px}.menu2 .logo{width:44px;height:44px;border-radius:12px}
+ .menu2 .mtr{flex-direction:column}.menu2 .mib{width:42px;height:42px}
+ .menu2 .dock{left:12px;right:12px;bottom:12px;transform:none;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px}
+ .menu2 .pick{min-width:0;max-width:none}
+ .menu2 .ride{grid-column:1/3}
+ .menu2 .mbest{bottom:212px}
+ .menu2 .mpop{left:12px!important;right:12px;width:auto;max-width:none;bottom:206px}
+ .menu2 .msheet{left:0;right:0;top:auto;bottom:0;width:auto;max-width:none;max-height:72%;border-radius:22px 22px 0 0}
+ .menu2.sheet .dock,.menu2.sheet .mbest{display:none}
+}
+@media(max-height:560px) and (min-width:701px){.menu2 .mbest{display:none}.menu2 .msheet{max-height:calc(100% - 100px)}}

@@ -445,11 +445,16 @@ ok(ghost, 'the posted ghost passes the course check');
 // stable: add a horse, switch back, and the first horse comes back as it was
 await page.evaluate(() => __game.setMode('menu'));
 const first = await page.evaluate(() => __game.cfg().name);
+// (the stable is in the dock's horse pop-up)
+await page.click('#menu .pick[data-p="horse"]');
 await page.click('#bNewHorse');
 await waitMode('custom');
 await page.fill('#name', 'Test Pony');
 await page.click('#bCustBack');
 await page.waitForTimeout(300);
+// the dock shows the new horse's name; its pop-up switches back
+ok((await page.textContent('#pkHorse')) === 'Test Pony', 'the menu dock shows the horse being ridden');
+await page.click('#menu .pick[data-p="horse"]');
 await page.click('#stable [data-i="0"]');
 for (let i = 0; i < 60 && (await page.evaluate(() => __game.cfg().name)) !== first; i++) await page.waitForTimeout(100);
 await page.waitForTimeout(300);
