@@ -448,6 +448,17 @@ function frame(now) {
     camera.fov = lerp(camera.fov, C[2] + st.speed * 1.0, 1 - Math.exp(-dt * 3));
     camera.updateProjectionMatrix();
     camSnap = false;
+  } else if (mode === 'menu') {
+    // the menu: the horse three-quarters on, in the open part of the screen above the dock; it sways a little, and
+    // can be dragged round
+    const portrait = innerWidth < 700,
+      a = st.yaw + orbitA + (portrait ? 1.25 : 1.15) + (drag === null ? Math.sin(T * 0.15) * 0.22 : 0),
+      R = portrait ? 11 : 6;
+    camera.position.set(hp.x + Math.sin(a) * R, hp.y + (portrait ? 2.4 : 1.6), hp.z + Math.cos(a) * R);
+    look.set(hp.x, hp.y + (portrait ? -0.9 : 0.75), hp.z);
+    camera.fov = 55;
+    camera.updateProjectionMatrix();
+    camSnap = true;
   } else {
     const portrait = innerWidth < 700,
       r = mode === 'custom' ? (portrait ? 10 : 5.4) : 8.5,
