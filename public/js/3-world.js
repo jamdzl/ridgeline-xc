@@ -834,12 +834,7 @@ function buildFence(type, h, W, lv = lvOf(COURSE.diff), rnd = mulberry(h * 1000 
     l.rotation.z = Math.PI / 2;
     l.position.y = h / 2;
     g.add(l);
-    for (const s of [-1, 1]) {
-      const e = new THREE.Mesh(new THREE.CircleGeometry(h / 2, 14), wood2);
-      e.position.set(s * hw, h / 2, 0);
-      e.rotation.y = (s * Math.PI) / 2;
-      g.add(e);
-    }
+    logEnds(g, W, h / 2, (h / 2) * 0.92, h / 2, 14);
   }
   // triple bar: three rails stepping up from front to back over a spread, like a staircase the horse jumps in one go
   else if (type === 'triple') {

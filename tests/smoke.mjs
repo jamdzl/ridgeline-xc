@@ -30,6 +30,14 @@ page.on('console', m => {
 });
 await page.goto(URL);
 await page.waitForFunction(() => window.__game && __game.mode === 'menu', null, { timeout: 60000 });
+// a course change builds on a timer: wait for it to finish (the Ride button comes back) and two frames to draw,
+// rather than a fixed pause
+const courseReady = async () => {
+  await page.waitForTimeout(50);
+  for (let i = 0; i < 200 && (await page.evaluate(() => document.querySelector('#bRide').disabled)); i++)
+    await page.waitForTimeout(50);
+  await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+};
 ok(errors.length === 0, 'page loads without errors ' + (errors[0] || ''));
 // keep the test fast on software rendering
 const lowGfx = async () => page.evaluate(() => document.querySelector('#cQual [data-q="0"]').click());
@@ -89,7 +97,7 @@ for (const [seed, diff, need] of [
   [3955, 'advanced', /bank|corner|trak|step|wlog|wout|\+alt/],
 ]) {
   await page.evaluate(([s, d]) => __game.changeCourse({ mode: 'random', seed: s, diff: d }), [seed, diff]);
-  await page.waitForTimeout(2500);
+  await courseReady();
   const types = await page.evaluate(() => __game.FENCES.map(f => f.type + (f.opts.length > 1 ? '+alt' : '')).join(','));
   const r = await page.evaluate(AUTOPILOT);
   const missing = need.source.split('|').filter(t => !new RegExp(t).test(types));
@@ -108,7 +116,7 @@ const SC = `([type,k,back,lat,v,jump])=>{const g=__game,st=g.st;g.startRide();st
     if(jump&&!jumped&&!st.air&&s>-ds-.25&&s<-ds+.25){g.jump();jumped=true}g.ride(.02,0);if(st.next!==i||st.rear>0)break}
   return{passed:st.next>i,refused:st.rear>0,toast:document.querySelector('#toast').textContent}}`;
 await page.evaluate(() => __game.changeCourse({ mode: 'random', seed: 4821, diff: 'intermediate' }));
-await page.waitForTimeout(2500);
+await courseReady();
 const sc = async (...a) => page.evaluate(`(${SC})(${JSON.stringify(a)})`);
 ok((await sc('alt', 1, 25, 0, 12, true)).passed, 'jumping the long-route option counts');
 ok(/Run-out/.test((await sc('alt', 0, 25, 2.4, 12, true)).toast), 'missing the narrow arrowhead is a run-out');
@@ -133,7 +141,7 @@ ok((await sc('ditch', 0, 20, 0, 10, true)).passed, 'jumping a ditch clears it');
 // riding skill: line, pace, balance and confidence decide how the horse jumps (deterministic, with a stated reason)
 // (on a Novice course: its rails are low enough to jump perfectly from a working canter)
 await page.evaluate(() => __game.changeCourse({ mode: 'random', seed: 4821, diff: 'novice' }));
-await page.waitForTimeout(2500);
+await courseReady();
 const SK = `([type,ang,back,v,gear,conf,jump])=>{const g=__game,st=g.st;g.startRide();st.count=0;g.setMode('run');
   const i=g.FENCES.findIndex(f=>type==='alt'?f.opts.length>1:f.type===type),o=g.FENCES[i].opts[0];st.next=i;const a=ang*Math.PI/180,
     dx=o.t.x*Math.cos(a)+o.n.x*Math.sin(a),dz=o.t.z*Math.cos(a)+o.n.z*Math.sin(a);
@@ -350,12 +358,12 @@ ok(
   );
 }
 await page.evaluate(() => __game.changeCourse({ mode: 'random', seed: 4821, diff: 'intermediate' }));
-await page.waitForTimeout(2500);
+await courseReady();
 r = await sk('step', 0, 30, 14.5, 4, 70, false);
 ok(/too fast|heavily/i.test(r.toast) && r.dEnd < 0, `galloping off the water step jars the horse (${r.toast})`);
 
 await page.evaluate(() => __game.changeCourse({ mode: 'classic' }));
-await page.waitForTimeout(2500);
+await courseReady();
 
 const gen = await page.evaluate(() => {
   let fails = 0;
@@ -443,7 +451,8 @@ await page.fill('#name', 'Test Pony');
 await page.click('#bCustBack');
 await page.waitForTimeout(300);
 await page.click('#stable [data-i="0"]');
-await page.waitForTimeout(3000);
+for (let i = 0; i < 60 && (await page.evaluate(() => __game.cfg().name)) !== first; i++) await page.waitForTimeout(100);
+await page.waitForTimeout(300);
 const back = await page.evaluate(() => [
   __game.cfg().name,
   document.querySelectorAll('#stable .chip:not(.add)').length,

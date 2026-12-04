@@ -603,7 +603,7 @@ function animHorse(rig, dt, s, onStep) {
   const air = (rig.airB = lerp(rig.airB || 0, s.air ? 1 : 0, 1 - Math.exp(-dt * 14))),
     k = clamp(s.vy / (s.v0 || 7), -1, 1),
     kk = (k + 1) / 2;
-  if (s.rear > 0 && !(rig.prear > 0)) rig.rk = s.speed > 6.5 ? 'stop' : 'rear';
+  if (s.rear > 0 && !(rig.prear > 0)) rig.rk = s.rk || (s.speed > 6.5 ? 'stop' : 'rear');
   rig.prear = s.rear;
   const rt = s.rear > 0 ? 1.6 - s.rear : 0,
     rr =

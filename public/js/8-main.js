@@ -185,8 +185,14 @@ function groundFn(x, z, yaw, y0) {
   // the ground below its face instead of climbing onto the top and dragging the body half up after them)
   return (lx, lz) => Math.min(0.35, groundAt(x + sy * lz + cy * lx, z + cy * lz - sy * lx) - y0);
 }
+// (tests that drive the ride themselves switch the game's own loop off: no frames rendered behind them)
+let FREEZE = false;
 function frame(now) {
   requestAnimationFrame(frame);
+  if (FREEZE) {
+    last = now;
+    return;
+  }
   const rdt = (now - last) / 1000,
     dt = Math.min(0.05, rdt);
   last = now;
@@ -239,6 +245,7 @@ function frame(now) {
         v0: st.v0,
         time: T,
         rear: st.rear,
+        rk: st.rearKind,
         stumble: st.stumble,
         steer: st.steer,
         idle: aspd < 0.3,
@@ -404,11 +411,23 @@ function frame(now) {
       d = Math.atan2(Math.sin(d), Math.cos(d));
       camYaw += d * (1 - Math.exp(-dt * (lerp(4.2, 2.4, clamp(st.speed / 15, 0, 1)) / CAM_LAG)));
     }
-    _cf.set(Math.sin(camYaw), 0, Math.cos(camYaw));
-    want.copy(hp).addScaledVector(_cf, -(C[0] + st.speed * 0.13));
-    want.y = hp.y + C[1] + st.jy * -0.2;
-    tmp.copy(hp).addScaledVector(_cf, 2.4).addScaledVector(fw, 3.6);
-    tmp.y = hp.y + 1.4;
+    // (the rider's own orbit: let go, and after a couple of seconds it eases back behind the horse)
+    if (GORB.ptr === null && performance.now() / 1000 - GORB.rel > 2) {
+      const k2 = 1 - Math.exp(-dt * 1.6);
+      GORB.yaw -= GORB.yaw * k2;
+      GORB.pitch -= GORB.pitch * k2;
+    }
+    _cf.set(Math.sin(camYaw + GORB.yaw), 0, Math.cos(camYaw + GORB.yaw));
+    const arm = (C[0] + st.speed * 0.13) * GORB.zoom;
+    want.copy(hp).addScaledVector(_cf, -arm * Math.cos(GORB.pitch * 0.8));
+    want.y = hp.y + C[1] * GORB.zoom + arm * Math.sin(GORB.pitch * 0.8) + st.jy * -0.2;
+    // looks where the horse is heading; swung round it, it looks more at the horse itself
+    const ok = Math.min(1, Math.abs(GORB.yaw) * 1.4 + Math.max(0, GORB.pitch) * 0.6);
+    tmp
+      .copy(hp)
+      .addScaledVector(_cf, 2.4 * (1 - ok))
+      .addScaledVector(fw, 3.6 * (1 - ok));
+    tmp.y = hp.y + 1.4 - 0.3 * ok;
     const k = camSnap ? 1 : 1 - Math.exp(-dt * 5);
     if (camSnap) camBase.copy(want);
     else camBase.lerp(want, k);
@@ -575,6 +594,7 @@ else
 setMode('menu');
 requestAnimationFrame(frame);
 window.__game = {
+  freeze: on => (FREEZE = !!on),
   EVLOG,
   SOLID,
   RP,

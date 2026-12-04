@@ -22,6 +22,8 @@ for (let t = 0; t < 60000; t += 250) {
   await page.waitForTimeout(250);
 }
 await page.evaluate(() => document.querySelector('#cQual [data-q="0"]').click());
+// the rides are scripted step by step: the game's own frame loop (and its rendering) would only slow them down
+await page.evaluate(() => __game.freeze(true));
 
 // one attempt at fence i, option k: approach straight from 18 m at speed v (gear), lateral offset lat, take off at
 // the ideal spot shifted by `spot` metres (+ = further back), or not at all (spot null)
@@ -69,9 +71,9 @@ for (const [seed, diff] of COURSES) {
   await page.evaluate(([s, d]) => __game.changeCourse({ mode: 'random', seed: s, diff: d }), [seed, diff]);
   await page.waitForTimeout(1500);
   const fences = await page.evaluate(() =>
-    __game.FENCES.map((f, i) => f.opts.map((o, k) => [i, k, o.type, o.W, o.noRefuse])).flat(),
+    __game.FENCES.map((f, i) => f.opts.map((o, k) => [i, k, o.type, o.W, o.noRefuse, o.coffin])).flat(),
   );
-  for (const [i, k, type, W, noRefuse] of fences) {
+  for (const [i, k, type, W, noRefuse, coffin] of fences) {
     if (noRefuse || type === 'drop') continue;
     for (const [v, gear] of SPEEDS)
       for (const spot of SPOTS)

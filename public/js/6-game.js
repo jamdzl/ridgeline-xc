@@ -92,7 +92,9 @@ function evlog(k, label, x) {
   EVLOG.push(Object.assign({ t: +st.time.toFixed(2), k, label }, x));
   if (EVLOG.length > 400) EVLOG.shift();
 }
-const jumpH = v => (0.45 + 1.05 * Math.min(1, v / 14)) * breed().st.jump;
+// (in water a horse can't gallop, but it doesn't jump off its speed there: it gathers itself and pushes off, so it
+// jumps as if from a good canter, whatever the water's drag has left it)
+const jumpH = v => (0.45 + 1.05 * Math.min(1, (st.inWater ? Math.max(v, 8.5) : v) / 14)) * breed().st.jump;
 const gearV = i => {
   const B = breed().st;
   return i === 4 ? B.speed : i === 3 ? (8.5 * B.speed) / 15 : i === 2 && B.tolt ? B.tolt : GEARS[i].v;
@@ -383,16 +385,13 @@ function solidFences() {
         // with the arc it's on, decides)
         if (st.air && (justOver || (cur && (d !== 0 || st.jy >= o.need - 0.5)))) continue;
         if (st.air && cur && st.rear <= 0) {
-          // far too low: it hits the fence and stops
-          const lt = dx * o.n.x + dz * o.n.z,
-            off = dpf + 1.15 * S;
-          st.x = o.c.x - o.t.x * off + o.n.x * lt;
-          st.z = o.c.z - o.t.z * off + o.n.z * lt;
-          st.px = st.x;
-          st.pz = st.z;
-          st.speed = 0;
-          fault('refusal', o, 0, 'not high enough — hit it and stopped');
-          return;
+          // far too low in the air: a horse can't stop in mid-air — it hits the fence hard and scrambles up and over
+          // it (judged a knock as it crosses), losing most of its pace
+          st.jy = Math.max(st.jy, o.need - 0.15);
+          st.vy = Math.max(st.vy, 1.2);
+          st.speed *= 0.55;
+          st.hitHard = o;
+          continue;
         }
         // inside it on the ground: put the whole horse clear of it — off the back if it has just gone over it (it
         // landed short and scrambles on), otherwise back out of the front (it walked into it)
@@ -409,8 +408,9 @@ function solidFences() {
         if (fwd) break;
         // ridden up to the fence it's meant to jump and never asked: that's a refusal, always said as one
         if (cur && st.rearm !== o && st.rear <= 0 && !st.air) {
+          const rk = st.speed > 3 ? 'stop' : null;
           st.speed = 0;
-          fault('refusal', o, 0, 'never asked to jump');
+          fault('refusal', o, 0, 'never asked to jump', rk);
           return;
         }
         if (st.speed > 2 && !(st.bumpT > st.time - 1)) {
@@ -735,6 +735,40 @@ addEventListener('pointermove', e => {
   }
 });
 addEventListener('pointerup', () => (drag = null));
+// riding: drag on the scene to swing the chase, high or close camera round the horse and tilt it, the wheel to come in
+// closer or stand further off. Let go and it eases back behind the horse after a couple of seconds (zoom stays).
+// (Touch steering has its own buttons, which aren't the scene, so a drag here never steers.)
+const GORB = { yaw: 0, pitch: 0, zoom: 1, ptr: null, x: 0, y: 0, rel: -9 };
+const orbitOK = () => (mode === 'run' || mode === 'count' || mode === 'done') && camMode < 3;
+canvas.addEventListener('pointerdown', e => {
+  if (!orbitOK()) return;
+  GORB.ptr = e.pointerId;
+  GORB.x = e.clientX;
+  GORB.y = e.clientY;
+});
+addEventListener('pointermove', e => {
+  if (GORB.ptr !== e.pointerId) return;
+  GORB.yaw = clamp(GORB.yaw - (e.clientX - GORB.x) * 0.008, -Math.PI, Math.PI);
+  GORB.pitch = clamp(GORB.pitch + (e.clientY - GORB.y) * 0.005, -0.25, 1.1);
+  GORB.x = e.clientX;
+  GORB.y = e.clientY;
+});
+for (const ev of ['pointerup', 'pointercancel'])
+  addEventListener(ev, e => {
+    if (GORB.ptr === e.pointerId) {
+      GORB.ptr = null;
+      GORB.rel = performance.now() / 1000;
+    }
+  });
+canvas.addEventListener(
+  'wheel',
+  e => {
+    if (!orbitOK()) return;
+    e.preventDefault();
+    GORB.zoom = clamp(GORB.zoom * Math.exp(e.deltaY * 0.001), 0.55, 2.2);
+  },
+  { passive: false },
+);
 
 /* ---------- minimap ---------- */
 const mapC = $('#map'),
@@ -1084,6 +1118,7 @@ function ride(dt, steerIn) {
         // it a horse-length back, never inside it
         if (
           !clean &&
+          !st.air &&
           !wide &&
           SOLID.test(o.type) &&
           over < req - 0.45 &&
@@ -1096,7 +1131,7 @@ function ride(dt, steerIn) {
           st.px = st.x;
           st.pz = st.z;
           st.speed = 0;
-          fault('refusal', o, 0, st.air ? 'not high enough — hit it and stopped' : 'never asked to jump');
+          fault('refusal', o, 0, 'never asked to jump', 'stop');
           done = true;
           break;
         }
@@ -1104,7 +1139,17 @@ function ride(dt, steerIn) {
         if (wide) {
           vd.note = 'too wide on the corner';
           vd.perfect = false;
+        } else if (!clean && (st.hitHard === o || over < req - 0.45)) {
+          // (a scramble: it hit the fence hard, and comes down off it stumbling)
+          vd.note = 'hit it hard';
+          vd.perfect = false;
+          st.stumbleHard = 1;
+          if (st.air && st.jy < o.need - 0.15) {
+            st.jy = o.need - 0.15;
+            st.vy = Math.max(st.vy, 1.2);
+          }
         } else if (!clean && spr > 0.6 && over < st.jy - 0.05 && !vd.note) vd.note = "didn't make the spread";
+        st.hitHard = null;
         evlog(clean ? (vd.perfect ? 'perfect' : 'clear') : 'knock', f.label, {
           over: +over.toFixed(2),
           req: +req.toFixed(2),
@@ -1128,7 +1173,9 @@ function ride(dt, steerIn) {
           } else {
             st.pen += 3;
             st.speed *= 0.45 + 0.4 * B.power;
-            st.stumble = 0.7 * (1 - 0.5 * B.power);
+            st.stumble = (st.stumbleHard ? 1.2 : 0.7) * (1 - 0.5 * B.power);
+            if (st.stumbleHard) st.speed *= 0.6;
+            st.stumbleHard = 0;
             st.stam = Math.max(0, st.stam - 8); // hitting a fence costs pace, rhythm and breath
             const rail = (o.type === 'rails' || o.type === 'triple') && dropRail(o);
             // eventing scores it as cross-country does: hitting a fence costs nothing in itself (only the time it
@@ -1230,8 +1277,10 @@ function cornerSpread(o) {
     sl = (st.x - o.c.x) * o.n.x + (st.z - o.c.z) * o.n.z;
   return 2 * Math.max(0, K.dc - K.side * sl) * K.th;
 }
-function fault(kind, o, dist, why) {
+// (rk: how the refusal looks — 'stop', a sliding stop, when the horse arrives at speed; otherwise chosen by speed)
+function fault(kind, o, dist, why, rk) {
   const ev = EV();
+  st.rearKind = rk || null;
   evlog(kind === 'runout' ? 'run-out' : 'refusal', FENCES[st.next] ? FENCES[st.next].label : '', { why });
   st.rear = 1.6;
   st.pen += 5;

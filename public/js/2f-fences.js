@@ -189,6 +189,57 @@ function pins(g, hw, y, z) {
   }
 }
 
+// the sawn ends of a log: growth rings, a few radial checks. Each end is set a hair proud of the log's own end cap and
+// sized to that end (a log tapers): flush, the two fought over the same pixels and flickered
+const TEX_ENDGRAIN = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const x = c.getContext('2d'),
+    rnd = mulberry(41);
+  x.fillStyle = '#b88a58';
+  x.fillRect(0, 0, 128, 128);
+  for (let r = 4; r < 62; r += 2.2 + rnd() * 2.5) {
+    x.strokeStyle = `rgba(110,68,32,${0.25 + rnd() * 0.35})`;
+    x.lineWidth = 0.8 + rnd() * 0.9;
+    x.beginPath();
+    x.ellipse(64 + rnd() * 1.5, 64 + rnd() * 1.5, r, r * (0.96 + rnd() * 0.06), rnd(), 0, TAU);
+    x.stroke();
+  }
+  for (let k = 0; k < 5; k++) {
+    const a = rnd() * TAU;
+    x.strokeStyle = 'rgba(50,30,14,0.6)';
+    x.lineWidth = 1.3;
+    x.beginPath();
+    x.moveTo(64 + Math.cos(a) * 30, 64 + Math.sin(a) * 30);
+    x.lineTo(64 + Math.cos(a) * 62, 64 + Math.sin(a) * 62);
+    x.stroke();
+  }
+  x.strokeStyle = '#5a3a1e'; // the bark ring
+  x.lineWidth = 5;
+  x.beginPath();
+  x.arc(64, 64, 61.5, 0, TAU);
+  x.stroke();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+})();
+const endM = new THREE.MeshStandardMaterial({
+  map: TEX_ENDGRAIN,
+  roughness: 0.9,
+  polygonOffset: true,
+  polygonOffsetFactor: -1,
+  polygonOffsetUnits: -2,
+});
+// a log lying across (a cylinder turned with rotation.z = 90°: its top end, rt, at −x): its two sawn ends
+function logEnds(g, len, rt, rb, y, seg = 16, x0 = 0) {
+  for (const s of [-1, 1]) {
+    const e = new THREE.Mesh(new THREE.CircleGeometry(s < 0 ? rt : rb, seg), endM);
+    e.position.set(x0 + s * (len / 2 + 0.004), y, 0);
+    e.rotation.y = (s * Math.PI) / 2;
+    g.add(e);
+  }
+}
+
 /* ---------- brush ---------- */
 // birch brush: thousands of thin twigs in one mesh. Each twig sways a little in the wind, and the whole fence takes a
 // hit when a horse goes through its top: the tips are swept forward and spring back (uHit: time of the hit, how hard)
@@ -772,11 +823,8 @@ function buildTrak(h, W, ex) {
   lg.rotation.z = Math.PI / 2;
   lg.position.y = h - r;
   g.add(lg);
+  logEnds(g, W + 0.6, r, r * 0.93, h - r);
   for (const s of [-1, 1]) {
-    const e = new THREE.Mesh(new THREE.CircleGeometry(r, 16), wood2);
-    e.position.set(s * (W / 2 + 0.3), h - r, 0);
-    e.rotation.y = (s * Math.PI) / 2;
-    g.add(e);
     // a trestle: two legs in an A each side, the log in its crook
     for (const zs of [-1, 1]) {
       const leg = cyl(0.08, 0.09, h + 0.4, wood, 8);
@@ -826,11 +874,8 @@ function buildWLog(h, W) {
   lg.rotation.z = Math.PI / 2;
   lg.position.y = h - r;
   g.add(lg);
+  logEnds(g, W, r, r * 0.94, h - r, 14);
   for (const s of [-1, 1]) {
-    const e = new THREE.Mesh(new THREE.CircleGeometry(r, 14), wood2);
-    e.position.set((s * W) / 2, h - r, 0);
-    e.rotation.y = (s * Math.PI) / 2;
-    g.add(e);
     const p = box(0.22, h, 0.22, wood, s * (W / 2 - 0.3), h / 2 - 0.1, 0);
     g.add(p);
   }
