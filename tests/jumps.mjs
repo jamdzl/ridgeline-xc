@@ -3,6 +3,7 @@
 // rules must hold:
 //   • an attempt is a refusal / run-out, or the horse goes over — never both
 //   • the crowd applauds only a clean jump
+//   • taking off inside the green jump zone clears the fence
 //   • every attempt has an outcome (never stuck at the fence with nothing said)
 //   • the horse is never standing inside a fence or over a ditch, and a refusing horse stops short of it
 // Run against tools/dev-server.mjs:  node tools/dev-server.mjs &  then  node tests/jumps.mjs
@@ -30,10 +31,11 @@ await page.evaluate(() => __game.freeze(true));
 const ATTEMPT = `([i,k,v,gear,spot,lat])=>{const g=__game,st=g.st,F=g.FENCES[i],o=F.opts[k],S=g.horseRig.S||1;
   g.startRide();st.count=0;g.setMode('run');st.next=i;st.conf=70;st.x=o.c.x-o.t.x*18+o.n.x*lat;st.z=o.c.z-o.t.z*18+o.n.z*lat;
   st.yaw=Math.atan2(o.t.x,o.t.z);st.speed=v;st.gear=gear;st.air=false;st.jy=0;st.vy=0;g.EVLOG.length=0;
-  const sw=(o.sW||o.W)/2,dp=(o.depth||0)/2,DT=o.g&&o.g.userData.ditch,fr=Math.max(dp,DT?-DT.z0:0),bk=Math.max(dp,DT?DT.z1:0),bad=[];let jumped=false,passT=null,stopT=null,rearSeen=false;
+  const sw=(o.sW||o.W)/2,dp=(o.depth||0)/2,DT=o.g&&o.g.userData.ditch,fr=Math.max(dp,DT?-DT.z0:0),bk=Math.max(dp,DT?DT.z1:0),bad=[];let jumped=false,fast=false,passT=null,stopT=null,rearSeen=false;
   for(let n=0;n<400;n++){const al=(st.x-o.c.x)*o.t.x+(st.z-o.c.z)*o.t.z,lt=(st.x-o.c.x)*o.n.x+(st.z-o.c.z)*o.n.z;
     const hm=g.jumpPlan(st.speed,o.need,o),ds=st.speed*Math.sqrt(40*hm)/20;
-    if(spot!=null&&!jumped&&!st.air&&al>-ds-spot-.2&&al<-ds-spot+.2){g.jump();jumped=true}
+    if(typeof spot==='string'){const Wn=g.jumpWindow(o,st.speed);if(Wn&&!jumped&&!st.air&&st.next===i){const want=Wn[0]+(Wn[1]-Wn[0])*+spot.slice(1);if(Math.abs(-al-want)<.12){fast=st.speed>g.paceMax(o)+.05;g.jump();jumped=true}}}
+    else if(spot!=null&&!jumped&&!st.air&&al>-ds-spot-.2&&al<-ds-spot+.2){g.jump();jumped=true}
     g.ride(.02,0);
     const a2=(st.x-o.c.x)*o.t.x+(st.z-o.c.z)*o.t.z,l2=Math.abs((st.x-o.c.x)*o.n.x+(st.z-o.c.z)*o.n.z);
     // standing (on the ground) inside a solid fence's footprint: its middle, or (stopped) its chest or quarters
@@ -48,6 +50,8 @@ const ATTEMPT = `([i,k,v,gear,spot,lat])=>{const g=__game,st=g.st,F=g.FENCES[i],
   const no=ev.filter(k=>k==='refusal'||k==='run-out').length,go=ev.filter(k=>/clear|perfect|knock/.test(k)).length;
   if(no&&go)bad.push('refused and went over: '+ev.join(','));
   if(!no&&!go)bad.push('no outcome: stuck at the fence with no refusal');
+  // the green zone's promise: taken off inside it, straight, at no more than the fence's pace, the horse clears it
+  if(typeof spot==='string'&&jumped&&!fast&&!lat&&!ev.some(k=>k==='clear'||k==='perfect'))bad.push('took off in the green zone ('+spot+') and did not clear: '+ev.join(',')+' '+JSON.stringify(g.EVLOG.filter(e=>e.label===F.label&&e.k==='knock').map(e=>[e.over,e.req])));
   if(ev.includes('applause')&&!ev.some(k=>k==='clear'||k==='perfect'))bad.push('applause without a clean jump: '+ev.join(','));
   if(ev.includes('applause')&&ev.includes('knock'))bad.push('applause for a knock');
   return{ev:ev.join(','),bad:[...new Set(bad)],type:o.type,label:F.label}}`;
@@ -62,7 +66,8 @@ const SPEEDS = [
   [8.5, 3],
   [12, 4],
 ];
-const SPOTS = [null, 1.2, 0, -0.8];
+// (take-off: not at all, early, on the ideal spot, late, and in the green zone at its near end, middle, far end)
+const SPOTS = [null, 1.2, 0, -0.8, 'w0.1', 'w0.5', 'w0.9'];
 let attempts = 0,
   violations = [];
 const tally = {};

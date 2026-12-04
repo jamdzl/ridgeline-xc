@@ -60,7 +60,7 @@ const LEVELS = {
     cSpread: [0.9, 1.8], // spread at the flag, and the widest a horse is asked to stand off and jump
     narrow: 3.05, // 10'
     ditch: 0.76, // open ditch, 2'6"
-    coffin: { half: true, s: [2], dw: 0.76, dip: 0.45 }, // a half coffin: rails, a few strides, a ditch
+    coffin: { half: true, s: [2], dw: 0.76, dip: 0.3 }, // a half coffin: rails, a few strides, a ditch
     trak: { dw: 0.7, dd: 0.3 }, // a shallow scoop under the log
     tbrush: [1.8, 3.05], // triple brush front and back width (two brushes at this level)
     bull: false,
@@ -81,7 +81,7 @@ const LEVELS = {
     cSpread: [0.85, 1.9],
     narrow: 1.6,
     ditch: 1.83,
-    coffin: { s: [1, 1], dw: 1.37, dip: 0.75 },
+    coffin: { s: [1, 1], dw: 1.37, dip: 0.5 },
     trak: { dw: 1.3, dd: 0.6 },
     tbrush: [0.6, 1.68],
     bull: true,
@@ -103,7 +103,7 @@ const LEVELS = {
     cSpread: [0.85, 1.9],
     narrow: 1.45,
     ditch: 2.44,
-    coffin: { s: [1, 1], dw: 1.52, dip: 0.8 },
+    coffin: { s: [1, 1], dw: 1.52, dip: 0.55 },
     trak: { dw: 1.5, dd: 0.6 },
     tbrush: [0.5, 1.37],
     bull: true,
@@ -500,15 +500,18 @@ const DIPS = [],
   PADS = [];
 function H(x, z) {
   let h = H0(x, z);
-  for (const D of DIPS) {
-    const e = Math.hypot(x - D.x, z - D.z);
-    if (e < D.r) h -= D.d * (1 - sstep(D.r * 0.3, D.r, e));
-  }
-  // and every fence stands on ground the builders have levelled: within a few metres its slope is taken down to a
-  // third, blending back into the land by 7 m (a fence can't be jumped off a 20° bank, and isn't built on one)
+  // every fence stands on ground the builders have levelled: within a few metres its slope is taken down to a third,
+  // blending back into the land by 7 m (a fence can't be jumped off a 20° bank, and isn't built on one). A coffin's
+  // whole run, rails to rails, is levelled almost flat before its dip is dug
   for (const P of PADS) {
     const e = (x - P.x) ** 2 + (z - P.z) ** 2;
-    if (e < 49) h = lerp(h, P.h + (h - P.h) * 0.3, 1 - sstep(9, 49, e));
+    if (e < P.r1 * P.r1) h = lerp(h, P.h + (h - P.h) * P.k, 1 - sstep(P.r0 * P.r0, P.r1 * P.r1, e));
+  }
+  // the dip: the slope down and up again lies between the rails (they stand on the flat at its rim, as a real
+  // coffin's do), the ditch on a flat bottom
+  for (const D of DIPS) {
+    const e = Math.hypot(x - D.x, z - D.z);
+    if (e < D.r) h -= D.d * (1 - sstep(1.2, D.r - 3.5, e));
   }
   const d = Math.hypot(x - pondC.x, z - pondC.z),
     RE = POND_R * 1.2;
@@ -540,12 +543,13 @@ function setCourse(C) {
   FDEF.forEach((F, i) => {
     if (/^(step|wout|wlog|drop)$/.test(F[0]) || (F[2] && F[2].coffin)) return;
     const p = curve.getPointAt(frac(fenceU[i]));
-    PADS.push({ x: p.x, z: p.z, h: H0(p.x, p.z) });
+    PADS.push({ x: p.x, z: p.z, h: H0(p.x, p.z), r0: 3, r1: 7, k: 0.3 });
   });
   FDEF.forEach((F, i) => {
     if (!(F[2] && F[2].dip)) return;
     const p = curve.getPointAt(frac(fenceU[i]));
     DIPS.push({ x: p.x, z: p.z, r: F[2].r, d: F[2].dip });
+    PADS.push({ x: p.x, z: p.z, h: H0(p.x, p.z), r0: F[2].r + 0.5, r1: F[2].r + 6, k: 0.12 });
   });
   WATER_Y = PY - 0.35;
   SAMP.length = 0;

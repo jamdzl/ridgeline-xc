@@ -94,7 +94,13 @@ function evlog(k, label, x) {
 }
 // (in water a horse can't gallop, but it doesn't jump off its speed there: it gathers itself and pushes off, so it
 // jumps as if from a good canter, whatever the water's drag has left it)
-const jumpH = v => (0.45 + 1.05 * Math.min(1, (st.inWater ? Math.max(v, 8.5) : v) / 14)) * breed().st.jump;
+// (most of a jump is power, not speed: a fit horse jumps 1.15 m out of a coffin canter of 7.5 m/s, and about 0.9 m
+// from a trot; flat out it can find 1.5 m)
+const jumpH = v => {
+  const u = st.inWater ? Math.max(v, 8.5) : v;
+  // (and almost nothing from a walk: there's no impulsion to jump off below a trot)
+  return (0.6 + 0.9 * Math.min(1, u / 12)) * Math.min(1, u / 3.8) * breed().st.jump;
+};
 const gearV = i => {
   const B = breed().st;
   return i === 4 ? B.speed : i === 3 ? (8.5 * B.speed) / 15 : i === 2 && B.tolt ? B.tolt : GEARS[i].v;
@@ -105,8 +111,49 @@ const HPIV = () => 0.6 * ((typeof horse !== 'undefined' && horse && horse.S) || 
 // (a fence that worries a horse — a ditch under it, tall brush — gets jumped bigger than it needs: o.scare)
 // A horse also sizes it to the ground: a fence on rising ground stands that much higher above where it takes off
 const riseTo = o => (o && o.c ? clamp(groundAt(o.c.x, o.c.z) - groundAt(st.x, st.z), 0, 0.6) : 0);
-const jumpPlan = (v, need, o) =>
-  need > 0 ? Math.min(jumpH(v), need + jumpMargin() + ((o && o.scare) || 0) + riseTo(o)) : Math.min(jumpH(v), 0.6);
+// …and to the spread: over a wide ditch or a deep table it jumps rounder, its arc held above the fence's height all the
+// way from its front edge to its back
+const spreadOf = o => (o ? (o.corner ? cornerSpread(o) : o.depth || 0) : 0);
+const jumpPlan = (v, need, o) => {
+  if (!(need > 0)) return Math.min(jumpH(v), 0.6);
+  const r = riseTo(o),
+    tau = spreadOf(o) / 2 / Math.max(1, v);
+  return Math.min(
+    jumpH(v),
+    Math.max(need + jumpMargin() + ((o && o.scare) || 0) + r, need + r + (G / 2) * tau * tau + 0.06),
+  );
+};
+// Where the horse can take off and clear a fence at speed v (metres before its middle line), as the jump is judged:
+// over the front, middle and back (a fence that steps up to its back: over its back), on ground that may rise to it,
+// and not so close that it's already into the refusal zone. Shown as the jump bar's green zone. null: it can't.
+function jumpWindow(o, v) {
+  if (v < 1 || !(o.need > 0)) return null;
+  const hm = jumpPlan(v, o.need, o),
+    v0 = Math.sqrt(2 * G * hm),
+    // (with a little to spare, so the zone's edges are honest: the jump is judged a frame at a time, over ground that
+    // can rise a little more under the flight)
+    need = o.need + riseTo(o) + 0.12,
+    sp = spreadOf(o) / 2 + 0.15,
+    xs = /^(triple|tbrush)$/.test(o.type) ? [sp] : [-sp, 0, sp],
+    zone = refuseAt(o);
+  let a = null,
+    b = null;
+  for (let s = Math.max(0.3, zone); s <= 16; s += 0.05) {
+    let ok = true;
+    for (const x of xs) {
+      const t = (s + x) / v;
+      if (v0 * t - (G / 2) * t * t < need) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) {
+      if (a === null) a = s;
+      b = s;
+    } else if (a !== null) break;
+  }
+  return a === null ? null : [a, b];
+}
 function fenceAhead() {
   const f = FENCES[st.next];
   if (!f) return null;
@@ -134,6 +181,7 @@ function jump() {
   st.v0 = Math.sqrt(2 * G * hmax);
   st.vy = st.v0;
   st.air = true;
+  st.jumpFor = st.next; // (which fence it took off for: landing short of that one is 'took off too early')
   snd('takeoff', 0.8);
   if (st.inWater) {
     // taking off from the water throws it up in a sheet
@@ -413,7 +461,7 @@ function solidFences() {
           fault('refusal', o, 0, 'never asked to jump', rk);
           return;
         }
-        if (st.speed > 2 && !(st.bumpT > st.time - 1)) {
+        if (st.speed > 2 && st.rear <= 0 && !(st.bumpT > st.time - 1)) {
           st.bumpT = st.time;
           snd('knock', 0.6);
           toast('Fence in the way', '#ffcf3f');
@@ -1085,7 +1133,11 @@ function ride(dt, steerIn) {
           'refusal',
           o,
           -c.b,
-          st.time - (st.landT || -9) < 0.6 ? 'took off too early' : q.d > q.tol ? q.why : 'never asked to jump',
+          st.time - (st.landT || -9) < 0.6 && st.jumpFor === st.next
+            ? 'took off too early'
+            : q.d > q.tol
+              ? q.why
+              : 'never asked to jump',
         );
         done = true;
         break;

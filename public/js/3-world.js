@@ -1261,7 +1261,7 @@ function buildFences() {
     const sW = corner ? 2 * Math.max(corner.dc, corner.dEnd - corner.dc) : W;
     const opts = [
       {
-        depth: fenceDepth(type, h, lv),
+        depth: type === 'ditch' ? ((extra && extra.dw) || 1.4) + 0.3 : fenceDepth(type, h, lv),
         c: c.clone(),
         t,
         n,

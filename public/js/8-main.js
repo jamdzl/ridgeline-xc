@@ -534,21 +534,18 @@ function frame(now) {
           lat = Math.abs((st.x - f.c.x) * f.n.x + (st.z - f.c.z) * f.n.z);
         if (sd < -1 && sd > -16 && lat < f.W / 2 + 1) {
           on = true;
-          const hm = jumpPlan(st.speed, f.need, f),
-            v0 = Math.sqrt(2 * G * hm),
-            need = f.need,
-            D = v0 * v0 - 2 * G * need,
+          // (the same window the jump is judged by: front to back of the fence, rising ground, the refusal zone)
+          const Wn = jumpWindow(f, st.speed),
             R = 16,
             X = d => (1 - d / R) * 100;
           $('#jcur').style.left = X(-sd) + '%';
           const z = $('#jzone');
-          if (D < 0) {
+          if (!Wn) {
             z.className = 'bad';
             jb.querySelector('span').textContent = 'Too slow to clear — speed up!';
             jb.querySelector('span').className = 'warn';
           } else {
-            const d2 = (st.speed * (v0 + Math.sqrt(D))) / G,
-              d1 = (st.speed * (v0 - Math.sqrt(D))) / G;
+            const [d1, d2] = Wn;
             z.className = '';
             z.style.left = X(Math.min(R, d2)) + '%';
             z.style.width = Math.max(2, X(d1) - X(Math.min(R, d2))) + '%';
@@ -595,6 +592,8 @@ setMode('menu');
 requestAnimationFrame(frame);
 window.__game = {
   freeze: on => (FREEZE = !!on),
+  jumpWindow,
+  paceMax,
   EVLOG,
   SOLID,
   RP,
