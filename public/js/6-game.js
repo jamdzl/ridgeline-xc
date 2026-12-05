@@ -15,6 +15,12 @@ let mode = 'menu',
   showGhost = true,
   camSnap = true;
 const st = {};
+// (earlier combination elements faded for a retake: see comboFade)
+let fadedCombo = [];
+function unfadeCombo() {
+  for (const j of fadedCombo) if (FENCES[j]) fenceFade(FENCES[j], false);
+  fadedCombo = [];
+}
 function resetRide() {
   const u = 1 - 8 / LEN,
     p = curve.getPointAt(u),
@@ -68,7 +74,9 @@ function resetRide() {
     wasWet: false,
     hardT: -9,
     steady: null,
+    refusedAt: null,
   });
+  unfadeCombo();
   horse.root.position.set(st.x, H(st.x, st.z), st.z);
   horse.root.rotation.set(0, st.yaw, 0);
   camSnap = true;
@@ -251,6 +259,42 @@ function comboAhead() {
       }
     }
   return best;
+}
+// after a stop at B or C the earlier elements fade, so it's plain the horse can be ridden back through them
+function comboFade() {
+  const want = [],
+    F = FENCES[st.next],
+    no = comboNo(F);
+  if (no && mode === 'run' && st.refusedAt === st.next)
+    for (let j = st.next - 1; j >= 0 && comboNo(FENCES[j]) === no; j--)
+      // (not a bank or a step: those are ground, ridden up onto or off, not through)
+      if (!FENCES[j].opts.some(o => /^(bank|step|wout|drop)$/.test(o.type))) want.push(j);
+  if (want.join() === fadedCombo.join()) return;
+  for (const j of fadedCombo) if (!want.includes(j)) fenceFade(FENCES[j], false);
+  for (const j of want) if (!fadedCombo.includes(j)) fenceFade(FENCES[j], true);
+  fadedCombo = want;
+}
+function fenceFade(F, on) {
+  for (const o of F.opts)
+    o.g &&
+      o.g.traverse(m => {
+        if (!m.isMesh) return;
+        if (on) {
+          m.userData.mat0 = m.userData.mat0 || m.material;
+          const fade = mt => {
+            const c = mt.clone();
+            c.transparent = true;
+            c.opacity = 0.28;
+            c.depthWrite = false;
+            return c;
+          };
+          m.material = Array.isArray(m.material) ? m.material.map(fade) : fade(m.material);
+        } else if (m.userData.mat0) {
+          (Array.isArray(m.material) ? m.material : [m.material]).forEach(mt => mt.dispose());
+          m.material = m.userData.mat0;
+          m.userData.mat0 = null;
+        }
+      });
 }
 function jump() {
   if (mode !== 'run' || st.air || st.rear > 0 || st.speed < 1.2) return;
@@ -575,6 +619,15 @@ function solidFences() {
     for (const o of FENCES[i].opts) {
       // (a ditch is solid too, in its way: the horse can't stand over the hole, it would hang in the air)
       if (!(SOLID.test(o.type) || (o.g && o.g.userData.ditch)) || st.jy >= o.need - 0.05) continue;
+      // (an earlier element of the combination it's riding — already jumped — is ridden straight through when it
+      // comes back in to retake a later one: no stop, no shove, its pace unchanged)
+      if (
+        st.refusedAt === st.next &&
+        i < st.next &&
+        comboNo(FENCES[i]) &&
+        comboNo(FENCES[i]) === comboNo(FENCES[st.next])
+      )
+        continue;
       const dp = (o.depth || 0.2) / 2 + 0.08,
         fr = Math.max(dp, frontOf(o) + 0.08),
         frC = SOLID.test(o.type) ? dp : -1e9, // (the chest may reach out over a ditch's edge, not into a fence)
@@ -1460,6 +1513,7 @@ function ride(dt, steerIn) {
     if (c.a < 0 && c.b >= 0 && c.lat < START.W / 2 + 1) finish();
   }
   solidFences();
+  comboFade();
   // water splashes
   // record ghost
   while (!st.finished && st.time >= (st.rec.length / 7) * 0.05)
@@ -1502,6 +1556,7 @@ function cornerSpread(o) {
 }
 // (rk: how the refusal looks — 'stop', a sliding stop, when the horse arrives at speed; otherwise chosen by speed)
 function fault(kind, o, dist, why, rk) {
+  st.refusedAt = st.next;
   const ev = EV();
   st.rearKind = rk || null;
   evlog(kind === 'runout' ? 'run-out' : 'refusal', FENCES[st.next] ? FENCES[st.next].label : '', { why });

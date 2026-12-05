@@ -139,8 +139,9 @@ for (const [seed, diff] of COURSES) {
     return bad;
   });
   for (const b of steady) violations.push(`${diff} ${b}`);
-  // re-presenting in a combination after a stop at B or C: straight back in, over the earlier elements (jumped again,
-  // not judged), and on over the one that stopped it
+  // re-presenting in a combination after a stop at B or C: straight back in, either jumping the earlier elements again
+  // or riding through them (faded, no stop, no shove, its pace unchanged; neither is judged), and over the one that
+  // stopped it
   const again = await page.evaluate(() => {
     const g = __game,
       st = g.st,
@@ -149,46 +150,57 @@ for (const [seed, diff] of COURSES) {
       if (!/^\d+[bc]$/.test(F.label)) return;
       const o = F.opts[0],
         P = g.FENCES[i - 1].opts[0];
-      if (!(o.need > 0)) return;
-      g.startRide();
-      st.count = 0;
-      g.setMode('run');
-      st.next = i;
-      st.conf = 70;
-      st.rearm = o;
-      const dx = o.c.x - P.c.x,
-        dz = o.c.z - P.c.z,
-        L = Math.hypot(dx, dz);
-      st.x = P.c.x - (dx / L) * 22;
-      st.z = P.c.z - (dz / L) * 22;
-      st.yaw = Math.atan2(dx, dz);
-      st.speed = 8;
-      st.gear = 3;
-      st.air = false;
-      st.jy = 0;
-      g.EVLOG.length = 0;
-      const done = [];
-      let still = 0;
-      for (let n = 0; n < 700 && still < 30; n++) {
-        if (!st.air) {
-          const a = g.comboAhead(),
-            t = a || o,
-            W = g.jumpWindow(t, st.speed),
-            d = -((st.x - t.c.x) * t.t.x + (st.z - t.c.z) * t.t.z);
-          if (W && d <= (W[0] + W[1]) / 2 && d > W[0] - 0.5 && !done.includes(t)) {
-            g.jump();
-            done.push(t);
+      if (!(o.need > 0) || o.noRefuse) return;
+      for (const jumpEarlier of [true, false]) {
+        // (a bank is ground, not a fence: the way back over it is up onto it)
+        if (!jumpEarlier && g.FENCES.some((E, j) => j < i && j >= i - 2 && /bank|wout/.test(E.opts[0].type))) continue;
+        g.startRide();
+        st.count = 0;
+        g.setMode('run');
+        st.next = i;
+        st.conf = 70;
+        st.rearm = o;
+        st.refusedAt = i;
+        const dx = o.c.x - P.c.x,
+          dz = o.c.z - P.c.z,
+          L = Math.hypot(dx, dz);
+        st.x = P.c.x - (dx / L) * 22;
+        st.z = P.c.z - (dz / L) * 22;
+        st.yaw = Math.atan2(dx, dz);
+        st.speed = 8;
+        st.gear = 3;
+        st.air = false;
+        st.jy = 0;
+        g.EVLOG.length = 0;
+        const done = [];
+        let still = 0,
+          shove = 0;
+        for (let n = 0; n < 700 && still < 30; n++) {
+          const x0 = st.x,
+            z0 = st.z,
+            v0 = st.speed;
+          if (!st.air) {
+            const a = g.comboAhead(),
+              t = a && jumpEarlier ? a : a ? null : o,
+              W = t && g.jumpWindow(t, st.speed),
+              d = t && -((st.x - t.c.x) * t.t.x + (st.z - t.c.z) * t.t.z);
+            if (W && d <= (W[0] + W[1]) / 2 && d > W[0] - 0.5 && !done.includes(t)) {
+              g.jump();
+              done.push(t);
+            }
           }
+          g.ride(0.02, 0);
+          if (!st.air && v0 > 1) shove = Math.max(shove, Math.hypot(st.x - x0, st.z - z0) / (v0 * 0.02));
+          still = st.speed < 0.3 && !st.air ? still + 1 : 0;
+          if (st.next !== i && !st.air) break;
         }
-        g.ride(0.02, 0);
-        still = st.speed < 0.3 && !st.air ? still + 1 : 0;
-        if (st.next !== i && !st.air) break;
+        const how = jumpEarlier ? 'jumping the earlier elements' : 'riding through the earlier elements',
+          ev = g.EVLOG.map(e => e.k + ' ' + e.label);
+        if (st.next === i) bad.push(`${F.label}: retaken ${how}, never got past it: ${ev.join(',')}`);
+        if (g.EVLOG.some(e => e.label !== F.label))
+          bad.push(`${F.label}: ${how}, one was judged again: ${ev.join(',')}`);
+        if (shove > 1.5) bad.push(`${F.label}: ${how}, the horse was shoved ${shove.toFixed(1)}× its own pace`);
       }
-      const ev = g.EVLOG.map(e => e.k + ' ' + e.label);
-      if (st.next === i)
-        bad.push(`${F.label}: re-presenting over the earlier elements, never got past it: ${ev.join(',')}`);
-      if (g.EVLOG.some(e => e.label !== F.label))
-        bad.push(`${F.label}: an earlier element was judged again: ${ev.join(',')}`);
     });
     return bad;
   });
