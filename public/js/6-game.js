@@ -123,28 +123,38 @@ const jumpPlan = (v, need, o, r = riseTo(o)) => {
   );
 };
 // Where the horse can take off and clear a fence at speed v (metres before its middle line), as the jump is judged:
-// over the front, middle and back (a fence that steps up to its back: over its back), on ground that may rise to it,
-// and not so close that it's already into the refusal zone. Shown as the jump bar's green zone. null: it can't.
+// its arc from that spot, measured as the judge measures it — height above the ground under it as it crosses the
+// fence, over the front, middle and back (a fence that steps up to its back: over its back) — and not so close that
+// it's already into the refusal zone. Shown as the jump bar's green zone. null: it can't.
+// (the take-off spot's own ground counts, not where the horse is now: on an uphill approach the fence stands far
+// higher above a spot 15 m back than above the take-off, and the bar stayed red until the last few strides)
+const JW = { m: 0.04, step: 0.3 };
 function jumpWindow(o, v) {
   if (v < 1 || !(o.need > 0)) return null;
-  // (the rise is the fence above the ground where the horse would take off, not above where it is now: on an uphill
-  // approach the fence stands far higher above a spot 15 m back than above the take-off, and the bar stayed red)
   const lat = (st.x - o.c.x) * o.n.x + (st.z - o.c.z) * o.n.z,
-    sp = spreadOf(o) / 2 + 0.15,
-    xs = /^(triple|tbrush)$/.test(o.type) ? [sp] : [-sp, 0, sp],
-    zone = refuseAt(o);
+    spr = (o.corner ? Math.min(cornerSpread(o), 2 * o.corner.d1 * o.corner.th) : o.depth || 0) / 2,
+    // (too fast at a technical fence the horse jumps flat and needs more height: see takeoff)
+    need = o.need + Math.max(0, v - paceMax(o)) * 0.05 + JW.m,
+    backOnly = /^(triple|tbrush)$/.test(o.type),
+    zone = refuseAt(o),
+    gx = x => groundAt(o.c.x + o.t.x * x + o.n.x * lat, o.c.z + o.t.z * x + o.n.z * lat),
+    // (judged on the frame after it crosses the middle line: anywhere up to a frame's travel past it)
+    xcs = [0, Math.min(JW.step, v / 40)].map(x => [x, gx(x)]);
   let a = null,
     b = null;
   for (let s = Math.max(0.3, zone); s <= 16; s += 0.05) {
-    const r = riseTo(o, o.c.x - o.t.x * s + o.n.x * lat, o.c.z - o.t.z * s + o.n.z * lat),
-      v0 = Math.sqrt(2 * G * jumpPlan(v, o.need, o, r)),
-      // (with a little to spare, so the zone's edges are honest: the jump is judged a frame at a time, over ground
-      // that can rise a little more under the flight)
-      need = o.need + r + 0.12;
+    const g0 = gx(-s),
+      // (the horse sizes its jump to the rise it sees from its take-off spot)
+      v0 = Math.sqrt(2 * G * jumpPlan(v, o.need, o, clamp(gx(0) - g0, 0, 0.6))),
+      arc = t => v0 * t - (G / 2) * t * t;
     let ok = true;
-    for (const x of xs) {
-      const t = (s + x) / v;
-      if (v0 * t - (G / 2) * t * t < need) {
+    for (const [xc, gc] of xcs) {
+      const t = (s + xc) / v,
+        tt = spr / v,
+        h = arc(t) - (gc - g0),
+        back = arc(t + tt) - (gc - g0),
+        over = backOnly ? back : Math.min(h, arc(t - tt) - (gc - g0), back);
+      if (over < need) {
         ok = false;
         break;
       }
@@ -1151,8 +1161,10 @@ function ride(dt, steerIn) {
   }
   // vertical
   if (st.air) {
+    // (stepped exactly along the arc: the old step lost a little height every frame, more at a low frame rate, so a
+    // jump was a few cm lower than the horse planned on a phone than on a fast desktop)
+    st.jy += st.vy * dt - (G / 2) * dt * dt;
     st.vy -= G * dt;
-    st.jy += st.vy * dt;
     if (st.jy <= 0) {
       st.jy = 0;
       st.vy = 0;
