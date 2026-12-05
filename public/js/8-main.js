@@ -532,19 +532,21 @@ function frame(now) {
     $('#spd').textContent = Math.round(st.speed * 3.6) + ' km/h' + (st.inWater ? ' · water' : '');
     // jump timing bar: shows where to take off for a clean jump at current speed
     {
-      const F = FENCES[st.next],
+      const again = comboAhead(),
+        F = again ? FENCES[again.fi] : FENCES[st.next],
         jb = $('#jbar');
       let on = false;
       const f =
-        F &&
-        F.opts.reduce(
-          (b, o) =>
-            Math.abs((st.x - o.c.x) * o.n.x + (st.z - o.c.z) * o.n.z) <
-            Math.abs((st.x - b.c.x) * b.n.x + (st.z - b.c.z) * b.n.z)
-              ? o
-              : b,
-          F.opts[0],
-        );
+        again ||
+        (F &&
+          F.opts.reduce(
+            (b, o) =>
+              Math.abs((st.x - o.c.x) * o.n.x + (st.z - o.c.z) * o.n.z) <
+              Math.abs((st.x - b.c.x) * b.n.x + (st.z - b.c.z) * b.n.z)
+                ? o
+                : b,
+            F.opts[0],
+          ));
       if (f && f.need > 0 && !st.air && st.rear <= 0 && st.speed > 1) {
         const sd = (st.x - f.c.x) * f.t.x + (st.z - f.c.z) * f.t.z,
           lat = Math.abs((st.x - f.c.x) * f.n.x + (st.z - f.c.z) * f.n.z);
@@ -568,7 +570,9 @@ function frame(now) {
             const inZ = -sd <= d2 && -sd >= d1,
               hint = approachHint(f),
               sp = jb.querySelector('span');
-            sp.textContent = hint || (inZ ? 'JUMP!' : 'Jump zone');
+            sp.textContent = again
+              ? (inZ ? 'JUMP!' : 'Jump zone') + ' · ' + F.label + ' again'
+              : hint || (inZ ? 'JUMP!' : 'Jump zone');
             sp.className = hint ? 'warn' : '';
           }
         }
@@ -701,6 +705,7 @@ window.__game = {
   jump,
   gearUp,
   gearDn,
+  comboAhead,
   keys,
   get mode() {
     return mode;

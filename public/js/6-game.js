@@ -230,8 +230,42 @@ function fenceAhead() {
   }
   return best && best.o;
 }
+// Re-presenting in a combination: after a stop at B or C, the rules say only that element must be retaken, but the
+// rider may jump the earlier ones again on the way back in (they're not judged again). Coming back on a straight line
+// means going over A, so the horse jumps it properly — instead of a hop that A would stop it at, which left only a
+// sideways approach. This is the earlier element of the current combination the horse is lined up for, if any.
+const comboNo = f => ((f && /^(\d+)[a-z]$/.exec(f.label)) || [])[1];
+function comboAhead() {
+  const no = comboNo(FENCES[st.next]);
+  if (!no) return null;
+  let best = null,
+    bd = 1e9;
+  for (let j = st.next - 1; j >= 0 && comboNo(FENCES[j]) === no; j--)
+    for (const o of FENCES[j].opts) {
+      const sd = (st.x - o.c.x) * o.t.x + (st.z - o.c.z) * o.t.z,
+        lat = Math.abs((st.x - o.c.x) * o.n.x + (st.z - o.c.z) * o.n.z);
+      if (sd < 0 && sd > -14 && lat < o.W / 2 + 1 && -sd < bd) {
+        best = o;
+        bd = -sd;
+        best.fi = j;
+      }
+    }
+  return best;
+}
 function jump() {
   if (mode !== 'run' || st.air || st.rear > 0 || st.speed < 1.2) return;
+  const again = comboAhead();
+  if (again && again.need > 0) {
+    // (no refusal, no judging, no take-off notes: it's not the fence being judged)
+    st.tk = null;
+    st.v0 = Math.sqrt(2 * G * jumpPlan(st.speed, again.need, again));
+    st.vy = st.v0;
+    st.air = true;
+    st.reFor = again.fi;
+    snd('takeoff', 0.8);
+    return;
+  }
+  st.reFor = null;
   const fa = fenceAhead();
   st.tk = null;
   // asked to jump: the horse weighs up the approach, and either goes or stops (with a reason)
@@ -565,7 +599,7 @@ function solidFences() {
         } else if (pa <= -(d > 0.9 * S ? frC : fr) || pa >= bk || pl >= hw) continue;
         // over or through it (the chest and quarters reach the fence before and after the middle does: the middle,
         // with the arc it's on, decides)
-        if (st.air && (justOver || (cur && (d !== 0 || st.jy >= o.need - 0.5)))) continue;
+        if (st.air && (justOver || i === st.reFor || (cur && (d !== 0 || st.jy >= o.need - 0.5)))) continue;
         if (st.air && cur && st.rear <= 0) {
           // far too low in the air: a horse can't stop in mid-air — it hits the fence hard and scrambles up and over
           // it (judged a knock as it crosses), losing most of its pace
