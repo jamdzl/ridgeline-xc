@@ -420,13 +420,16 @@ function frame(now) {
     _cf.set(Math.sin(camYaw + GORB.yaw), 0, Math.cos(camYaw + GORB.yaw));
     const arm = (C[0] + st.speed * 0.13) * GORB.zoom;
     want.copy(hp).addScaledVector(_cf, -arm * Math.cos(GORB.pitch * 0.8));
-    want.y = hp.y + C[1] * GORB.zoom + arm * Math.sin(GORB.pitch * 0.8) + st.jy * -0.2;
+    // (on a phone held upright the view is tall and narrow: from the usual height the horse fills the middle and hides
+    // the fence, so the camera rides higher and looks further ahead, putting the horse low in the frame)
+    const tall = camera.aspect < 0.9 && camMode < 3;
+    want.y = hp.y + C[1] * GORB.zoom * (tall ? 1.55 : 1) + arm * Math.sin(GORB.pitch * 0.8) + st.jy * -0.2;
     // looks where the horse is heading; swung round it, it looks more at the horse itself
     const ok = Math.min(1, Math.abs(GORB.yaw) * 1.4 + Math.max(0, GORB.pitch) * 0.6);
     tmp
       .copy(hp)
       .addScaledVector(_cf, 2.4 * (1 - ok))
-      .addScaledVector(fw, 3.6 * (1 - ok));
+      .addScaledVector(fw, (tall ? 9 : 3.6) * (1 - ok));
     tmp.y = hp.y + 1.4 - 0.3 * ok;
     const k = camSnap ? 1 : 1 - Math.exp(-dt * 5);
     if (camSnap) camBase.copy(want);
@@ -516,7 +519,9 @@ function frame(now) {
         st.next < NF
           ? 'Fence ' + FENCES[st.next].label + ' (' + (st.next + 1) + ' of ' + NF + ') · ' + fenceName(FENCES[st.next])
           : 'To the finish!';
-      $('#pen').textContent = EV() ? 'Faults ' + st.jf + ' · optimum ' + fmtS(OT()) : 'Penalties ' + st.pen + ' s';
+      $('#pen').textContent =
+        (EV() ? 'Faults ' + st.jf + ' · optimum ' + fmtS(OT()) : 'Penalties ' + st.pen + ' s') +
+        (st.elim ? ' · eliminated' : '');
       [...$('#gears').children].forEach((e, i) => {
         e.classList.toggle('on', i === st.gear);
         // (steadying for a technical fence: the top gear reads 'Steady')

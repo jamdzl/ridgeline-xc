@@ -1379,6 +1379,129 @@ const EV = () => courseSel.scoring === 'eventing',
   boardKey = () => COURSE.key + (EV() ? ':ev2' : ''); // (ev2: since knocks stopped counting and pins cost 11)
 const fmtS = t => Math.floor(t / 60) + ':' + String(Math.round(t % 60)).padStart(2, '0');
 const fmtTotal = v => (EV() ? (+v).toFixed(1) + ' pts' : fmt(v));
+// ghost codec: 10 Hz, 6 fields, zigzag-varint deltas, base64  (~10 KB for a 2-minute run)
+function encGhost(rec, srcDt) {
+  const step = Math.max(1, Math.round(0.1 / srcDt)),
+    B = [],
+    prev = [0, 0, 0, 0, 0, 0];
+  let yawU = 0,
+    lastYaw = null;
+  const put = v => {
+    v = v < 0 ? (-v << 1) - 1 : v << 1;
+    while (v > 127) {
+      B.push((v & 127) | 128);
+      v >>>= 7;
+    }
+    B.push(v);
+  };
+  const N = rec.length / 7,
+    idx = [];
+  for (let i = 0; i < N; i += step) idx.push(i);
+  if (idx[idx.length - 1] !== N - 1) idx.push(N - 1);
+  for (const i of idx) {
+    const a = i * 7;
+    let yw = rec[a + 3];
+    if (lastYaw !== null) {
+      let d = yw - lastYaw;
+      d -= Math.round(d / TAU) * TAU;
+      yawU += d;
+    } else yawU = yw;
+    lastYaw = yw;
+    const q = [
+      Math.round(rec[a] * 10),
+      Math.round(rec[a + 2] * 10),
+      Math.round(yawU * 1000),
+      Math.round(rec[a + 4] * 10),
+      Math.round(rec[a + 5] * 100),
+      Math.round(rec[a + 6] * 10),
+    ];
+    for (let k = 0; k < 6; k++) {
+      put(q[k] - prev[k]);
+      prev[k] = q[k];
+    }
+  }
+  let s = '';
+  for (let i = 0; i < B.length; i += 8192) s += String.fromCharCode.apply(null, B.slice(i, i + 8192));
+  return btoa(s);
+}
+function decGhost(str) {
+  const bin = atob(str),
+    out = [],
+    prev = [0, 0, 0, 0, 0, 0];
+  let i = 0;
+  const get = () => {
+    let v = 0,
+      sh = 0,
+      b;
+    do {
+      if (i >= bin.length) throw 0;
+      b = bin.charCodeAt(i++);
+      v |= (b & 127) << sh;
+      sh += 7;
+    } while (b & 128 && sh < 35);
+    return v & 1 ? -((v + 1) >>> 1) : v >>> 1;
+  };
+  while (i < bin.length) {
+    for (let k = 0; k < 6; k++) prev[k] += get();
+    const x = prev[0] / 10,
+      z = prev[1] / 10,
+      jy = prev[4] / 100;
+    out.push(x, groundAt(x, z) + jy, z, prev[2] / 1000, prev[3] / 10, jy, prev[5] / 10);
+  }
+  return out;
+}
+
+// Personal bests, one per course (and scoring), each with its ghost. The ghost is kept in the compact form the crew
+// boards use (10 Hz, packed: ~10 KB for a two-minute ride, not ~90 KB of raw numbers), and bests on Today's courses
+// older than a week are cleared out: they'd otherwise fill the browser's storage within weeks of daily rides, after
+// which nothing — bests, the stable, the horse — could be saved.
+const DAILY_KEEP = 7;
+function pruneBests(all) {
+  const d = new Date(),
+    keep = new Set();
+  for (let k = 0; k < (all ? 1 : DAILY_KEEP); k++) {
+    const e = new Date(d.getFullYear(), d.getMonth(), d.getDate() - k);
+    keep.add(String(e.getFullYear() * 10000 + (e.getMonth() + 1) * 100 + e.getDate()));
+  }
+  const gone = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i),
+        m = /^xc-best-daily-(\d{8})/.exec(k);
+      if (m && !keep.has(m[1])) gone.push(k);
+    }
+    gone.forEach(k => localStorage.removeItem(k));
+  } catch (e) {}
+  return gone.length;
+}
+function loadBest() {
+  try {
+    const b = JSON.parse(localStorage.getItem(bestKey()));
+    if (!b) return null;
+    if (b.g) {
+      b.rec = decGhost(b.g);
+      b.dt = 0.1;
+    } else if (b.rec && b.rec.length) saveBest(b); // (an old, raw best: repacked)
+    return b;
+  } catch (e) {
+    return null;
+  }
+}
+function saveBest(b) {
+  const o = Object.assign({}, b, { g: encGhost(b.rec, b.dt || 0.05), dt: 0.1 });
+  delete o.rec;
+  const s = JSON.stringify(o);
+  try {
+    localStorage.setItem(bestKey(), s);
+  } catch (e) {
+    // (full: clear every daily best but today's and try once more)
+    pruneBests(true);
+    try {
+      localStorage.setItem(bestKey(), s);
+    } catch (e2) {}
+  }
+}
+pruneBests();
 const bestKey = () => (COURSE.key === 'classic' ? 'xc-horse-best' : 'xc-best-' + COURSE.key) + (EV() ? ':ev2' : '');
 function courseFor(sel) {
   if (sel.mode === 'daily') {
@@ -1438,18 +1561,37 @@ function disposeWorld() {
   });
   world.clear();
 }
+// the materials and textures a course's world uses (number boards, the banner, per-course fence materials…)
+function worldStuff() {
+  const M = new Set(),
+    T = new Set();
+  world.traverse(o => {
+    if (!o.material) return;
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      M.add(m);
+      for (const k in m) if (m[k] && m[k].isTexture) T.add(m[k]);
+    }
+  });
+  return { M, T };
+}
 function loadCourse(sel) {
-  const t0 = performance.now();
+  const t0 = performance.now(),
+    old = worldStuff();
   disposeWorld();
   setCourse(courseFor(sel));
   buildTerrain();
   buildFences();
   if (window.__qready) applyQuality();
   if (typeof applyAtmos === 'function') applyAtmos();
-  best = null;
-  try {
-    best = JSON.parse(localStorage.getItem(bestKey()));
-  } catch (e) {}
+  best = loadBest();
+  // free what the old course used and this one doesn't (each course made its own number boards, banner and
+  // materials, and they piled up on the graphics card; anything shared that's freed here is simply sent again if a
+  // later course uses it)
+  {
+    const now = worldStuff();
+    old.M.forEach(m => now.M.has(m) || m.dispose());
+    old.T.forEach(t => now.T.has(t) || t.dispose());
+  }
   window.__mapDirty = true;
   console.log('course', COURSE.key, NF, 'fences', Math.round(LEN), 'm', Math.round(performance.now() - t0), 'ms');
 }

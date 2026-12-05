@@ -75,6 +75,9 @@ function resetRide() {
     hardT: -9,
     steady: null,
     refusedAt: null,
+    stops: {},
+    waved: [],
+    elim: null,
   });
   unfadeCombo();
   horse.root.position.set(st.x, H(st.x, st.z), st.z);
@@ -269,6 +272,7 @@ function comboFade() {
     for (let j = st.next - 1; j >= 0 && comboNo(FENCES[j]) === no; j--)
       // (not a bank or a step: those are ground, ridden up onto or off, not through)
       if (!FENCES[j].opts.some(o => /^(bank|step|wout|drop)$/.test(o.type))) want.push(j);
+  for (const j of st.waved) if (!want.includes(j)) want.push(j);
   if (want.join() === fadedCombo.join()) return;
   for (const j of fadedCombo) if (!want.includes(j)) fenceFade(FENCES[j], false);
   for (const j of want) if (!fadedCombo.includes(j)) fenceFade(FENCES[j], true);
@@ -621,6 +625,7 @@ function solidFences() {
       if (!(SOLID.test(o.type) || (o.g && o.g.userData.ditch)) || st.jy >= o.need - 0.05) continue;
       // (an earlier element of the combination it's riding — already jumped — is ridden straight through when it
       // comes back in to retake a later one: no stop, no shove, its pace unchanged)
+      if (st.waved.includes(i)) continue; // (waved on after an elimination: see eliminate)
       if (
         st.refusedAt === st.next &&
         i < st.next &&
@@ -769,10 +774,7 @@ $('#cScore').onclick = e => {
   try {
     localStorage.setItem('xc-course', JSON.stringify(courseSel));
   } catch (e) {}
-  best = null;
-  try {
-    best = JSON.parse(localStorage.getItem(bestKey()));
-  } catch (e) {}
+  best = loadBest();
   ownGhost();
   refreshMenu();
 };
@@ -1584,6 +1586,26 @@ function fault(kind, o, dist, why, rk) {
   st.jy = 0;
   st.air = false;
   st.vy = 0;
+  st.stops[st.next] = (st.stops[st.next] || 0) + 1;
+  if (st.stops[st.next] >= 3) eliminate();
+}
+// Three refusals or run-outs at one fence: eliminated, as in real eventing. Rather than end the ride (or leave the
+// rider circling a fence the horse won't jump), it's waved on: that fence fades and can be ridden through, the ride
+// goes on for fun, and it doesn't count as a result — no best, no leaderboard, not a clear in the stable.
+function eliminate() {
+  const F = FENCES[st.next];
+  if (!F) return;
+  if (!st.elim) st.elim = F.label;
+  evlog('eliminated', F.label);
+  st.waved.push(st.next);
+  st.rearm = null;
+  st.refusedAt = null;
+  st.decided = null;
+  st.steady = null;
+  st.next++;
+  setTimeout(() => {
+    if (mode === 'run') toast('Eliminated at ' + F.label + ' — ride on for fun', '#ffcf3f');
+  }, 1400);
 }
 function finish() {
   const fx = Math.sin(st.yaw) * 0.3,
@@ -1600,37 +1622,42 @@ function finish() {
   st.finished = true;
   st.splits[NF] = st.time + (EV() ? 0 : st.pen);
   const sc = score(),
-    total = sc.total;
-  snd('win');
+    total = sc.total,
+    elim = st.elim;
+  snd(elim ? 'bad' : 'win');
   let isBest = false;
-  if (!best || total < best.total) {
+  if (!elim && (!best || total < best.total)) {
     isBest = true;
     best = { total, time: st.time, pen: st.pen, splits: st.splits.slice(), rec: st.rec, dt: 0.05 };
-    try {
-      localStorage.setItem(bestKey(), JSON.stringify(best));
-    } catch (e) {}
+    saveBest(best);
     if (!ghostSrc || ghostSrc.own) ownGhost();
   }
-  stableRide(EV() ? st.jf === 0 : st.pen === 0, LEN);
+  stableRide(!elim && (EV() ? st.jf === 0 : st.pen === 0), LEN);
   rpKeep(isBest && !!ghostSrc && !!ghostSrc.own);
-  postRun({ total, time: st.time, pen: EV() ? st.jf : st.pen, rec: st.rec, ev: EV() });
-  toast(isBest ? 'New best!' : 'Finished!', isBest ? '#9ef0a8' : '#fff');
+  if (!elim) postRun({ total, time: st.time, pen: EV() ? st.jf : st.pen, rec: st.rec, ev: EV() });
+  toast(elim ? 'Home — eliminated at ' + elim : isBest ? 'New best!' : 'Finished!', isBest ? '#9ef0a8' : '#fff');
   setTimeout(() => {
     if (mode !== 'run' || !st.finished) return;
-    $('#doneTitle').textContent = isBest ? 'New personal best!' : 'Finished!';
+    $('#doneTitle').textContent = elim ? 'Eliminated' : isBest ? 'New personal best!' : 'Finished!';
     const ev = EV();
-    $('#doneSub').textContent =
-      COURSE.name +
-      (ev ? ' (eventing)' : '') +
-      ' — ' +
-      (cfg.name || 'Your horse') +
-      ((ev ? st.jf : st.pen)
-        ? ev
-          ? ' had ' + st.jf + ' jump penalties.'
-          : ' picked up ' + st.pen + ' s of penalties.'
-        : ev
-          ? ' jumped clear.'
-          : ' went clear — every fence clean.');
+    $('#doneSub').textContent = elim
+      ? COURSE.name +
+        ' — ' +
+        (cfg.name || 'Your horse') +
+        ' stopped three times at ' +
+        elim +
+        ' — it doesn’t count as a result.'
+      : COURSE.name +
+        (ev ? ' (eventing)' : '') +
+        ' — ' +
+        (cfg.name || 'Your horse') +
+        ((ev ? st.jf : st.pen)
+          ? ev
+            ? ' had ' + st.jf + ' jump penalties.'
+            : ' picked up ' + st.pen + ' s of penalties.'
+          : ev
+            ? ' jumped clear.'
+            : ' went clear — every fence clean.');
     $('#rTime').innerHTML = fmt(st.time) + (ev ? '<small>optimum ' + fmtS(sc.ot) + '</small>' : '');
     $('#lPen').textContent = ev ? 'Faults' : 'Penalties';
     $('#rPen').innerHTML = ev
@@ -1643,8 +1670,8 @@ function finish() {
       : '+' + st.pen + ' s';
     $('#rApples').textContent = st.apples;
     $('#lTot').textContent = ev ? 'Score' : 'Final';
-    $('#rTot').textContent = fmtTotal(total);
-    $('#rBest').textContent = fmtTotal(best.total);
+    $('#rTot').textContent = elim ? 'E' : fmtTotal(total);
+    $('#rBest').textContent = best ? fmtTotal(best.total) : '—';
     try {
       fenceReport();
     } catch (e) {

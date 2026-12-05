@@ -205,6 +205,49 @@ for (const [seed, diff] of COURSES) {
     return bad;
   });
   for (const b of again) violations.push(`${diff} ${b}`);
+  // three stops at one fence: eliminated, waved on through it, the ride goes on, and nothing is kept as a result
+  const elim = await page.evaluate(() => {
+    const g = __game,
+      st = g.st,
+      bad = [],
+      i = g.FENCES.findIndex(F => F.opts[0].need > 0.5 && /rails|wall|log|hedge|coop/.test(F.opts[0].type)),
+      o = g.FENCES[i].opts[0];
+    g.startRide();
+    st.count = 0;
+    g.setMode('run');
+    st.next = i;
+    for (let k = 0; k < 3; k++) {
+      st.x = o.c.x - o.t.x * 12;
+      st.z = o.c.z - o.t.z * 12;
+      st.yaw = Math.atan2(o.t.x, o.t.z);
+      st.speed = 6;
+      st.gear = 2;
+      st.air = false;
+      st.rearm = null;
+      st.rear = 0;
+      // ridden at it and never asked
+      for (let n = 0; n < 300 && st.next === i && (st.stops[i] || 0) === k; n++) g.ride(0.02, 0);
+    }
+    if (st.elim !== g.FENCES[i].label || st.next !== i + 1)
+      return [`three stops at ${g.FENCES[i].label}: elim ${st.elim}, next fence ${st.next} (stops ${st.stops[i]})`];
+    // and on through the fence it was waved past, without being stopped
+    st.rear = 0;
+    st.gear = 2;
+    st.speed = 5;
+    st.x = o.c.x - o.t.x * 4;
+    st.z = o.c.z - o.t.z * 4;
+    st.yaw = Math.atan2(o.t.x, o.t.z);
+    for (let n = 0; n < 150; n++) g.ride(0.02, 0);
+    if ((st.x - o.c.x) * o.t.x + (st.z - o.c.z) * o.t.z < 1)
+      bad.push(`waved on at ${g.FENCES[i].label}, but still stopped by it`);
+    const key = bestKey(),
+      before = localStorage.getItem(key);
+    st.next = g.FENCES.length;
+    finish();
+    if (localStorage.getItem(key) !== before) bad.push('an eliminated ride was saved as a best');
+    return bad;
+  });
+  for (const b of elim) violations.push(`${diff} ${b}`);
   for (const [i, k, type, W, noRefuse, coffin] of fences) {
     if (noRefuse || type === 'drop') continue;
     for (const [v, gear] of SPEEDS)
