@@ -520,6 +520,17 @@ const medals = await page.evaluate(() => {
   return r.join('');
 });
 ok(medals === '3210', `medals for a ride: gold, silver, bronze, none when eliminated (${medals})`);
+// the shadow pass stays light: only what's near the horse casts shadows (all 900 trees and 2,600 pebbles once did)
+const shadowTris = await page.evaluate(() => {
+  let n = 0;
+  scene.traverse(o => {
+    if (!o.isMesh || !o.castShadow || !o.visible) return;
+    const g = o.geometry;
+    n += ((g.index ? g.index.count : g.attributes.position.count) / 3) * (o.isInstancedMesh ? o.count : 1);
+  });
+  return Math.round(n);
+});
+ok(shadowTris < 150000, `the shadow pass stays light (${shadowTris} triangles cast shadows)`);
 ok(errors.length === 0, 'no errors during the run ' + (errors[0] || ''));
 
 await browser.close();

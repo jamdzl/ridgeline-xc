@@ -243,21 +243,69 @@ function buildTerrain() {
     m.renderOrder = -3; // (first: ditches open holes in it, see ditchPit)
     world.add(m);
   }
-  // water
+  // water: deeper and darker towards the middle, clear and shallow at the edges where the bed shows through, a line
+  // of foam where it meets the bank; its surface moves in small wind ripples (more in rain, with drops ringing it) and
+  // reflects the sky at a low angle; frozen over in snow
   {
-    const w = new THREE.Mesh(
-      new THREE.CircleGeometry(POND_R * 1.25, 48),
-      new THREE.MeshStandardMaterial({
-        color: '#3f7e94',
-        roughness: 0.15,
-        metalness: 0.1,
-        transparent: true,
-        opacity: 0.85,
-      }),
-    );
-    w.rotation.x = -Math.PI / 2;
+    const R = POND_R * 1.25,
+      g = new THREE.RingGeometry(0.01, R, 96, 28).rotateX(-Math.PI / 2),
+      P = g.attributes.position,
+      dep = new Float32Array(P.count);
+    for (let i = 0; i < P.count; i++) dep[i] = WATER_Y - H(pondC.x + P.getX(i), pondC.z + P.getZ(i));
+    g.setAttribute('aDepth', new THREE.BufferAttribute(dep, 1));
+    const mat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.08, metalness: 0, transparent: true });
+    mat.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, WATER_U, { uT: U_TIME });
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aDepth;varying float vDep;varying vec2 vW;')
+        .replace(
+          '#include <worldpos_vertex>',
+          '#include <worldpos_vertex>\nvDep=aDepth;vW=(modelMatrix*vec4(transformed,1.)).xz;',
+        );
+      sh.fragmentShader = sh.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+uniform float uT,uRain,uIce;uniform vec3 uSky;varying float vDep;varying vec2 vW;
+float wh(vec2 p,float t){return sin(p.x*1.7+t*1.3)*.5+sin(p.y*2.3-t*1.1+p.x*.6)*.35+sin((p.x+p.y)*4.1+t*2.7)*.18+sin((p.x-p.y)*7.3-t*3.4)*.09;}
+float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+// raindrops: in each small cell a ring spreading out and fading, at its own moment
+vec2 drops(vec2 p,float t){vec2 c=floor(p*1.6),f=fract(p*1.6)-.5;float h=hash(c);vec2 o=vec2(hash(c+3.1),hash(c+7.7))-.5;
+  float a=fract(t*.9+h),r=length(f-o*.6),ring=sin(clamp((r-a*.55)*40.,-3.14,3.14))*(1.-a)*step(r,a*.55+.08);
+  return normalize(f-o*.6+1e-4)*ring;}`,
+        )
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+{float d=max(vDep,0.);vec3 shallow=vec3(.26,.44,.4),deep=vec3(.06,.2,.26);
+ diffuseColor.rgb=mix(shallow,deep,smoothstep(.02,.5,d));
+ diffuseColor.a=mix(.4,.93,smoothstep(.0,.3,d));
+ float br=smoothstep(.35,.8,hash(floor(vW*2.3))*.6+.4*sin(vW.x*1.3-vW.y*1.7+uT*.8));
+ float foam=(1.-smoothstep(.0,.05,d))*br*(.6+.4*sin(vW.x*5.+vW.y*3.+uT*1.7));
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.9,.88),foam*.45);diffuseColor.a=max(diffuseColor.a,foam*.5);
+ if(uIce>.5){diffuseColor.rgb=mix(vec3(.78,.86,.9),vec3(.62,.74,.8),smoothstep(.1,.9,d));diffuseColor.a=.95;}
+ if(vDep<-.02)discard;}`,
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+if(uIce<.5){float e=.05,t=uT*(1.+uRain*.6),k=.028+uRain*.04;vec2 p=vW;
+ vec2 g=vec2(wh(p+vec2(e,0.),t)-wh(p-vec2(e,0.),t),wh(p+vec2(0.,e),t)-wh(p-vec2(0.,e),t))/(2.*e)*k;
+ if(uRain>0.)g+=drops(p,uT)*.35*uRain;
+ normal=normalize(normal-(viewMatrix*vec4(g.x,0.,g.y,0.)).xyz);}`,
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          `{float fr=pow(1.-clamp(dot(normalize(vViewPosition),normal),0.,1.),5.);
+ outgoingLight=mix(outgoingLight,uSky*.8,fr*(uIce>.5?.15:.38));}
+#include <opaque_fragment>`,
+        );
+    };
+    mat.customProgramCacheKey = () => 'water';
+    const w = new THREE.Mesh(g, mat);
     w.position.set(pondC.x, WATER_Y, pondC.z);
     w.receiveShadow = true;
+    w.renderOrder = 1;
     world.add(w);
   }
   /* ---------- trees, grass ---------- */
@@ -391,6 +439,7 @@ function buildTerrain() {
         return o.matrix.clone();
       });
     TREE_LOD.length = 0;
+    DETAIL.length = 0;
     TREE_LOD.push(
       treeLod(
         mats(pines, (o, t) => (o.scale.setScalar(t.s), (o.rotation.y = t.rot))),
@@ -539,10 +588,10 @@ function buildTerrain() {
         n = 4200,
         geo = new THREE.IcosahedronGeometry(0.035, 0).translate(0, 0.24, 0),
         stem = new THREE.CylinderGeometry(0.004, 0.005, 0.24, 3).translate(0, 0.12, 0),
-        fm = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: '#fff' }), n),
-        sm = new THREE.InstancedMesh(stem, new THREE.MeshLambertMaterial({ color: '#4f7a35' }), n),
-        o = new THREE.Object3D(),
-        c = new THREE.Color();
+        fMat = new THREE.MeshLambertMaterial({ color: '#fff' }),
+        sMat = new THREE.MeshLambertMaterial({ color: '#4f7a35' }),
+        items = [],
+        o = new THREE.Object3D();
       let k = 0;
       for (let cl = 0; cl < 140 && k < n; cl++) {
         const s = SAMP[(rnd() * SAMP.length) | 0],
@@ -560,26 +609,27 @@ function buildTerrain() {
           const sc = 0.7 + rnd() * 0.7;
           o.scale.set(sc, sc * (0.8 + rnd() * 0.5), sc);
           o.updateMatrix();
-          fm.setMatrixAt(k, o.matrix);
-          sm.setMatrixAt(k, o.matrix);
-          c.set(col).offsetHSL(0, 0, (rnd() - 0.5) * 0.08);
-          fm.setColorAt(k, c);
+          items.push({ m: o.matrix.clone(), c: new THREE.Color(col).offsetHSL(0, 0, (rnd() - 0.5) * 0.08) });
           k++;
         }
       }
-      fm.count = sm.count = k;
-      fm.userData.snowHide = sm.userData.snowHide = 1;
-      world.add(fm, sm);
+      const fl = tiled(
+        items,
+        [
+          [geo, fMat, true],
+          [stem, sMat],
+        ],
+        85,
+      );
+      fl.userData.snowHide = 1;
+      world.add(fl);
     }
     // pebbles and stones along the track edges
     {
       const n = 2600,
         geo = new THREE.DodecahedronGeometry(1, 0),
-        m = new THREE.InstancedMesh(
-          geo,
-          snowify(new THREE.MeshStandardMaterial({ color: '#fff', roughness: 0.9, flatShading: true }), 0.8),
-          n,
-        ),
+        mat = snowify(new THREE.MeshStandardMaterial({ color: '#fff', roughness: 0.9, flatShading: true }), 0.8),
+        items = [],
         o = new THREE.Object3D(),
         c = new THREE.Color();
       let k = 0;
@@ -595,15 +645,13 @@ function buildTerrain() {
         o.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3);
         o.scale.set(sz * (1 + rnd() * 0.6), sz * 0.55, sz * (1 + rnd() * 0.4));
         o.updateMatrix();
-        m.setMatrixAt(k, o.matrix);
         c.setHSL(0.08 + rnd() * 0.05, 0.1 + rnd() * 0.08, 0.16 + rnd() * 0.14);
-        m.setColorAt(k, c);
+        items.push({ m: o.matrix.clone(), c: c.clone() });
         k++;
       }
-      m.count = k;
-      m.castShadow = true;
-      m.receiveShadow = true;
-      world.add(m);
+      // (they receive shadows but don't cast them: 2,600 pebbles of a few centimetres were ~94k triangles in the
+      // shadow pass for shadows hardly anyone could see)
+      world.add(tiled(items, [[geo, mat, true]], 70, m => (m.receiveShadow = true)));
     }
     // reeds around the pond
     {
@@ -1034,53 +1082,133 @@ function treeGeo(parts) {
 // one kind of tree drawn two ways: in full near the camera, simply further off. Each holds every tree's placement and
 // tint; treeTick sorts them between the two each time the camera has moved a few metres.
 const TREE_LOD = [];
+const WATER_U = { uRain: { value: 0 }, uIce: { value: 0 }, uSky: { value: new THREE.Color('#b9cfdc') } };
+// Trees are drawn from three sets, refilled as the camera moves or turns (treeTick): the near set in full detail and
+// the far set with fewer facets — each only the trees in front of the camera (the whole forest round the course was
+// being drawn, half of it behind) — and, for shadows, the trees within the sun's reach, in the cheap far shape with
+// their trunks, in a set that casts shadows but draws nothing itself (all 900 trees were going into the shadow map,
+// which only covers 80 m round the horse).
+const SHADOW_M = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 function treeLod(M, tints, near, far) {
   const n = M.length,
     mk = (geo, mat, tinted) => {
       const m = new THREE.InstancedMesh(geo, mat, n);
-      m.castShadow = m.receiveShadow = true;
+      m.castShadow = false;
+      m.receiveShadow = true;
       m.count = 0;
       if (tinted) m.setColorAt(0, new THREE.Color());
       return m;
     },
     nc = mk(near[0], near[1], true),
     fc = mk(far[0], far[1], true),
-    // (trunks are cheap: every tree keeps its own at any distance)
-    w = mk(near[2], near[3]);
-  M.forEach((m, i) => w.setMatrixAt(i, m));
-  w.count = n;
-  w.computeBoundingSphere();
-  return { M, tints, nc, fc, meshes: [nc, fc, w] };
+    w = mk(near[2], near[3]),
+    sc = mk(far[0], SHADOW_M),
+    sw = mk(near[2], SHADOW_M);
+  for (const m of [sc, sw]) {
+    m.castShadow = true;
+    m.receiveShadow = false;
+  }
+  return { M, tints, nc, fc, w, sc, sw, meshes: [nc, fc, w, sc, sw] };
 }
-const TREE_NEAR = 120;
+// Small things scattered along the whole course (wildflowers, pebbles) were each one instanced mesh, so every one of
+// them was drawn every frame, from the far side of the course too. Now they're in 60 m tiles: a tile out of view is
+// skipped by the renderer, and one further off than they can be made out is hidden (detailTick).
+const DETAIL = [];
+function tiled(items, kinds, far, each) {
+  const S = 60,
+    cells = new Map(),
+    grp = new THREE.Group();
+  for (const it of items) {
+    const k = Math.floor(it.m.elements[12] / S) + ',' + Math.floor(it.m.elements[14] / S);
+    if (!cells.has(k)) cells.set(k, []);
+    cells.get(k).push(it);
+  }
+  const tiles = [];
+  for (const [k, list] of cells) {
+    const [i, j] = k.split(',').map(Number),
+      ms = kinds.map(([geo, mat, tinted]) => {
+        const m = new THREE.InstancedMesh(geo, mat, list.length);
+        list.forEach((it, q) => {
+          m.setMatrixAt(q, it.m);
+          if (tinted) m.setColorAt(q, it.c);
+        });
+        m.computeBoundingSphere();
+        if (each) each(m);
+        grp.add(m);
+        return m;
+      });
+    tiles.push({ ms, x: (i + 0.5) * S, z: (j + 0.5) * S });
+  }
+  DETAIL.push({ grp, tiles, far: far + S * 0.71 });
+  return grp;
+}
+function detailTick(p) {
+  for (const d of DETAIL) {
+    if (!d.grp.parent) continue;
+    for (const t of d.tiles) {
+      const v = Math.hypot(t.x - p.x, t.z - p.z) < d.far;
+      for (const m of t.ms) m.visible = v;
+    }
+  }
+}
+const TREE_NEAR = 120,
+  TREE_SHADOW = 70;
+const _tf = new V3();
 function treeTick(cam) {
   const p = cam.position,
     L = TREE_LOD;
-  if (!L.length || (L.last && Math.hypot(L.last.x - p.x, L.last.z - p.z) < 4)) return;
-  L.last = { x: p.x, z: p.z };
+  if (!L.length) return;
+  cam.getWorldDirection(_tf);
+  const yaw = Math.atan2(_tf.x, _tf.z);
+  if (L.last) {
+    const dy = Math.abs(Math.atan2(Math.sin(yaw - L.last.yaw), Math.cos(yaw - L.last.yaw)));
+    if (Math.hypot(L.last.x - p.x, L.last.z - p.z) < 4 && dy < 0.12 && cam.fov === L.last.fov) return;
+  }
+  L.last = { x: p.x, z: p.z, yaw, fov: cam.fov };
+  detailTick(p);
+  // in front: within the view's half-width across, with a margin for turning before the next refill
+  const fx = Math.sin(yaw),
+    fz = Math.cos(yaw),
+    half = Math.atan(Math.tan(((cam.fov * Math.PI) / 180) * 0.5) * Math.max(1, cam.aspect)) + 0.4,
+    cosH = Math.cos(Math.min(Math.PI, half));
   for (const l of L) {
     let a = 0,
-      b = 0;
-    // (a tree in the dissolve band, with a margin for the camera moving before the next sort, goes in both)
+      b = 0,
+      c = 0,
+      k = 0;
     for (let i = 0; i < l.M.length; i++) {
       const e = l.M[i].elements,
-        d = Math.hypot(e[12] - p.x, e[14] - p.z);
-      if (d < TREE_NEAR + 6) {
-        l.nc.setMatrixAt(a, l.M[i]);
-        l.nc.setColorAt(a, l.tints[i]);
-        a++;
+        dx = e[12] - p.x,
+        dz = e[14] - p.z,
+        d = Math.hypot(dx, dz),
+        seen = d < 14 || (dx * fx + dz * fz) / d > cosH;
+      if (seen) {
+        // (a tree in the dissolve band between near and far, with a margin for the camera moving, goes in both)
+        if (d < TREE_NEAR + 6) {
+          l.nc.setMatrixAt(a, l.M[i]);
+          l.nc.setColorAt(a, l.tints[i]);
+          a++;
+        }
+        if (d > TREE_NEAR - 31) {
+          l.fc.setMatrixAt(b, l.M[i]);
+          l.fc.setColorAt(b, l.tints[i]);
+          b++;
+        }
+        l.w.setMatrixAt(k++, l.M[i]);
       }
-      if (d > TREE_NEAR - 31) {
-        l.fc.setMatrixAt(b, l.M[i]);
-        l.fc.setColorAt(b, l.tints[i]);
-        b++;
+      if (d < TREE_SHADOW) {
+        l.sc.setMatrixAt(c, l.M[i]);
+        l.sw.setMatrixAt(c, l.M[i]);
+        c++;
       }
     }
     l.nc.count = a;
     l.fc.count = b;
-    for (const m of [l.nc, l.fc]) {
+    l.w.count = k;
+    l.sc.count = l.sw.count = c;
+    for (const m of l.meshes) {
       m.instanceMatrix.needsUpdate = true;
-      m.instanceColor.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
       m.computeBoundingSphere();
     }
   }
