@@ -109,6 +109,36 @@ for (const [seed, diff] of COURSES) {
     return bad;
   });
   for (const b of drift) violations.push(`${diff} ${b}`);
+  // steadying: one press down at a gallop before a technical fence settles to its pace (not a canter), and the
+  // gallop comes back once it's jumped
+  const steady = await page.evaluate(() => {
+    const g = __game,
+      st = g.st,
+      bad = [];
+    g.FENCES.forEach((F, i) => {
+      const o = F.opts[0];
+      if (!(g.paceMax(o) < 13) || o.noRefuse) return;
+      g.startRide();
+      st.count = 0;
+      g.setMode('run');
+      st.next = i;
+      st.x = o.c.x - o.t.x * 40;
+      st.z = o.c.z - o.t.z * 40;
+      st.yaw = Math.atan2(o.t.x, o.t.z);
+      st.gear = 4;
+      st.speed = 14;
+      g.gearDn();
+      for (let n = 0; n < 75; n++) g.ride(0.02, 0);
+      if (st.gear !== 4 || st.steady !== i) bad.push(`${F.label} ${o.type}: one press down went to gear ${st.gear}`);
+      else if (st.speed > g.paceMax(o) + 0.3 || st.speed < g.paceMax(o) - 2)
+        bad.push(`${F.label} ${o.type}: steadied to ${st.speed.toFixed(1)} m/s for a pace limit of ${g.paceMax(o)}`);
+      st.next = i + 1;
+      g.ride(0.02, 0);
+      if (st.steady != null) bad.push(`${F.label} ${o.type}: still steadied after the fence`);
+    });
+    return bad;
+  });
+  for (const b of steady) violations.push(`${diff} ${b}`);
   for (const [i, k, type, W, noRefuse, coffin] of fences) {
     if (noRefuse || type === 'drop') continue;
     for (const [v, gear] of SPEEDS)

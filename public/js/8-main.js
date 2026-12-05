@@ -519,6 +519,11 @@ function frame(now) {
       $('#pen').textContent = EV() ? 'Faults ' + st.jf + ' · optimum ' + fmtS(OT()) : 'Penalties ' + st.pen + ' s';
       [...$('#gears').children].forEach((e, i) => {
         e.classList.toggle('on', i === st.gear);
+        // (steadying for a technical fence: the top gear reads 'Steady')
+        if (i === 4) {
+          e.dataset.n = e.dataset.n || e.textContent;
+          e.textContent = st.steady != null && st.gear === 4 ? 'Steady' : e.dataset.n;
+        }
         e.style.textDecoration = st.blown && i === 4 ? 'line-through' : '';
       });
     }
@@ -695,6 +700,7 @@ window.__game = {
   startRide,
   jump,
   gearUp,
+  gearDn,
   keys,
   get mode() {
     return mode;

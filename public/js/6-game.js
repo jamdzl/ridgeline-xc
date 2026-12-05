@@ -67,6 +67,7 @@ function resetRide() {
     lastF: null,
     wasWet: false,
     hardT: -9,
+    steady: null,
   });
   horse.root.position.set(st.x, H(st.x, st.z), st.z);
   horse.root.rotation.set(0, st.yaw, 0);
@@ -80,11 +81,49 @@ function resetRide() {
 resetRide();
 const keys = {};
 let steerTouch = 0;
+// Steadying: at a gallop, one press down with a technical fence coming up (a skinny, a corner, a combination, a bank or
+// water: one with a pace limit below the gallop) settles the horse into a collected gallop at that fence's best pace,
+// instead of dropping all the way back to a canter. It goes on at the gallop again once that fence is jumped (or with
+// a press up). A second press down is the canter.
+function techAhead() {
+  const F = FENCES[st.next];
+  if (!F) return null;
+  // (the route the horse is lined up for, where a fence has more than one)
+  let best = null,
+    bl = 1e9;
+  for (const o of F.opts) {
+    const d = -((st.x - o.c.x) * o.t.x + (st.z - o.c.z) * o.t.z),
+      l = Math.abs((st.x - o.c.x) * o.n.x + (st.z - o.c.z) * o.n.z);
+    if (d > 0 && d < 70 && l < bl) {
+      best = o;
+      bl = l;
+    }
+  }
+  return best && paceMax(best) < gearV(4) - 0.5 ? best : null;
+}
 function gearUp() {
-  if (mode === 'run') st.gear = Math.min(4, st.gear + 1);
+  if (mode !== 'run') return;
+  if (st.steady != null) st.steady = null;
+  else st.gear = Math.min(4, st.gear + 1);
 }
 function gearDn() {
-  if (mode === 'run') st.gear = Math.max(0, st.gear - 1);
+  if (mode !== 'run') return;
+  if (st.gear === 4 && st.steady == null && techAhead()) st.steady = st.next;
+  else {
+    st.steady = null;
+    st.gear = Math.max(0, st.gear - 1);
+  }
+}
+// the pace the rider has asked for
+function gearPace() {
+  if (st.gear === 4 && st.steady != null) {
+    if (st.steady !== st.next) st.steady = null;
+    else {
+      const o = techAhead();
+      if (o) return Math.min(gearV(4), paceMax(o) - 0.3);
+    }
+  }
+  return gearV(st.gear);
 }
 // what happened at each fence, in order (for the fence report's checks and the jump tests)
 const EVLOG = [];
@@ -136,18 +175,32 @@ function jumpWindow(o, v) {
     // (too fast at a technical fence the horse jumps flat and needs more height: see takeoff)
     need = o.need + Math.max(0, v - paceMax(o)) * 0.05 + JW.m,
     backOnly = /^(triple|tbrush)$/.test(o.type),
-    zone = refuseAt(o),
     gx = x => groundAt(o.c.x + o.t.x * x + o.n.x * lat, o.c.z + o.t.z * x + o.n.z * lat),
     // (judged on the frame after it crosses the middle line: anywhere up to a frame's travel past it)
-    xcs = [0, Math.min(JW.step, v / 40)].map(x => [x, gx(x)]);
+    xcs = [0, Math.min(JW.step, v / 40)].map(x => [x, gx(x)]),
+    bank = isBank(o),
+    top = bank ? gx(0.4) : 0,
+    // (the refusal zone as it will be when the horse gets there, not as it would be from here)
+    zone = refuseAt(o, riseTo(o, o.c.x - o.t.x * 2 + o.n.x * lat, o.c.z - o.t.z * 2 + o.n.z * lat));
   let a = null,
     b = null;
   for (let s = Math.max(0.3, zone); s <= 16; s += 0.05) {
     const g0 = gx(-s),
       // (the horse sizes its jump to the rise it sees from its take-off spot)
-      v0 = Math.sqrt(2 * G * jumpPlan(v, o.need, o, clamp(gx(0) - g0, 0, 0.6))),
+      v0 = Math.sqrt(
+        2 * G * jumpPlan(v, o.need, o, riseTo(o, o.c.x - o.t.x * s + o.n.x * lat, o.c.z - o.t.z * s + o.n.z * lat)),
+      ),
       arc = t => v0 * t - (G / 2) * t * t;
     let ok = true;
+    if (bank) {
+      // up onto a bank or out of the water: be above the top of its face as it gets there, and nothing more
+      const t = s / v;
+      if (arc(t) - (top - g0) >= JW.m) {
+        if (a === null) a = s;
+        b = s;
+      } else if (a !== null) break;
+      continue;
+    }
     for (const [xc, gc] of xcs) {
       const t = (s + xc) / v,
         tt = spr / v,
@@ -429,9 +482,9 @@ function menuSpot() {
 }
 // knocked rails: the top pole of a rail fence falls, rolls a little and stays down until the next ride
 // the last distance before a fence from which a jump could still clear it at this speed: no take-off by then, the horse stops
-function refuseAt(o) {
+function refuseAt(o, r) {
   const v = st.speed,
-    hm = jumpPlan(v, o.need, o),
+    hm = jumpPlan(v, o.need, o, r),
     v0 = Math.sqrt(2 * G * hm),
     D = v0 * v0 - 2 * G * Math.max(0, o.need);
   // (a horse can get in closer to a bank or a step, which it jumps up onto, or a ditch, than to a fence it must clear)
@@ -463,7 +516,7 @@ function decideAt(f, B) {
     if (!(ahead > 0 && ahead <= dDec) || c.lat > o.W / 2 + 0.4 || st.speed < 0.5) continue;
     const vT = Math.max(
         st.speed,
-        Math.min(gearV(st.gear) * GOING.v, Math.sqrt(st.speed * st.speed + 2 * 2.8 * B.accel * Math.max(0, ahead - 2))),
+        Math.min(gearPace() * GOING.v, Math.sqrt(st.speed * st.speed + 2 * 2.8 * B.accel * Math.max(0, ahead - 2))),
       ),
       q = approachDoubt(o);
     if (jumpH(vT) < o.need - 0.03) return fault('refusal', o, ahead, 'not enough pace');
@@ -1011,7 +1064,7 @@ function ride(dt, steerIn) {
     snd('blown');
   }
   if (st.blown && st.stam > 30) st.blown = false;
-  let target = gearV(st.gear) * GOING.v;
+  let target = gearPace() * GOING.v;
   if (st.blown && st.gear === 4) target = gearV(3);
   st.inWater = !st.air && inPond(st.x, st.z);
   if (st.inWater) target = Math.min(target, 4.5 + 3 * B.power);
@@ -1027,8 +1080,9 @@ function ride(dt, steerIn) {
           target *= 1 - o.scare * 1.3 * clamp(1 - st.conf / 100, 0, 1) * sstep(14, 6, ah);
       }
   }
-  // hills: everyone slows climbing; more power = less slowdown
-  {
+  // hills: everyone slows climbing; more power = less slowdown (but a steadied horse, held together for a technical
+  // fence, is ridden up to its pace: it's well below what it could gallop at)
+  if (!(st.steady != null && st.gear === 4)) {
     const sx = Math.sin(st.yaw) * 1.5,
       sz = Math.cos(st.yaw) * 1.5,
       grade = (H(st.x + sx, st.z + sz) - H(st.x - sx, st.z - sz)) / 3;
