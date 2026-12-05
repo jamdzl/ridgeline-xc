@@ -224,6 +224,19 @@ function genCourse(seed, dk) {
         }
         return m;
       };
+    // how far the track turns over the last len metres before u (degrees): every fence gets a straight run-in, about
+    // six strides, so it can be met straight at a gallop (fences just round a bend caused most of the "not straight"
+    // stops)
+    const hd = u => {
+        const i = Math.floor(frac(u) * M) % M,
+          a = P[i],
+          b = P[(i + 1) % M];
+        return Math.atan2(b.x - a.x, b.z - a.z);
+      },
+      turnIn = (u, len) => {
+        const d = hd(u) - hd(u - len / L);
+        return (Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) * 180) / Math.PI;
+      };
     // jump "units": a single fence, an a/b combination, a bank (up + drop), an open ditch, a fence with a long-route
     // option, and the technical questions of the level: a corner, a narrow, a coffin, a trakehner
     const units = D.n,
@@ -283,11 +296,15 @@ function genCourse(seed, dk) {
                   : K === 'corner' || K === 'narrow'
                     ? 10
                     : 4;
-      const span = SHAPE === 'figure-8' || SHAPE === 'meandering' ? 40 : 14;
+      const span = SHAPE === 'figure-8' || SHAPE === 'meandering' ? 40 : SHAPE === 'twisty' ? 30 : 14;
       // technical questions want a straight run in as well as through (they're jumped dead straight)
       const pre = K === 'corner' || K === 'narrow' || K === 'alt' ? 24 : K === 'coffin' ? 16 : 0;
-      for (let d = -span; d <= span; d += 2) {
+      // (a technical question looks further along for a straight spot before giving up and becoming a plain fence)
+      const tech = pre >= 16,
+        sp = tech ? Math.max(span, 34) : span;
+      for (let d = -sp; d <= sp; d += 2) {
         if (crowded(u + d / L)) continue;
+        if (turnIn(u + d / L, 25) > 15) continue;
         const uu = u + d / L,
           sc = Math.min(straight(uu, need), pre ? straight(uu - pre / L, pre) : 1e9);
         if (sc > bestS) {

@@ -437,6 +437,7 @@ function setMode(m) {
   show('#done', m === 'done');
   show('#rp', m === 'replay');
   show('#photo', m === 'photo');
+  show('#walk', m === 'walk');
   if (m !== 'photo') canvas.style.filter = '';
   const ride = m === 'run' || m === 'count' || m === 'pause' || m === 'done';
   show('#hud', ride && m !== 'done');
@@ -492,11 +493,12 @@ function refreshMenu() {
   $('#rider').value = cfg.rider || '';
   $('#menuHorse').textContent = stableLine();
   renderStable();
-  $('#menuBest').textContent = best
-    ? 'Personal best: ' +
-      fmtTotal(best.total) +
-      (EV() ? '' : best.pen ? ' (incl. ' + best.pen + ' s penalties)' : ' clean')
-    : 'No best time yet — set one!';
+  $('#menuBest').innerHTML =
+    (best
+      ? 'Personal best: ' +
+        fmtTotal(best.total) +
+        (EV() ? '' : best.pen ? ' (incl. ' + best.pen + ' s penalties)' : ' clean')
+      : 'No best time yet — set one!') + medalMenu();
   menuPicks();
 }
 // The main menu: the dock along the bottom (horse, course, level, scoring, Ride) shows what's chosen; each opens a
@@ -1623,7 +1625,8 @@ function finish() {
   st.splits[NF] = st.time + (EV() ? 0 : st.pen);
   const sc = score(),
     total = sc.total,
-    elim = st.elim;
+    elim = st.elim,
+    md = medalRide(sc);
   snd(elim ? 'bad' : 'win');
   let isBest = false;
   if (!elim && (!best || total < best.total)) {
@@ -1639,6 +1642,7 @@ function finish() {
   setTimeout(() => {
     if (mode !== 'run' || !st.finished) return;
     $('#doneTitle').textContent = elim ? 'Eliminated' : isBest ? 'New personal best!' : 'Finished!';
+    medalShow(md);
     const ev = EV();
     $('#doneSub').textContent = elim
       ? COURSE.name +

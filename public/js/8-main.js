@@ -451,6 +451,8 @@ function frame(now) {
     camera.fov = lerp(camera.fov, C[2] + st.speed * 1.0, 1 - Math.exp(-dt * 3));
     camera.updateProjectionMatrix();
     camSnap = false;
+  } else if (mode === 'walk') {
+    walkCamera(dt);
   } else if (mode === 'menu') {
     // the menu: the horse three-quarters on, in the open part of the screen above the dock; it sways a little, and
     // can be dragged round

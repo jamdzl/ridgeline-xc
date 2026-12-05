@@ -29,6 +29,8 @@ public/              the website (what players load)
     7a-analysis      ride analysis chart on the results screen
     7r-replay        replay (TV cameras, slow motion) and photo mode
     7s-stable        the stable: several horses, each with its own record
+    7m-medals        medals for every ride, and the daily streak on Today's course
+    7w-walk          walking the course: fence by fence, what each asks and how to ride it
     8-main           graphics quality, main loop, start-up
   three.min.js       three.js r158 (MIT), the 3D engine
   fonts/             Alfa Slab One, Barlow, Barlow Condensed (SIL OFL) — served locally, no Google calls
