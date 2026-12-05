@@ -78,6 +78,37 @@ for (const [seed, diff] of COURSES) {
   const fences = await page.evaluate(() =>
     __game.FENCES.map((f, i) => f.opts.map((o, k) => [i, k, o.type, o.W, o.noRefuse, o.coffin])).flat(),
   );
+  // the green zone is where the horse can take off, so it mustn't change with where it is watched from: from 15 m
+  // out on an uphill approach it once measured the fence's height above the horse's spot back there, and stayed red
+  const drift = await page.evaluate(() => {
+    const g = __game,
+      st = g.st,
+      bad = [];
+    g.startRide();
+    st.count = 0;
+    g.setMode('run');
+    g.FENCES.forEach((F, i) => {
+      st.next = i;
+      for (const o of F.opts)
+        for (const v of [8.5, 12]) {
+          if (!(o.need > 0) || o.noRefuse) continue;
+          const at = d => {
+            st.x = o.c.x - o.t.x * d;
+            st.z = o.c.z - o.t.z * d;
+            st.speed = v;
+            return g.jumpWindow(o, v);
+          };
+          const a = at(15),
+            b = at(Math.max(4, ((a && a[1]) || 0) + 0.5));
+          if (!a !== !b || (a && (Math.abs(a[0] - b[0]) > 0.15 || Math.abs(a[1] - b[1]) > 0.15)))
+            bad.push(
+              `${F.label} ${o.type} v=${v}: green zone from 15 m ${JSON.stringify(a)}, close up ${JSON.stringify(b)}`,
+            );
+        }
+    });
+    return bad;
+  });
+  for (const b of drift) violations.push(`${diff} ${b}`);
   for (const [i, k, type, W, noRefuse, coffin] of fences) {
     if (noRefuse || type === 'drop') continue;
     for (const [v, gear] of SPEEDS)

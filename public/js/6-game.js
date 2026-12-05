@@ -110,14 +110,13 @@ const gearV = i => {
 const HPIV = () => 0.6 * ((typeof horse !== 'undefined' && horse && horse.S) || 1);
 // (a fence that worries a horse — a ditch under it, tall brush — gets jumped bigger than it needs: o.scare)
 // A horse also sizes it to the ground: a fence on rising ground stands that much higher above where it takes off
-const riseTo = o => (o && o.c ? clamp(groundAt(o.c.x, o.c.z) - groundAt(st.x, st.z), 0, 0.6) : 0);
+const riseTo = (o, x = st.x, z = st.z) => (o && o.c ? clamp(groundAt(o.c.x, o.c.z) - groundAt(x, z), 0, 0.6) : 0);
 // …and to the spread: over a wide ditch or a deep table it jumps rounder, its arc held above the fence's height all the
 // way from its front edge to its back
 const spreadOf = o => (o ? (o.corner ? cornerSpread(o) : o.depth || 0) : 0);
-const jumpPlan = (v, need, o) => {
+const jumpPlan = (v, need, o, r = riseTo(o)) => {
   if (!(need > 0)) return Math.min(jumpH(v), 0.6);
-  const r = riseTo(o),
-    tau = spreadOf(o) / 2 / Math.max(1, v);
+  const tau = spreadOf(o) / 2 / Math.max(1, v);
   return Math.min(
     jumpH(v),
     Math.max(need + jumpMargin() + ((o && o.scare) || 0) + r, need + r + (G / 2) * tau * tau + 0.06),
@@ -128,17 +127,20 @@ const jumpPlan = (v, need, o) => {
 // and not so close that it's already into the refusal zone. Shown as the jump bar's green zone. null: it can't.
 function jumpWindow(o, v) {
   if (v < 1 || !(o.need > 0)) return null;
-  const hm = jumpPlan(v, o.need, o),
-    v0 = Math.sqrt(2 * G * hm),
-    // (with a little to spare, so the zone's edges are honest: the jump is judged a frame at a time, over ground that
-    // can rise a little more under the flight)
-    need = o.need + riseTo(o) + 0.12,
+  // (the rise is the fence above the ground where the horse would take off, not above where it is now: on an uphill
+  // approach the fence stands far higher above a spot 15 m back than above the take-off, and the bar stayed red)
+  const lat = (st.x - o.c.x) * o.n.x + (st.z - o.c.z) * o.n.z,
     sp = spreadOf(o) / 2 + 0.15,
     xs = /^(triple|tbrush)$/.test(o.type) ? [sp] : [-sp, 0, sp],
     zone = refuseAt(o);
   let a = null,
     b = null;
   for (let s = Math.max(0.3, zone); s <= 16; s += 0.05) {
+    const r = riseTo(o, o.c.x - o.t.x * s + o.n.x * lat, o.c.z - o.t.z * s + o.n.z * lat),
+      v0 = Math.sqrt(2 * G * jumpPlan(v, o.need, o, r)),
+      // (with a little to spare, so the zone's edges are honest: the jump is judged a frame at a time, over ground
+      // that can rise a little more under the flight)
+      need = o.need + r + 0.12;
     let ok = true;
     for (const x of xs) {
       const t = (s + x) / v;

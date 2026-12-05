@@ -553,7 +553,7 @@ function frame(now) {
           const z = $('#jzone');
           if (!Wn) {
             z.className = 'bad';
-            jb.querySelector('span').textContent = 'Too slow to clear — speed up!';
+            jb.querySelector('span').textContent = noZoneHint(f);
             jb.querySelector('span').className = 'warn';
           } else {
             const [d1, d2] = Wn;
@@ -584,6 +584,28 @@ function frame(now) {
   grassTick(camera);
   treeTick(camera);
   renderer.render(scene, camera);
+}
+// No green zone at this speed: say what would help. Faster (up to the horse's top speed) lengthens the arc but takes
+// off further out, lower down an uphill approach; slower takes off closer. Some fences are too big for some horses
+// whatever the pace. (Worked out a few times a second, not every frame: it tries every pace the horse has.)
+let nzH = { f: null, t: -9, v: 0, msg: '' };
+function noZoneHint(f) {
+  if (nzH.f === f && st.time - nzH.t < 0.3 && Math.abs(st.speed - nzH.v) < 0.5) return nzH.msg;
+  const top = gearV(4);
+  let up = false,
+    down = false;
+  for (let v = 4; v <= top + 0.01; v += 0.5) {
+    if (Math.abs(v - st.speed) < 0.25 || !jumpWindow(f, v)) continue;
+    if (v > st.speed) up = true;
+    else down = true;
+  }
+  const msg = up
+    ? 'Too slow to clear — speed up!'
+    : down
+      ? 'Too fast to clear — steady!'
+      : "Too big for this horse — it'll knock it";
+  nzH = { f, t: st.time, v: st.speed, msg };
+  return msg;
 }
 // build stamp: written by CI when a tested build is promoted (version.json), or embedded in the single-file copies
 const BUILD_EMBED = null;
