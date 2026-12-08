@@ -78,6 +78,176 @@ for (const [seed, diff] of COURSES) {
   const fences = await page.evaluate(() =>
     __game.FENCES.map((f, i) => f.opts.map((o, k) => [i, k, o.type, o.W, o.noRefuse, o.coffin])).flat(),
   );
+  // the green zone is where the horse can take off, so it mustn't change with where it is watched from: from 15 m
+  // out on an uphill approach it once measured the fence's height above the horse's spot back there, and stayed red
+  const drift = await page.evaluate(() => {
+    const g = __game,
+      st = g.st,
+      bad = [];
+    g.startRide();
+    st.count = 0;
+    g.setMode('run');
+    g.FENCES.forEach((F, i) => {
+      st.next = i;
+      for (const o of F.opts)
+        for (const v of [8.5, 12]) {
+          if (!(o.need > 0) || o.noRefuse) continue;
+          const at = d => {
+            st.x = o.c.x - o.t.x * d;
+            st.z = o.c.z - o.t.z * d;
+            st.speed = v;
+            return g.jumpWindow(o, v);
+          };
+          const a = at(15),
+            b = at(Math.max(4, ((a && a[1]) || 0) + 0.5));
+          if (!a !== !b || (a && (Math.abs(a[0] - b[0]) > 0.15 || Math.abs(a[1] - b[1]) > 0.15)))
+            bad.push(
+              `${F.label} ${o.type} v=${v}: green zone from 15 m ${JSON.stringify(a)}, close up ${JSON.stringify(b)}`,
+            );
+        }
+    });
+    return bad;
+  });
+  for (const b of drift) violations.push(`${diff} ${b}`);
+  // steadying: one press down at a gallop before a technical fence settles to its pace (not a canter), and the
+  // gallop comes back once it's jumped
+  const steady = await page.evaluate(() => {
+    const g = __game,
+      st = g.st,
+      bad = [];
+    g.FENCES.forEach((F, i) => {
+      const o = F.opts[0];
+      if (!(g.paceMax(o) < 13) || o.noRefuse) return;
+      g.startRide();
+      st.count = 0;
+      g.setMode('run');
+      st.next = i;
+      st.x = o.c.x - o.t.x * 40;
+      st.z = o.c.z - o.t.z * 40;
+      st.yaw = Math.atan2(o.t.x, o.t.z);
+      st.gear = 4;
+      st.speed = 14;
+      g.gearDn();
+      for (let n = 0; n < 75; n++) g.ride(0.02, 0);
+      if (st.gear !== 4 || st.steady !== i) bad.push(`${F.label} ${o.type}: one press down went to gear ${st.gear}`);
+      else if (st.speed > g.paceMax(o) + 0.3 || st.speed < g.paceMax(o) - 2)
+        bad.push(`${F.label} ${o.type}: steadied to ${st.speed.toFixed(1)} m/s for a pace limit of ${g.paceMax(o)}`);
+      st.next = i + 1;
+      g.ride(0.02, 0);
+      if (st.steady != null) bad.push(`${F.label} ${o.type}: still steadied after the fence`);
+    });
+    return bad;
+  });
+  for (const b of steady) violations.push(`${diff} ${b}`);
+  // re-presenting in a combination after a stop at B or C: straight back in, either jumping the earlier elements again
+  // or riding through them (faded, no stop, no shove, its pace unchanged; neither is judged), and over the one that
+  // stopped it
+  const again = await page.evaluate(() => {
+    const g = __game,
+      st = g.st,
+      bad = [];
+    g.FENCES.forEach((F, i) => {
+      if (!/^\d+[bc]$/.test(F.label)) return;
+      const o = F.opts[0],
+        P = g.FENCES[i - 1].opts[0];
+      if (!(o.need > 0) || o.noRefuse) return;
+      for (const jumpEarlier of [true, false]) {
+        // (a bank is ground, not a fence: the way back over it is up onto it)
+        if (!jumpEarlier && g.FENCES.some((E, j) => j < i && j >= i - 2 && /bank|wout/.test(E.opts[0].type))) continue;
+        g.startRide();
+        st.count = 0;
+        g.setMode('run');
+        st.next = i;
+        st.conf = 70;
+        st.rearm = o;
+        st.refusedAt = i;
+        const dx = o.c.x - P.c.x,
+          dz = o.c.z - P.c.z,
+          L = Math.hypot(dx, dz);
+        st.x = P.c.x - (dx / L) * 22;
+        st.z = P.c.z - (dz / L) * 22;
+        st.yaw = Math.atan2(dx, dz);
+        st.speed = 8;
+        st.gear = 3;
+        st.air = false;
+        st.jy = 0;
+        g.EVLOG.length = 0;
+        const done = [];
+        let still = 0,
+          shove = 0;
+        for (let n = 0; n < 700 && still < 30; n++) {
+          const x0 = st.x,
+            z0 = st.z,
+            v0 = st.speed;
+          if (!st.air) {
+            const a = g.comboAhead(),
+              t = a && jumpEarlier ? a : a ? null : o,
+              W = t && g.jumpWindow(t, st.speed),
+              d = t && -((st.x - t.c.x) * t.t.x + (st.z - t.c.z) * t.t.z);
+            if (W && d <= (W[0] + W[1]) / 2 && d > W[0] - 0.5 && !done.includes(t)) {
+              g.jump();
+              done.push(t);
+            }
+          }
+          g.ride(0.02, 0);
+          if (!st.air && v0 > 1) shove = Math.max(shove, Math.hypot(st.x - x0, st.z - z0) / (v0 * 0.02));
+          still = st.speed < 0.3 && !st.air ? still + 1 : 0;
+          if (st.next !== i && !st.air) break;
+        }
+        const how = jumpEarlier ? 'jumping the earlier elements' : 'riding through the earlier elements',
+          ev = g.EVLOG.map(e => e.k + ' ' + e.label);
+        if (st.next === i) bad.push(`${F.label}: retaken ${how}, never got past it: ${ev.join(',')}`);
+        if (g.EVLOG.some(e => e.label !== F.label))
+          bad.push(`${F.label}: ${how}, one was judged again: ${ev.join(',')}`);
+        if (shove > 1.5) bad.push(`${F.label}: ${how}, the horse was shoved ${shove.toFixed(1)}× its own pace`);
+      }
+    });
+    return bad;
+  });
+  for (const b of again) violations.push(`${diff} ${b}`);
+  // three stops at one fence: eliminated, waved on through it, the ride goes on, and nothing is kept as a result
+  const elim = await page.evaluate(() => {
+    const g = __game,
+      st = g.st,
+      bad = [],
+      i = g.FENCES.findIndex(F => F.opts[0].need > 0.5 && /rails|wall|log|hedge|coop/.test(F.opts[0].type)),
+      o = g.FENCES[i].opts[0];
+    g.startRide();
+    st.count = 0;
+    g.setMode('run');
+    st.next = i;
+    for (let k = 0; k < 3; k++) {
+      st.x = o.c.x - o.t.x * 12;
+      st.z = o.c.z - o.t.z * 12;
+      st.yaw = Math.atan2(o.t.x, o.t.z);
+      st.speed = 6;
+      st.gear = 2;
+      st.air = false;
+      st.rearm = null;
+      st.rear = 0;
+      // ridden at it and never asked
+      for (let n = 0; n < 300 && st.next === i && (st.stops[i] || 0) === k; n++) g.ride(0.02, 0);
+    }
+    if (st.elim !== g.FENCES[i].label || st.next !== i + 1)
+      return [`three stops at ${g.FENCES[i].label}: elim ${st.elim}, next fence ${st.next} (stops ${st.stops[i]})`];
+    // and on through the fence it was waved past, without being stopped
+    st.rear = 0;
+    st.gear = 2;
+    st.speed = 5;
+    st.x = o.c.x - o.t.x * 4;
+    st.z = o.c.z - o.t.z * 4;
+    st.yaw = Math.atan2(o.t.x, o.t.z);
+    for (let n = 0; n < 150; n++) g.ride(0.02, 0);
+    if ((st.x - o.c.x) * o.t.x + (st.z - o.c.z) * o.t.z < 1)
+      bad.push(`waved on at ${g.FENCES[i].label}, but still stopped by it`);
+    const key = bestKey(),
+      before = localStorage.getItem(key);
+    st.next = g.FENCES.length;
+    finish();
+    if (localStorage.getItem(key) !== before) bad.push('an eliminated ride was saved as a best');
+    return bad;
+  });
+  for (const b of elim) violations.push(`${diff} ${b}`);
   for (const [i, k, type, W, noRefuse, coffin] of fences) {
     if (noRefuse || type === 'drop') continue;
     for (const [v, gear] of SPEEDS)

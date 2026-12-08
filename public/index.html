@@ -48,7 +48,7 @@
     <div id="randRow" class="hide">
         <div class="coderow"><label for="cCode">Course code</label><input id="cCode" inputmode="numeric" maxlength="6" autocomplete="off"><button class="chip" id="bLoad">Load</button><button class="chip" id="bNew">New course</button></div>
       </div>
-    <p id="cInfo"></p></div>
+    <p id="cInfo"></p><div class="row"><button class="btn2" id="bWalk">Walk the course</button></div></div>
   <div class="mpop hide" id="pop-level"><div class="chips seg" id="cDiff"><button class="chip" data-d="novice" title="Up to 0.90 m · wide corners and narrows · a half coffin">Novice</button><button class="chip" data-d="intermediate" title="Up to 1.15 m · coffin, trakehner, bullfinch, water out">Intermediate</button><button class="chip" data-d="advanced" title="Up to 1.20 m · sharp corners, tight narrows, a fence in the water">Advanced</button></div><p class="hint" id="lvBlurb"></p></div>
   <div class="mpop hide" id="pop-score"><div class="chips seg" id="cScore"><button class="chip" data-s="speed">Speed</button><button class="chip" data-s="eventing" title="Fewest penalties, as in real cross-country: 20 for a refusal or run-out, 11 for breaking a frangible pin, plus time penalties. Hitting a fence costs only the pace it loses.">Eventing</button></div><p class="hint" id="scBlurb"></p></div>
   <div class="msheet hide" id="pop-lb" role="dialog" aria-label="Leaderboard"><div class="mshead"><h2>Leaderboard</h2><button class="mclose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
@@ -71,12 +71,12 @@
   </div>
   <div class="msheet hide" id="pop-help" role="dialog" aria-label="How to play"><div class="mshead"><h2>How to play</h2><button class="mclose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="keys">
-      <kbd>W / S  ↑ ↓</kbd><span>Change gait: halt → walk → trot → canter → gallop</span>
+      <kbd>W / S  ↑ ↓</kbd><span>Change gait: halt → walk → trot → canter → gallop. Galloping at a skinny, a corner, a combination, a bank or water? One press down steadies to its best pace; the gallop comes back after it</span>
       <kbd>A / D  ← →</kbd><span>Steer</span>
       <kbd>Space</kbd><span>Jump — faster approach = higher jump</span>
       <kbd>C · G · R</kbd><span>Camera · ghost of your best run · restart</span>
     </div>
-    <p class="hint" style="margin-top:14px">Jump the fences in number order, red flag on your right. The green bar shows where to take off. Speed: a knock +3 s, a refusal +5 s. Eventing: fewest penalties — 20 for a refusal or run-out, 11 for breaking a frangible pin. Galloping burns stamina; trot or canter to get it back.</p>
+    <p class="hint" style="margin-top:14px">Jump the fences in number order, red flag on your right. The green bar shows where to take off. Speed: a knock +3 s, a refusal +5 s. Eventing: fewest penalties — 20 for a refusal or run-out, 11 for breaking a frangible pin. Three stops at one fence and you're eliminated: it waves you on to finish for fun, but the ride doesn't count. Galloping burns stamina; trot or canter to get it back.</p>
     <p class="hint credits">Sounds: snort by o_ciz, whinnies by 3bagbrew, nicker by gipsi, crowd by kyles, hawk by TRP (CC0); splashes by soundmary (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), all via freesound.org.</p>
   </div>
 </div>
@@ -85,7 +85,7 @@
 
 <div id="done" class="overlay hide"><div class="card">
   <svg class="rosette" viewBox="0 0 64 64" aria-hidden="true"><g fill="#2f6b45"><path d="M22 40 L14 62 L22 57 L27 63 L30 42Z"/><path d="M42 40 L50 62 L42 57 L37 63 L34 42Z"/></g><circle cx="32" cy="27" r="24" fill="#2f6b45"/><circle cx="32" cy="27" r="17" fill="#fbfaf5"/><circle cx="32" cy="27" r="12" fill="#d7263d"/></svg>
-  <h2 id="doneTitle">Finished!</h2><p id="doneSub"></p>
+  <h2 id="doneTitle">Finished!</h2><p id="doneSub"></p><p id="doneMedal"></p>
   <div class="res"><span>Course time</span><b id="rTime"></b><span id="lPen">Penalties</span><b id="rPen"></b><span>Road apples dropped</span><b id="rApples"></b><span class="tot" id="lTot">Final</span><b class="tot" id="rTot"></b><span>Personal best</span><b id="rBest"></b></div>
   <div id="fxRep" class="hide"><div class="lbhead">Fence by fence</div><ol id="fxList"></ol><p id="fxTip"></p><p id="fxConf" class="hint"></p></div>
   <div id="ana" class="hide"><div class="lbhead">Ride analysis</div><div id="anaLegend" class="analeg"></div><div id="anaWrap"><div id="anaChart"></div><div id="anaTip"></div></div><div id="anaCall"></div></div>
@@ -94,6 +94,11 @@
   <div class="coderow hide" id="postRow"><label for="rider2">Rider name</label><input id="rider2" maxlength="20" autocomplete="off"><button class="chip" id="bPost">Post my time</button></div>
   <div class="row"><button class="btn" id="bAgain">Ride again</button><button class="btn2" id="bReplay">Watch replay</button><button class="btn2" id="bCust2">Customize</button><button class="btn3" id="bMenu2">Menu</button></div>
 </div></div>
+
+<div id="walk" class="hide">
+  <div class="wcard"><div class="whead"><h3 id="walkTitle"></h3><button class="mx" id="walkX" aria-label="Back to the menu">✕</button></div><ul id="walkLines"></ul></div>
+  <div class="wbar"><button class="btn2" id="walkPrev">◀ Back</button><span id="walkPos"></span><button class="btn2" id="walkNext">Next ▶</button><button class="btn" id="walkRide">Ride</button></div>
+</div>
 
 <div id="rp" class="hide">
   <div class="rptag"><span class="dot"></span>REPLAY <b id="rpName"></b> <span id="rpClock">0:00.00</span></div>
@@ -148,6 +153,8 @@
 <script src="js/7a-analysis.js"></script>
 <script src="js/7r-replay.js"></script>
 <script src="js/7s-stable.js"></script>
+<script src="js/7m-medals.js"></script>
+<script src="js/7w-walk.js"></script>
 <script src="js/8-main.js"></script>
 </body>
 </html>

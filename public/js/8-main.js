@@ -420,13 +420,16 @@ function frame(now) {
     _cf.set(Math.sin(camYaw + GORB.yaw), 0, Math.cos(camYaw + GORB.yaw));
     const arm = (C[0] + st.speed * 0.13) * GORB.zoom;
     want.copy(hp).addScaledVector(_cf, -arm * Math.cos(GORB.pitch * 0.8));
-    want.y = hp.y + C[1] * GORB.zoom + arm * Math.sin(GORB.pitch * 0.8) + st.jy * -0.2;
+    // (on a phone held upright the view is tall and narrow: from the usual height the horse fills the middle and hides
+    // the fence, so the camera rides higher and looks further ahead, putting the horse low in the frame)
+    const tall = camera.aspect < 0.9 && camMode < 3;
+    want.y = hp.y + C[1] * GORB.zoom * (tall ? 1.55 : 1) + arm * Math.sin(GORB.pitch * 0.8) + st.jy * -0.2;
     // looks where the horse is heading; swung round it, it looks more at the horse itself
     const ok = Math.min(1, Math.abs(GORB.yaw) * 1.4 + Math.max(0, GORB.pitch) * 0.6);
     tmp
       .copy(hp)
       .addScaledVector(_cf, 2.4 * (1 - ok))
-      .addScaledVector(fw, 3.6 * (1 - ok));
+      .addScaledVector(fw, (tall ? 9 : 3.6) * (1 - ok));
     tmp.y = hp.y + 1.4 - 0.3 * ok;
     const k = camSnap ? 1 : 1 - Math.exp(-dt * 5);
     if (camSnap) camBase.copy(want);
@@ -448,6 +451,8 @@ function frame(now) {
     camera.fov = lerp(camera.fov, C[2] + st.speed * 1.0, 1 - Math.exp(-dt * 3));
     camera.updateProjectionMatrix();
     camSnap = false;
+  } else if (mode === 'walk') {
+    walkCamera(dt);
   } else if (mode === 'menu') {
     // the menu: the horse three-quarters on, in the open part of the screen above the dock; it sways a little, and
     // can be dragged round
@@ -516,9 +521,16 @@ function frame(now) {
         st.next < NF
           ? 'Fence ' + FENCES[st.next].label + ' (' + (st.next + 1) + ' of ' + NF + ') · ' + fenceName(FENCES[st.next])
           : 'To the finish!';
-      $('#pen').textContent = EV() ? 'Faults ' + st.jf + ' · optimum ' + fmtS(OT()) : 'Penalties ' + st.pen + ' s';
+      $('#pen').textContent =
+        (EV() ? 'Faults ' + st.jf + ' · optimum ' + fmtS(OT()) : 'Penalties ' + st.pen + ' s') +
+        (st.elim ? ' · eliminated' : '');
       [...$('#gears').children].forEach((e, i) => {
         e.classList.toggle('on', i === st.gear);
+        // (steadying for a technical fence: the top gear reads 'Steady')
+        if (i === 4) {
+          e.dataset.n = e.dataset.n || e.textContent;
+          e.textContent = st.steady != null && st.gear === 4 ? 'Steady' : e.dataset.n;
+        }
         e.style.textDecoration = st.blown && i === 4 ? 'line-through' : '';
       });
     }
@@ -527,19 +539,21 @@ function frame(now) {
     $('#spd').textContent = Math.round(st.speed * 3.6) + ' km/h' + (st.inWater ? ' · water' : '');
     // jump timing bar: shows where to take off for a clean jump at current speed
     {
-      const F = FENCES[st.next],
+      const again = comboAhead(),
+        F = again ? FENCES[again.fi] : FENCES[st.next],
         jb = $('#jbar');
       let on = false;
       const f =
-        F &&
-        F.opts.reduce(
-          (b, o) =>
-            Math.abs((st.x - o.c.x) * o.n.x + (st.z - o.c.z) * o.n.z) <
-            Math.abs((st.x - b.c.x) * b.n.x + (st.z - b.c.z) * b.n.z)
-              ? o
-              : b,
-          F.opts[0],
-        );
+        again ||
+        (F &&
+          F.opts.reduce(
+            (b, o) =>
+              Math.abs((st.x - o.c.x) * o.n.x + (st.z - o.c.z) * o.n.z) <
+              Math.abs((st.x - b.c.x) * b.n.x + (st.z - b.c.z) * b.n.z)
+                ? o
+                : b,
+            F.opts[0],
+          ));
       if (f && f.need > 0 && !st.air && st.rear <= 0 && st.speed > 1) {
         const sd = (st.x - f.c.x) * f.t.x + (st.z - f.c.z) * f.t.z,
           lat = Math.abs((st.x - f.c.x) * f.n.x + (st.z - f.c.z) * f.n.z);
@@ -553,7 +567,7 @@ function frame(now) {
           const z = $('#jzone');
           if (!Wn) {
             z.className = 'bad';
-            jb.querySelector('span').textContent = 'Too slow to clear — speed up!';
+            jb.querySelector('span').textContent = noZoneHint(f);
             jb.querySelector('span').className = 'warn';
           } else {
             const [d1, d2] = Wn;
@@ -563,7 +577,9 @@ function frame(now) {
             const inZ = -sd <= d2 && -sd >= d1,
               hint = approachHint(f),
               sp = jb.querySelector('span');
-            sp.textContent = hint || (inZ ? 'JUMP!' : 'Jump zone');
+            sp.textContent = again
+              ? (inZ ? 'JUMP!' : 'Jump zone') + ' · ' + F.label + ' again'
+              : hint || (inZ ? 'JUMP!' : 'Jump zone');
             sp.className = hint ? 'warn' : '';
           }
         }
@@ -584,6 +600,28 @@ function frame(now) {
   grassTick(camera);
   treeTick(camera);
   renderer.render(scene, camera);
+}
+// No green zone at this speed: say what would help. Faster (up to the horse's top speed) lengthens the arc but takes
+// off further out, lower down an uphill approach; slower takes off closer. Some fences are too big for some horses
+// whatever the pace. (Worked out a few times a second, not every frame: it tries every pace the horse has.)
+let nzH = { f: null, t: -9, v: 0, msg: '' };
+function noZoneHint(f) {
+  if (nzH.f === f && st.time - nzH.t < 0.3 && Math.abs(st.speed - nzH.v) < 0.5) return nzH.msg;
+  const top = gearV(4);
+  let up = false,
+    down = false;
+  for (let v = 4; v <= top + 0.01; v += 0.5) {
+    if (Math.abs(v - st.speed) < 0.25 || !jumpWindow(f, v)) continue;
+    if (v > st.speed) up = true;
+    else down = true;
+  }
+  const msg = up
+    ? 'Too slow to clear — speed up!'
+    : down
+      ? 'Too fast to clear — steady!'
+      : "Too big for this horse — it'll knock it";
+  nzH = { f, t: st.time, v: st.speed, msg };
+  return msg;
 }
 // build stamp: written by CI when a tested build is promoted (version.json), or embedded in the single-file copies
 const BUILD_EMBED = null;
@@ -673,6 +711,8 @@ window.__game = {
   startRide,
   jump,
   gearUp,
+  gearDn,
+  comboAhead,
   keys,
   get mode() {
     return mode;

@@ -472,6 +472,65 @@ const conds = await page.evaluate(() =>
   [condFor({ key: 'classic' }), condFor({ key: 'r1006n' }), condFor({ key: 'r1006n' })].map(c => c.tod + '-' + c.wx),
 );
 ok(conds[0] === 'midday-clear' && conds[1] === conds[2], `conditions are fixed per course (${conds.join(', ')})`);
+// walking the course: from the course pop-up, a stop per fence (a combination is one), every card says something,
+// and Ride from the walk starts a ride
+await page.evaluate(() => __game.setMode('menu'));
+await page.waitForTimeout(300);
+await page.click('#menu .pick[data-p="course"]');
+await page.click('#bWalk');
+await page.waitForTimeout(300);
+const walk = await page.evaluate(() => {
+  const groups = new Set(__game.FENCES.map(F => (/^(\d+)/.exec(F.label) || [])[1]));
+  const r = { mode: __game.mode, stops: WALK.stops.length, groups: groups.size, empty: 0 };
+  for (let k = 0; k < WALK.stops.length + 2; k++) {
+    if (!$('#walkLines').textContent.trim()) r.empty++;
+    walkGo(1);
+    WALK.t = 1;
+  }
+  r.last = $('#walkNext').textContent;
+  return r;
+});
+ok(
+  walk.mode === 'walk' && walk.stops === walk.groups + 1 && !walk.empty && walk.last === 'Done',
+  `walk the course: a stop for the start and each fence (${JSON.stringify(walk)})`,
+);
+await page.click('#walkRide');
+await page.waitForTimeout(300);
+ok(
+  await page.evaluate(() => (__game.mode === 'count' || __game.mode === 'run') && __game.horse.root.visible),
+  'Ride from the walk starts a ride, horse back in view',
+);
+// medals: eventing — gold clear inside the time, silver clear, bronze home with faults, none eliminated
+const medals = await page.evaluate(() => {
+  const st = __game.st,
+    keep = { jf: st.jf, elim: st.elim };
+  courseSel.scoring = 'eventing';
+  const r = [];
+  for (const [jf, tf, sf, elim] of [
+    [0, 0, 0, null],
+    [0, 2, 0, null],
+    [20, 0, 0, null],
+    [20, 0, 0, '3'],
+  ]) {
+    st.jf = jf;
+    st.elim = elim;
+    r.push(medalFor({ tf, sf, total: 0 }));
+  }
+  Object.assign(st, keep);
+  return r.join('');
+});
+ok(medals === '3210', `medals for a ride: gold, silver, bronze, none when eliminated (${medals})`);
+// the shadow pass stays light: only what's near the horse casts shadows (all 900 trees and 2,600 pebbles once did)
+const shadowTris = await page.evaluate(() => {
+  let n = 0;
+  scene.traverse(o => {
+    if (!o.isMesh || !o.castShadow || !o.visible) return;
+    const g = o.geometry;
+    n += ((g.index ? g.index.count : g.attributes.position.count) / 3) * (o.isInstancedMesh ? o.count : 1);
+  });
+  return Math.round(n);
+});
+ok(shadowTris < 150000, `the shadow pass stays light (${shadowTris} triangles cast shadows)`);
 ok(errors.length === 0, 'no errors during the run ' + (errors[0] || ''));
 
 await browser.close();

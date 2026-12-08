@@ -676,6 +676,74 @@ function skinW(x, y, z, tag) {
   const s = W.reduce((a, b) => a + b[1], 0);
   return W.map(w => [w[0], w[1] / s]);
 }
+// Each vertex takes its weights from the body part its label says it's in, and the labels come from a voxel grid,
+// so where two parts meet (thigh and flank, arm and girth, neck and withers) neighbouring vertices can be carried by
+// entirely different bones. Along that staircase the skin split open as the leg moved (worst turning, when the legs
+// swing out). Here, around every such jump, the weights are blended across the surface so the skin stays whole.
+// (Hooves, eyes and ears keep theirs: they're rigid.)
+const SEAM = { jump: 0.2, rings: 4, iters: 8 };
+function smoothSeams(nv, idx, si, sw, parts) {
+  const NB = 32,
+    W = new Float32Array(nv * NB);
+  for (let q = 0; q < nv; q++) for (let k = 0; k < 4; k++) W[q * NB + si[q * 4 + k]] += sw[q * 4 + k];
+  // neighbours, as a compact list
+  const deg = new Uint32Array(nv + 1);
+  for (let t = 0; t < idx.length; t++) deg[idx[t] + 1] += 2;
+  for (let q = 0; q < nv; q++) deg[q + 1] += deg[q];
+  const nb = new Uint32Array(deg[nv]),
+    fill = deg.slice(0, nv);
+  for (let t = 0; t < idx.length; t += 3)
+    for (let e = 0; e < 3; e++) {
+      const a = idx[t + e],
+        b = idx[t + ((e + 1) % 3)];
+      nb[fill[a]++] = b;
+      nb[fill[b]++] = a;
+    }
+  const fixed = p => p === 'hoof' || p === 'eye' || p === 'ear' || p === 'nostril',
+    jump = (a, b) => {
+      let s = 0;
+      for (let k = 0; k < NB; k++) s += Math.abs(W[a * NB + k] - W[b * NB + k]);
+      return s / 2;
+    };
+  // the vertices either side of a jump, then a few rings around them
+  let ring = new Uint8Array(nv);
+  for (let a = 0; a < nv; a++)
+    for (let j = deg[a]; j < deg[a + 1]; j++)
+      if (jump(a, nb[j]) > SEAM.jump) {
+        ring[a] = 1;
+        break;
+      }
+  for (let r = 0; r < SEAM.rings; r++) {
+    const nx = ring.slice();
+    for (let a = 0; a < nv; a++) if (ring[a]) for (let j = deg[a]; j < deg[a + 1]; j++) nx[nb[j]] = 1;
+    ring = nx;
+  }
+  const live = [];
+  for (let a = 0; a < nv; a++) if (ring[a] && !fixed(parts[a])) live.push(a);
+  const T = new Float32Array(NB);
+  for (let it = 0; it < SEAM.iters; it++) {
+    const out = new Float32Array(live.length * NB);
+    live.forEach((a, n) => {
+      T.fill(0);
+      const c = deg[a + 1] - deg[a];
+      for (let j = deg[a]; j < deg[a + 1]; j++) for (let k = 0; k < NB; k++) T[k] += W[nb[j] * NB + k];
+      for (let k = 0; k < NB; k++) out[n * NB + k] = 0.5 * W[a * NB + k] + (0.5 * T[k]) / c;
+    });
+    live.forEach((a, n) => W.set(out.subarray(n * NB, n * NB + NB), a * NB));
+  }
+  // back to the four strongest bones
+  for (const a of live) {
+    const top = [];
+    for (let k = 0; k < NB; k++) if (W[a * NB + k] > 1e-3) top.push([k, W[a * NB + k]]);
+    top.sort((x, y) => y[1] - x[1]);
+    top.length = Math.min(4, top.length);
+    const s = top.reduce((x, y) => x + y[1], 0);
+    for (let k = 0; k < 4; k++) {
+      si[a * 4 + k] = top[k] ? top[k][0] : 0;
+      sw[a * 4 + k] = top[k] ? top[k][1] / s : 0;
+    }
+  }
+}
 function buildHorseGeo() {
   const h = 0.02,
     bb = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9];
@@ -846,6 +914,7 @@ function buildHorseGeo() {
       sw[q * 4 + k] = w;
     });
   }
+  smoothSeams(nv, idx, si, sw, parts);
   g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
   g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
   // muscle shading: occlusion from the shape itself (step out along the normal; nearby surface = a crease)
@@ -990,6 +1059,46 @@ function shapeHorse() {
 shapeHorse();
 const strandGeo = new THREE.ConeGeometry(0.04, 1, 6).rotateX(Math.PI).translate(0, -0.5, 0),
   hairGeo = new THREE.CylinderGeometry(0.03, 0.012, 1, 6, 1).translate(0, -0.5, 0);
+// wavy hair (the Friesian's): the same lock or strand, crimped — a ripple out of the lock's plane and a little side to
+// side, small at the root and growing to the tip, so its light breaks into the bands real wavy hair shows
+const waveBladeGeo = (() => {
+  const R = 40,
+    P = [],
+    I = [],
+    UV = [];
+  for (let r = 0; r <= R; r++) {
+    const t = r / R,
+      w = 0.5 * Math.pow(1 - t, 0.65) + 0.04,
+      a = 0.003 + 0.01 * Math.min(1, t * 2),
+      ph = t * 4.5 * Math.PI * 2,
+      z = 0.018 + 0.05 * Math.sin(t * 2.6) + a * Math.sin(ph),
+      dx = 0.16 * Math.min(1, t * 3) * Math.cos(ph);
+    P.push(-w + dx, -t, z, w + dx, -t, z);
+    UV.push(0, 1 - t * 0.98, 1, 1 - t * 0.98);
+  }
+  for (let r = 0; r < R; r++) {
+    const a = r * 2;
+    I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2));
+  g.setIndex(I);
+  g.computeVertexNormals();
+  return g;
+})();
+const waveHairGeo = (() => {
+  const g = new THREE.CylinderGeometry(0.03, 0.012, 1, 6, 14).translate(0, -0.5, 0),
+    P = g.attributes.position;
+  for (let i = 0; i < P.count; i++) {
+    const t = -P.getY(i),
+      ph = t * 1.7 * Math.PI * 2;
+    P.setX(i, P.getX(i) + 0.032 * Math.sin(ph));
+    P.setZ(i, P.getZ(i) + 0.016 * Math.cos(ph));
+  }
+  g.computeVertexNormals();
+  return g;
+})();
 const bladeGeo = (() => {
   const R = 8,
     P = [],

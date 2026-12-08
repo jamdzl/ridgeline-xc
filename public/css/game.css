@@ -24,6 +24,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #ffcf3f;outline-offse
 .keys{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;text-align:left;margin:18px auto 0;font-size:14px;max-width:360px}
 kbd{font:700 13px 'Barlow Condensed',sans-serif;background:#e7ebe5;border-radius:5px;padding:2px 7px;color:var(--forest);white-space:nowrap}
 .rosette{width:64px;height:64px;margin:0 auto}
+#doneMedal{margin:2px 0 10px;font-size:15px}#doneMedal small{opacity:.75;font-size:13px}.mdot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-left:3px;vertical-align:-1px;box-shadow:0 0 0 1.5px rgba(255,255,255,.7)}
 .card{max-height:calc(100vh - 32px);overflow-y:auto}
 .course{margin-top:14px;padding:12px;border-radius:12px;background:#eef1ec}
 .seg{justify-content:center}.course .chip{background:#fff}.course .chip.on{border-color:var(--red)}
@@ -84,10 +85,10 @@ kbd{font:700 13px 'Barlow Condensed',sans-serif;background:#e7ebe5;border-radius
 #tL{left:18px;bottom:90px}#tR{left:100px;bottom:90px}
 #tU{right:24px;bottom:220px;width:60px;height:60px}#tD{right:24px;bottom:150px;width:60px;height:60px}
 #tJ{right:96px;bottom:110px;width:96px;height:96px;font-size:18px;background:rgba(215,38,61,.55)}
-@media (pointer:coarse){#jbar{top:calc(50% + 34px);bottom:auto}.bl{bottom:214px}#hudBtns{top:170px;bottom:auto;flex-direction:column}}
+@media (pointer:coarse){#jbar{top:36%;bottom:auto}.bl{bottom:214px;right:100px}#stamWrap{width:min(200px,calc(100vw - 230px))}#hudBtns{top:170px;bottom:auto;flex-direction:column}}
 @media (pointer:coarse) and (max-height:520px){#tL{left:16px;bottom:16px}#tR{left:96px;bottom:16px}#tJ{right:16px;bottom:16px;width:88px;height:88px}
   #tU{right:116px;bottom:76px}#tD{right:116px;bottom:12px}.bl{left:50%;transform:translateX(-50%);bottom:10px}#stamWrap{width:220px}
-  #hudBtns{top:100px;left:max(12px,env(safe-area-inset-left));right:auto;bottom:auto;flex-direction:column}#map{width:96px;height:96px}#jbar{top:auto;bottom:96px}}
+  #hudBtns{top:100px;left:max(12px,env(safe-area-inset-left));right:auto;bottom:auto;flex-direction:column}#map{width:96px;height:96px}#jbar{top:140px;bottom:auto}.bl{right:auto}#stamWrap{width:220px}}
 @media (max-width:600px){#map{width:100px;height:100px}.tc{top:66px;left:max(14px,env(safe-area-inset-left));transform:none;text-align:left}#arrow{margin:2px 0 0;width:44px;height:44px}#time{font-size:34px}#gears span{font-size:13px;padding:4px 6px}#hudBtns{top:122px}#toast{font-size:26px}}
 /* customizer */
 #cust{position:fixed;right:0;top:0;bottom:0;width:min(380px,100%);background:var(--paper);box-shadow:-10px 0 40px rgba(0,0,0,.25);display:flex;flex-direction:column}
@@ -205,3 +206,15 @@ kbd{font:700 13px 'Barlow Condensed',sans-serif;background:#e7ebe5;border-radius
  .menu2.sheet .dock,.menu2.sheet .mbest{display:none}
 }
 @media(max-height:560px) and (min-width:701px){.menu2 .mbest{display:none}.menu2 .msheet{max-height:calc(100% - 100px)}}
+/* walking the course: a card with the fence's story, and the way between fences */
+#walk{position:fixed;inset:0;pointer-events:none;z-index:6}
+#walk .wcard,#walk .wbar{pointer-events:auto}
+#walk .wcard{position:absolute;left:max(18px,env(safe-area-inset-left));top:18px;width:min(420px,calc(100vw - 36px));max-height:calc(100% - 120px);overflow:auto;background:rgba(251,250,245,.96);border-radius:16px;padding:12px 16px 10px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+#walk .whead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+#walk h3{margin:2px 0 6px;font:400 20px/1.2 'Alfa Slab One',serif;color:var(--forest)}
+#walk .mx{flex:none;width:36px;height:36px;min-height:0;padding:0;border-radius:50%;background:#eef1ec;color:var(--forest);font-size:16px}
+#walk ul{margin:0;padding:0 0 0 18px;font-size:14.5px;line-height:1.4}#walk li{margin:4px 0}
+#walk .wbar{position:absolute;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:10px;background:rgba(251,250,245,.96);border-radius:16px;padding:8px 10px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+#walk #walkPos{min-width:64px;text-align:center;font:600 15px 'Barlow Condensed',sans-serif;color:var(--forest)}
+#walk .wbar button:disabled{opacity:.4}
+@media (max-width:700px){#walk .wcard{top:auto;bottom:86px;left:10px;right:10px;width:auto;max-height:46vh}#walk .wbar{left:10px;right:10px;transform:none;justify-content:space-between}#walk .wbar .btn{flex:1}}

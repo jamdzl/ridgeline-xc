@@ -13,7 +13,9 @@ function disposeRig(r) {
       o.geometry !== HGEO &&
       o.geometry !== bladeGeo &&
       o.geometry !== hairGeo &&
-      o.geometry !== strandGeo
+      o.geometry !== strandGeo &&
+      o.geometry !== waveBladeGeo &&
+      o.geometry !== waveHairGeo
     )
       o.geometry.dispose();
     if (o.material && o.material.dispose) o.material.dispose();

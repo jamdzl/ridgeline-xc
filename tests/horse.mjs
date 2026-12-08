@@ -107,6 +107,30 @@ for (const breed of BREEDS) {
     }
     out.centre = Math.abs(sx / P.count);
     out.soleDiff = Math.max(Math.abs(lo[0] - lo[1]), Math.abs(lo[2] - lo[3]));
+    // skin weights change gradually across the surface: neighbouring vertices carried by entirely different bones
+    // tear the skin open as the joint moves (the thigh and flank split along the old label staircase when turning)
+    {
+      const G = __game.horseRig.mesh.geometry,
+        SI = G.attributes.skinIndex,
+        SW = G.attributes.skinWeight,
+        I = G.index,
+        wv = i => {
+          const m = {};
+          for (let k = 0; k < 4; k++)
+            m[SI.getComponent(i, k)] = (m[SI.getComponent(i, k)] || 0) + SW.getComponent(i, k);
+          return m;
+        };
+      let n = 0;
+      for (let t = 0; t < I.count; t += 3)
+        for (let e = 0; e < 3; e++) {
+          const A = wv(I.getX(t + e)),
+            C = wv(I.getX(t + ((e + 1) % 3)));
+          let d = 0;
+          for (const k of new Set([...Object.keys(A), ...Object.keys(C)])) d += Math.abs((A[k] || 0) - (C[k] || 0));
+          if (d / 2 > 0.5) n++;
+        }
+      out.seams = n;
+    }
 
     const h = __game.horseRig,
       c = new THREE.Vector3();
@@ -309,6 +333,7 @@ for (const breed of BREEDS) {
 
   ok(r.ms < 6000, `${breed}: builds in ${Math.round(r.ms)} ms`);
   ok(r.centre < 0.002 && r.soleDiff < 0.002, `${breed}: mesh is left/right symmetric`);
+  ok(r.seams < 60, `${breed}: no skin seams where body parts meet (${r.seams} sharp edges)`);
   ok(
     r.standKneeJump < 0.5 && r.standBodyJump < 1,
     `${breed}: stands still (knee ${r.standKneeJump.toFixed(2)}°, body ${r.standBodyJump.toFixed(1)} mm per frame)`,

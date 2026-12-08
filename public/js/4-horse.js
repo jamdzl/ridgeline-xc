@@ -247,6 +247,7 @@ const BREEDS = {
     maneK: 1.9,
     tailK: 1.18,
     feather: 1,
+    wavy: 1, // long crimped mane and tail
     st: {
       speed: 14.2,
       accel: 0.95,

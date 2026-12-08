@@ -162,7 +162,8 @@ function approachHint(o) {
   if (!o) return '';
   const q = approachDoubt(o);
   if (q.a > 22) return 'Straighten up!';
-  if (st.speed > paceMax(o) + 0.5) return 'Too fast — steady!';
+  if (st.speed > paceMax(o) + 0.5)
+    return st.gear === 4 && st.steady == null ? 'Too fast — steady (↓)!' : 'Too fast — steady!';
   if ((st.ub || 0) > 2.5) return 'Let him settle…';
   if (q.d > q.tol * 0.75) return 'He’s doubtful — ' + q.why;
   return '';

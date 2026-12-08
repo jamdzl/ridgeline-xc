@@ -29,6 +29,8 @@ const CORE = [
   'js/7a-analysis.js',
   'js/7r-replay.js',
   'js/7s-stable.js',
+  'js/7m-medals.js',
+  'js/7w-walk.js',
   'js/8-main.js',
 ];
 self.addEventListener('install', e => {
