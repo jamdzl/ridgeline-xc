@@ -1059,6 +1059,46 @@ function shapeHorse() {
 shapeHorse();
 const strandGeo = new THREE.ConeGeometry(0.04, 1, 6).rotateX(Math.PI).translate(0, -0.5, 0),
   hairGeo = new THREE.CylinderGeometry(0.03, 0.012, 1, 6, 1).translate(0, -0.5, 0);
+// wavy hair (the Friesian's): the same lock or strand, crimped — a ripple out of the lock's plane and a little side to
+// side, small at the root and growing to the tip, so its light breaks into the bands real wavy hair shows
+const waveBladeGeo = (() => {
+  const R = 40,
+    P = [],
+    I = [],
+    UV = [];
+  for (let r = 0; r <= R; r++) {
+    const t = r / R,
+      w = 0.5 * Math.pow(1 - t, 0.65) + 0.04,
+      a = 0.003 + 0.01 * Math.min(1, t * 2),
+      ph = t * 4.5 * Math.PI * 2,
+      z = 0.018 + 0.05 * Math.sin(t * 2.6) + a * Math.sin(ph),
+      dx = 0.16 * Math.min(1, t * 3) * Math.cos(ph);
+    P.push(-w + dx, -t, z, w + dx, -t, z);
+    UV.push(0, 1 - t * 0.98, 1, 1 - t * 0.98);
+  }
+  for (let r = 0; r < R; r++) {
+    const a = r * 2;
+    I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2));
+  g.setIndex(I);
+  g.computeVertexNormals();
+  return g;
+})();
+const waveHairGeo = (() => {
+  const g = new THREE.CylinderGeometry(0.03, 0.012, 1, 6, 14).translate(0, -0.5, 0),
+    P = g.attributes.position;
+  for (let i = 0; i < P.count; i++) {
+    const t = -P.getY(i),
+      ph = t * 1.7 * Math.PI * 2;
+    P.setX(i, P.getX(i) + 0.032 * Math.sin(ph));
+    P.setZ(i, P.getZ(i) + 0.016 * Math.cos(ph));
+  }
+  g.computeVertexNormals();
+  return g;
+})();
 const bladeGeo = (() => {
   const R = 8,
     P = [],

@@ -310,7 +310,7 @@ function buildHorse(ghost) {
       lm.onBeforeCompile = maneM.userData.compile(bend);
       lm.customProgramCacheKey = () => 'mane-bend';
     }
-    const s = new THREE.Mesh(bladeGeo, lm);
+    const s = new THREE.Mesh(B.wavy ? waveBladeGeo : bladeGeo, lm);
     if (!ghost) s.userData.bend = bend;
     s.scale.set(m.w * 0.075 * S, m.len, 1);
     s.quaternion.copy(m.q);
@@ -339,7 +339,7 @@ function buildHorse(ghost) {
       NF = 16;
     for (let i = 0; i < NF; i++) {
       const u = i / (NF - 1) - 0.5,
-        s = new THREE.Mesh(bladeGeo, hairM),
+        s = new THREE.Mesh(B.wavy ? waveBladeGeo : bladeGeo, hairM),
         len = (0.13 + 0.07 * hash3(i, 4, 9) - 0.04 * Math.abs(u)) * S * (B.maneK > 1.5 ? 1.5 : 1);
       s.scale.set(0.032 * S, len, 0.28); // a forelock lies flat on the face: little of the blade's bow
       s.quaternion.copy(fq);
@@ -381,8 +381,10 @@ function buildHorse(ghost) {
       for (let j = 0; j < (k < DOCK ? Math.ceil(NSt / 2) : NSt); j++) {
         const a = (j / NSt) * TAU + k * 1.3,
           rr = TR[k] * (0.55 + 0.4 * hash3(j, k, 3)),
-          s = new THREE.Mesh(hairGeo, hairM);
+          s = new THREE.Mesh(B.wavy ? waveHairGeo : hairGeo, hairM);
         s.position.set(Math.cos(a) * rr, 0, Math.sin(a) * rr * 0.65);
+        // (wavy strands: each starts at its own point in the wave, so the tail doesn't ripple in step)
+        if (B.wavy) s.rotation.y = hash3(j, k, 9) * TAU;
         s.scale.set(
           0.45,
           (k === NTS - 1 ? 0.2 + 0.1 * hash3(j, k, 1) : 0.24 + 0.04 * hash3(j, k, 2)) * S * (B.tailK || 1),
