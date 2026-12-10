@@ -31,14 +31,14 @@ const hOnly = c => {
 };
 let STABLE = null;
 try {
-  STABLE = JSON.parse(localStorage.getItem('xc-stable'));
+  STABLE = JSON.parse(localStorage.getItem(RK('xc-stable')));
 } catch (e) {}
 if (!STABLE || !Array.isArray(STABLE.horses) || !STABLE.horses.length)
   STABLE = { horses: [Object.assign(hOnly(cfg), { id: 1, rec: { rides: 0, clear: 0, m: 0 } })], cur: 0 };
 STABLE.cur = clamp(STABLE.cur | 0, 0, STABLE.horses.length - 1);
 function stableSave() {
   try {
-    localStorage.setItem('xc-stable', JSON.stringify(STABLE));
+    localStorage.setItem(RK('xc-stable'), JSON.stringify(STABLE));
   } catch (e) {}
 }
 // called from save(): whatever the customize screen changed belongs to the current horse

@@ -118,6 +118,8 @@ function applyAtmos() {
   });
   SNOWU.value = W.snow ? 1 : 0;
   // the pond: rain rings it, snow freezes it, and it reflects the sky's colour near the horizon
+  // the flags: a breeze on a fine day, blowing in rain or snow
+  FLAG_WIND.value = W.wet ? 1 : W.snow ? 0.8 : 0.45;
   WATER_U.uRain.value = W.wet && !W.snow ? 1 : 0;
   WATER_U.uIce.value = W.snow ? 1 : 0;
   WATER_U.uSky.value.copy(new THREE.Color(sky[1] || sky[0])).lerp(HAZE, 0.3);

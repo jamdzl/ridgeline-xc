@@ -531,6 +531,48 @@ const shadowTris = await page.evaluate(() => {
   return Math.round(n);
 });
 ok(shadowTris < 150000, `the shadow pass stays light (${shadowTris} triangles cast shadows)`);
+// riders: adding one starts them fresh (own stable, own leaderboard id) under prefixed keys, and the first rider's
+// things stay exactly where they were; switching back brings them back
+const menuUp = async () => {
+  for (let t = 0; t < 60000; t += 250) {
+    if (await page.evaluate(() => window.__game && __game.mode === 'menu').catch(() => false)) return;
+    await page.waitForTimeout(250);
+  }
+};
+await page.evaluate(() => {
+  __game.setMode('menu');
+  cfg.rider = 'First';
+  cfg.name = 'FirstHorse';
+  save();
+});
+const before = await page.evaluate(() => ({ pid: player().id, cfg: localStorage.getItem('xc-horse-cfg') }));
+await page.click('.mib.rid');
+await page.fill('#newRider', 'Second');
+await Promise.all([page.waitForEvent('load'), page.click('#bAddRider')]);
+await menuUp();
+const second = await page.evaluate(() => ({
+  name: cfg.rider,
+  pid: player().id,
+  horses: STABLE.horses.map(h => h.name),
+  plain: localStorage.getItem('xc-horse-cfg'),
+  pre: Object.keys(localStorage).filter(k => k.startsWith('xc-r' + RIDER.k + '.')).length,
+}));
+ok(
+  second.name === 'Second' &&
+    second.pid !== before.pid &&
+    !second.horses.includes('FirstHorse') &&
+    second.plain === before.cfg &&
+    second.pre >= 1,
+  `a new rider starts fresh under their own keys (${JSON.stringify(second)})`,
+);
+await page.click('.mib.rid');
+await Promise.all([page.waitForEvent('load'), page.click('.rrow[data-i="0"]')]);
+await menuUp();
+const backR = await page.evaluate(() => ({ name: cfg.rider, pid: player().id, horse: cfg.name }));
+ok(
+  backR.name === 'First' && backR.pid === before.pid && backR.horse === 'FirstHorse',
+  `switching back brings the first rider's name, horses and id (${JSON.stringify(backR)})`,
+);
 ok(errors.length === 0, 'no errors during the run ' + (errors[0] || ''));
 
 await browser.close();

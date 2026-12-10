@@ -31,6 +31,7 @@ public/              the website (what players load)
     7s-stable        the stable: several horses, each with its own record
     7m-medals        medals for every ride, and the daily streak on Today's course
     7w-walk          walking the course: fence by fence, what each asks and how to ride it
+    7p-riders        who's riding: several riders on one device, each with their own horses, bests and medals
     8-main           graphics quality, main loop, start-up
   three.min.js       three.js r158 (MIT), the 3D engine
   fonts/             Alfa Slab One, Barlow, Barlow Condensed (SIL OFL) — served locally, no Google calls

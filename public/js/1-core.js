@@ -1,6 +1,29 @@
 // Ridgeline Cross-Country — Helpers, noise, renderer, scene, lights.
 // Scripts load in order (1-…8) and share one scope; see README.
 const $ = s => document.querySelector(s);
+
+// Riders: one device can keep several riders, each with their own horses, name, bests, medals and leaderboard place.
+// The first rider keeps the plain storage keys, so nothing moves for anyone who rode before riders existed; every
+// other rider's keys carry a prefix of their own (a random key, so riders made on two devices never collide).
+const RIDER_KEYS = /^xc-(horse-cfg|stable|player|medals|course|horse-best|best-)/;
+let RIDERS = null;
+try {
+  RIDERS = JSON.parse(localStorage.getItem('xc-riders'));
+} catch (e) {}
+if (!RIDERS || !Array.isArray(RIDERS.list) || !RIDERS.list.length) {
+  let n = '';
+  try {
+    n = (JSON.parse(localStorage.getItem('xc-horse-cfg')) || {}).rider || '';
+  } catch (e) {}
+  RIDERS = { list: [{ k: '', name: n }], cur: '' };
+}
+const RIDER = RIDERS.list.find(r => r.k === RIDERS.cur) || RIDERS.list[0];
+const RK = k => (RIDER.k && RIDER_KEYS.test(k) ? 'xc-r' + RIDER.k + '.' + k : k);
+function ridersSave() {
+  try {
+    localStorage.setItem('xc-riders', JSON.stringify(RIDERS));
+  } catch (e) {}
+}
 const TAU = Math.PI * 2,
   clamp = (v, a, b) => (v < a ? a : v > b ? b : v),
   lerp = (a, b, t) => a + (b - a) * t;
