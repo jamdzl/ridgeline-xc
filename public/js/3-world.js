@@ -829,6 +829,51 @@ const stoneM = new THREE.MeshStandardMaterial({ color: '#8d8a82', roughness: 1, 
 // stands), and the wind is stronger in rain than on a still day (FLAG_WIND, set with the weather). The flag is bent
 // in its shader, normals too, so the folds catch the light.
 const FLAG_WIND = { value: 0.5 };
+// the start banner: held at both posts, so instead of flapping it bellies out between them (more in a gust) with
+// ripples running along it; read from behind the words aren't mirrored
+function bannerWave(m) {
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uT = U_TIME;
+    sh.uniforms.uWind = FLAG_WIND;
+    const wave = `
+      float bs = clamp(position.x / 15.4 + 0.5, 0.0, 1.0), bv = clamp(position.y / 1.4 + 0.5, 0.0, 1.0);
+      float be = sin(3.14159 * bs), bev = 0.8 + 0.2 * sin(3.14159 * bv);
+      float bw = uWind * (0.6 + 0.4 * sin(uT * 0.45) * sin(uT * 0.31 + 1.7));
+      float bB = 0.3 + 0.5 * bw, bA = 0.05 + 0.07 * bw, bk = 9.4;
+      float barg = bs * bk - uT * (2.6 + 2.5 * uWind) + position.y * 1.8;
+      float bz = be * bev * (bB + bA * sin(barg));
+      float bdzx = (3.14159 * cos(3.14159 * bs) * bev * (bB + bA * sin(barg)) + be * bev * bA * bk * cos(barg)) / 15.4;
+      float bdzy = be * bev * bA * 1.8 * cos(barg);`;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uT, uWind;varying float vFold;')
+      .replace(
+        '#include <beginnormal_vertex>',
+        `#include <beginnormal_vertex>
+        {${wave}
+          objectNormal = normalize(vec3(-bdzx, -bdzy, 1.0));}`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        {${wave}
+          transformed.z += bz;
+          // (the cloth taken up by the belly draws the middle in a touch, so it isn't stretched)
+          transformed.y *= 1.0 - 0.04 * be * bw;
+          vFold = cos(barg) * be;}`,
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vFold;')
+      .replace(
+        '#include <map_fragment>',
+        `#ifdef USE_MAP
+          diffuseColor *= texture2D(map, gl_FrontFacing ? vMapUv : vec2(1.0 - vMapUv.x, vMapUv.y));
+        #endif
+        diffuseColor.rgb *= 1.0 + 0.1 * vFold;`,
+      );
+  };
+  m.customProgramCacheKey = () => 'banner-wave';
+  return m;
+}
 function flagWave(m) {
   m.onBeforeCompile = sh => {
     sh.uniforms.uT = U_TIME;
@@ -1514,14 +1559,11 @@ function buildFences() {
     x.fillText('START  ·  FINISH', 512, 68);
     const tx = new THREE.CanvasTexture(cv);
     tx.colorSpace = THREE.SRGBColorSpace;
-    const bn = new THREE.Mesh(new THREE.BoxGeometry(15.4, 1.4, 0.12), [
-      poleM,
-      poleM,
-      poleM,
-      poleM,
-      new THREE.MeshStandardMaterial({ map: tx }),
-      new THREE.MeshStandardMaterial({ map: tx }),
-    ]);
+    // cloth, tied to the posts at both ends: it bellies out in the wind and ripples run along it
+    const bn = new THREE.Mesh(
+      new THREE.PlaneGeometry(15.4, 1.4, 48, 4),
+      bannerWave(new THREE.MeshStandardMaterial({ map: tx, side: THREE.DoubleSide, roughness: 0.75 })),
+    );
     bn.position.y = 4.7;
     g.add(bn);
     world.add(g);
