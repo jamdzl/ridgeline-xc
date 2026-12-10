@@ -84,7 +84,10 @@ const DBNET = {
       this.db = db;
       const u = await claude.use('user');
       if (u) {
-        this.uid = await u.id();
+        // (each rider on this device gets their own place under the one account: the first rider is the account's own row,
+        // the others ride inside it, as account~riderkey)
+        this.acct = await u.id();
+        this.uid = this.acct + (RIDER.k ? '~' + RIDER.k : '');
         try {
           this.canWrite = await u.can('data.write');
         } catch (e) {}
@@ -93,8 +96,15 @@ const DBNET = {
         s => {
           clearTimeout(tm);
           this.status = 'ok';
-          this.rows = s.docs.map(d => ({ id: d.id, ...(d.data() || {}) }));
-          this.me = this.rows.find(r => r.id === this.uid) || null;
+          this.docs = s.docs.map(d => ({ id: d.id, ...(d.data() || {}) }));
+          this.me = this.docs.find(r => r.id === this.acct) || null;
+          this.rows = [];
+          for (const r of this.docs) {
+            this.rows.push(r);
+            if (r.more && typeof r.more === 'object')
+              for (const [k, v] of Object.entries(r.more))
+                if (v && typeof v === 'object') this.rows.push({ ...v, id: r.id + '~' + k });
+          }
           renderBoard();
         },
         e => {
@@ -124,7 +134,8 @@ const DBNET = {
       .sort((a, b) => a.total - b.total);
   },
   async ghost(uid, key) {
-    const d = await this.db.doc('lb/' + uid + '/ghosts/' + key).get();
+    const [acct, rk] = String(uid).split('~');
+    const d = await this.db.doc('lb/' + acct + '/ghosts/' + key + (rk ? '-r' + rk : '')).get();
     if (!d.exists) return null;
     const g = d.data();
     if (typeof g.g !== 'string') return null;
@@ -133,12 +144,17 @@ const DBNET = {
     return validRun(rec, dt, g.time, g.total, /:ev2?$/.test(key)) ? { rec, dt, time: g.time, total: g.total } : null;
   },
   async submit(key, run) {
-    if (!this.db || !this.uid || this.busy) return 'off';
+    if (!this.db || !this.acct || this.busy) return 'off';
     this.busy = true;
     try {
-      const prof = this.me ? JSON.parse(JSON.stringify(this.me)) : {};
-      delete prof.id;
-      prof.v = 1;
+      const doc = this.me ? JSON.parse(JSON.stringify(this.me)) : {};
+      delete doc.id;
+      doc.v = 1;
+      let prof = doc;
+      if (RIDER.k) {
+        doc.more = doc.more && typeof doc.more === 'object' ? doc.more : {};
+        prof = doc.more[RIDER.k] = doc.more[RIDER.k] || {};
+      }
       prof.name = (cfg.rider || 'Rider').slice(0, 20);
       prof.horse = {
         name: (cfg.name || '').slice(0, 20),
@@ -165,7 +181,7 @@ const DBNET = {
           .sort((a, b) => (prof.best[a].at > prof.best[b].at ? 1 : -1))
           .slice(0, keys.length - 400)
           .forEach(k => delete prof.best[k]);
-      await this.db.doc('lb/' + this.uid + '/ghosts/' + key).set({
+      await this.db.doc('lb/' + this.acct + '/ghosts/' + key + (RIDER.k ? '-r' + RIDER.k : '')).set({
         v: 1,
         dt: 0.1,
         time: +run.time.toFixed(2),
@@ -173,7 +189,7 @@ const DBNET = {
         pen: run.pen,
         g: encGhost(run.rec, 0.05),
       });
-      await this.db.doc('lb/' + this.uid).set(prof);
+      await this.db.doc('lb/' + this.acct).set(doc);
       this.busy = false;
       return 'ok';
     } catch (e) {
@@ -190,13 +206,13 @@ try {
 function player() {
   let p = null;
   try {
-    p = JSON.parse(localStorage.getItem('xc-player'));
+    p = JSON.parse(localStorage.getItem(RK('xc-player')));
   } catch (e) {}
   if (!p || !p.id) {
     const r = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
     p = { id: r(8), token: r(16) };
     try {
-      localStorage.setItem('xc-player', JSON.stringify(p));
+      localStorage.setItem(RK('xc-player'), JSON.stringify(p));
     } catch (e) {}
   }
   return p;

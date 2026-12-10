@@ -1644,7 +1644,7 @@ function pruneBests(all) {
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i),
-        m = /^xc-best-daily-(\d{8})/.exec(k);
+        m = /^(?:xc-r\w+\.)?xc-best-daily-(\d{8})/.exec(k);
       if (m && !keep.has(m[1])) gone.push(k);
     }
     gone.forEach(k => localStorage.removeItem(k));
@@ -1653,7 +1653,7 @@ function pruneBests(all) {
 }
 function loadBest() {
   try {
-    const b = JSON.parse(localStorage.getItem(bestKey()));
+    const b = JSON.parse(localStorage.getItem(RK(bestKey())));
     if (!b) return null;
     if (b.g) {
       b.rec = decGhost(b.g);
@@ -1669,12 +1669,12 @@ function saveBest(b) {
   delete o.rec;
   const s = JSON.stringify(o);
   try {
-    localStorage.setItem(bestKey(), s);
+    localStorage.setItem(RK(bestKey()), s);
   } catch (e) {
     // (full: clear every daily best but today's and try once more)
     pruneBests(true);
     try {
-      localStorage.setItem(bestKey(), s);
+      localStorage.setItem(RK(bestKey()), s);
     } catch (e2) {}
   }
 }
@@ -1774,7 +1774,7 @@ function loadCourse(sel) {
 }
 let courseSel = { mode: 'classic', seed: 1000 + ((Math.random() * 9000) | 0), diff: 'intermediate' };
 try {
-  const s = JSON.parse(localStorage.getItem('xc-course'));
+  const s = JSON.parse(localStorage.getItem(RK('xc-course')));
   if (s && s.mode) courseSel = Object.assign(courseSel, s);
 } catch (e) {}
 courseSel.diff = lvKey(courseSel.diff);

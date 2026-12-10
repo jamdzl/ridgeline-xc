@@ -9,11 +9,11 @@
 const MEDAL = [null, { n: 'Bronze', c: '#b0703a' }, { n: 'Silver', c: '#9aa4ad' }, { n: 'Gold', c: '#d4a72c' }];
 let MEDALS = { days: {}, best: {} };
 try {
-  MEDALS = Object.assign(MEDALS, JSON.parse(localStorage.getItem('xc-medals')) || {});
+  MEDALS = Object.assign(MEDALS, JSON.parse(localStorage.getItem(RK('xc-medals'))) || {});
 } catch (e) {}
 function medalsSave() {
   try {
-    localStorage.setItem('xc-medals', JSON.stringify(MEDALS));
+    localStorage.setItem(RK('xc-medals'), JSON.stringify(MEDALS));
   } catch (e) {}
 }
 const dayKey = (d = new Date()) => String(d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate());

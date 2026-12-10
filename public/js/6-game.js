@@ -470,7 +470,7 @@ function changeCourse(patch) {
   if (building) return;
   Object.assign(courseSel, patch);
   try {
-    localStorage.setItem('xc-course', JSON.stringify(courseSel));
+    localStorage.setItem(RK('xc-course'), JSON.stringify(courseSel));
   } catch (e) {}
   building = true;
   $('#bRide').disabled = true;
@@ -774,7 +774,7 @@ $('#cScore').onclick = e => {
   if (!b || b.dataset.s === (courseSel.scoring || 'speed')) return;
   courseSel.scoring = b.dataset.s;
   try {
-    localStorage.setItem('xc-course', JSON.stringify(courseSel));
+    localStorage.setItem(RK('xc-course'), JSON.stringify(courseSel));
   } catch (e) {}
   best = loadBest();
   ownGhost();
@@ -827,8 +827,13 @@ function renderGears() {
 renderGears();
 function save() {
   try {
-    localStorage.setItem('xc-horse-cfg', JSON.stringify(cfg));
+    localStorage.setItem(RK('xc-horse-cfg'), JSON.stringify(cfg));
   } catch (e) {}
+  if ((cfg.rider || '') !== RIDER.name) {
+    RIDER.name = cfg.rider || '';
+    ridersSave();
+    if (typeof riderBadge === 'function') riderBadge();
+  }
   if (typeof stableSync === 'function') stableSync();
 }
 let toastT = 0,

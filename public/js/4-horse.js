@@ -264,9 +264,11 @@ const BREEDS = {
 };
 let cfg = Object.assign({}, DEF);
 try {
-  const s = JSON.parse(localStorage.getItem('xc-horse-cfg'));
+  const s = JSON.parse(localStorage.getItem(RK('xc-horse-cfg')));
   if (s && COATS[s.coat]) cfg = Object.assign({}, DEF, s);
 } catch (e) {}
 if (!BREEDS[cfg.breed]) cfg.breed = 'thoroughbred';
+// (the rider list holds each rider's name; a newly added rider starts here with a fresh horse and that name)
+if (RIDER.name) cfg.rider = RIDER.name;
 const breed = () => BREEDS[cfg.breed] || BREEDS.thoroughbred;
 let SWEAT = 0;
