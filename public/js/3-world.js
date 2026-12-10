@@ -824,8 +824,56 @@ const barkM = new THREE.MeshStandardMaterial({ color: '#6a4b30', roughness: 1 })
   hedgeM = snowify(new THREE.MeshStandardMaterial({ color: '#2f5a2a', roughness: 1, flatShading: true }), 0.8);
 const stoneM = new THREE.MeshStandardMaterial({ color: '#8d8a82', roughness: 1, flatShading: true }),
   capM = new THREE.MeshStandardMaterial({ color: '#6d6a64', roughness: 1 });
-const redF = new THREE.MeshStandardMaterial({ color: '#d7263d', side: THREE.DoubleSide }),
-  whiteF = new THREE.MeshStandardMaterial({ color: '#f5f5f0', side: THREE.DoubleSide }),
+// Fence flags flap in the wind: a wave travels from the pole to the free end, growing as it goes, with a flick at
+// the tip and a little droop when the wind drops. Each flag starts at its own point in the wave (from where it
+// stands), and the wind is stronger in rain than on a still day (FLAG_WIND, set with the weather). The flag is bent
+// in its shader, normals too, so the folds catch the light.
+const FLAG_WIND = { value: 0.5 };
+function flagWave(m) {
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uT = U_TIME;
+    sh.uniforms.uWind = FLAG_WIND;
+    const wave = `
+      float fs = clamp(position.x / 0.55 + 0.5, 0.0, 1.0);
+      vec3 fo = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+      float fph = fo.x * 0.37 + fo.z * 0.23;
+      float fw = uWind * (0.55 + 0.45 * sin(uT * 0.7 + fph));
+      float fk = 9.0, fspd = 5.5 + 4.0 * uWind;
+      float farg = fs * fk - uT * fspd + fph;
+      float famp = fs * (0.045 + 0.075 * fw) + fs * fs * 0.03 * fw * sin(uT * 13.0 + fph);
+      float fdz = famp * sin(farg);
+      float fdzx = ((0.045 + 0.075 * fw) * sin(farg) + famp * fk * cos(farg)) / 0.55;`;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uT, uWind;varying float vFold;')
+      .replace(
+        '#include <beginnormal_vertex>',
+        `#include <beginnormal_vertex>
+        {${wave}
+          objectNormal = normalize(vec3(-fdzx, 0.0, 1.0));}`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        {${wave}
+          transformed.z += fdz;
+          vFold = cos(farg) * min(1.0, fs * 3.0);
+          transformed.y -= fs * fs * 0.05 * (1.0 - fw);
+          transformed.x -= fs * 0.03 * abs(sin(farg)) * fw;}`,
+      );
+  };
+  // (and the folds shaded a little, light on one side of each, shadowed on the other, whatever the sun is doing)
+  const fsh = m.onBeforeCompile;
+  m.onBeforeCompile = sh => {
+    fsh(sh);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vFold;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 1.0 + 0.16 * vFold;');
+  };
+  m.customProgramCacheKey = () => 'flag-wave';
+  return m;
+}
+const redF = flagWave(new THREE.MeshStandardMaterial({ color: '#d7263d', side: THREE.DoubleSide, roughness: 0.7 })),
+  whiteF = flagWave(new THREE.MeshStandardMaterial({ color: '#f5f5f0', side: THREE.DoubleSide, roughness: 0.7 })),
   poleM = new THREE.MeshStandardMaterial({ color: '#eeeeea' });
 const barrelM = [
   new THREE.MeshStandardMaterial({ color: '#2f5fa8', roughness: 0.6 }),
@@ -864,7 +912,8 @@ function flagPole(grp, x, red) {
   const p = cyl(0.04, 0.05, 2.6, poleM, 6);
   p.position.set(x, 1.3 - 0.3, 0);
   grp.add(p);
-  const f = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.38), red ? redF : whiteF);
+  // (in strips, so it can bend; its edge at -x is on the pole)
+  const f = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.38, 12, 3), red ? redF : whiteF);
   f.position.set(x + (x > 0 ? -0.3 : 0.3) * 0, 2.05, -0.28);
   f.rotation.y = Math.PI / 2;
   grp.add(f);
